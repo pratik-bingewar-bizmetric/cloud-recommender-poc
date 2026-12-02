@@ -139,46 +139,59 @@ class AzureInventoryService:
             logger.warning("azure_sp_token_exception", error=err_msg)
             return None, None, err_msg
 
-    async def get_access_token(self, allow_cli_fallback: bool = True) -> tuple[str | None, str]:
+    async def get_access_token(
+        self, allow_cli_fallback: bool = True, preferred_method: str | None = None
+    ) -> tuple[str | None, str]:
         """Obtain read-only Azure Resource Manager access token without exposing secrets.
 
+        If preferred_method is 'azure_cli' or 'cli', attempt CLI resolution first.
+        Otherwise, attempt Service Principal first and fall back to CLI if allowed.
         Returns (token, auth_method_description).
         """
+
+        async def _try_cli() -> tuple[str | None, str]:
+            az_path = shutil.which("az") or shutil.which("az.cmd")
+            if az_path:
+                try:
+                    proc = await asyncio.to_thread(
+                        subprocess.run,
+                        [
+                            az_path,
+                            "account",
+                            "get-access-token",
+                            "--resource",
+                            "https://management.azure.com/",
+                            "--output",
+                            "json",
+                        ],
+                        capture_output=True,
+                        text=True,
+                        timeout=15,
+                        check=False,
+                    )
+                    if proc.returncode == 0:
+                        data_obj = json.loads(proc.stdout)
+                        token = data_obj.get("accessToken") or data_obj.get("token")
+                        if token:
+                            return token, "azure_cli_session"
+                except Exception as exc:
+                    logger.debug("azure_cli_token_attempt_failed", error=str(exc))
+            return None, "none"
+
+        # Explicit CLI preference
+        if preferred_method in ("azure_cli", "cli", "azure_cli_session"):
+            cli_tok, method = await _try_cli()
+            if cli_tok:
+                return cli_tok, method
+
+        # 1. Try Service Principal
         sp_token, _, _ = await self.verify_sp_access_token()
         if sp_token:
             return sp_token, "service_principal_oauth2"
 
-        if not allow_cli_fallback:
-            return None, "none"
-
-        # 2. Azure CLI session (if az is installed and logged in)
-        az_path = shutil.which("az") or shutil.which("az.cmd")
-        if az_path:
-            try:
-                # Blocking CLI call: run in a worker thread so it cannot stall the event loop.
-                proc = await asyncio.to_thread(
-                    subprocess.run,
-                    [
-                        az_path,
-                        "account",
-                        "get-access-token",
-                        "--resource",
-                        "https://management.azure.com/",
-                        "--output",
-                        "json",
-                    ],
-                    capture_output=True,
-                    text=True,
-                    timeout=15,
-                    check=False,
-                )
-                if proc.returncode == 0:
-                    data_obj = json.loads(proc.stdout)
-                    token = data_obj.get("accessToken") or data_obj.get("token")
-                    if token:
-                        return token, "azure_cli_session"
-            except Exception as exc:
-                logger.debug("azure_cli_token_attempt_failed", error=str(exc))
+        # 2. Azure CLI session fallback
+        if allow_cli_fallback:
+            return await _try_cli()
 
         return None, "none"
 

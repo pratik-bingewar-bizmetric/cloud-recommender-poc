@@ -20,6 +20,7 @@ dependencies = [
     "pyarrow>=18.0.0",
     "databricks-sdk>=0.36.0",
     "sqlglot>=25.0.0",
+    "pywebpush>=2.0.0",
 ]
 
 [project.optional-dependencies]

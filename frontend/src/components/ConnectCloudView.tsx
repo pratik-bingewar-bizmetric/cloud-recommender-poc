@@ -153,6 +153,15 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
         provider: conn.provider,
         scope_id: conn.scope_id,
       });
+      if (!res.success) {
+        setValidationStep("failed");
+        setValidationError(
+          res.details
+            ? `Validation failed: ${res.details}`
+            : `Validation failed: connection status is ${res.status}.`
+        );
+        return;
+      }
       setValidationStep("connected");
       onConnectionSelected(conn, res);
     } catch (err) {
@@ -513,7 +522,7 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
             )}
           </div>
 
-          <div className="grid grid-cols-4 gap-2 text-xs py-2 border-y border-slate-100">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs py-2 border-y border-slate-100">
             <div className={`flex items-center gap-1.5 ${validationStep === "connecting" ? "text-brand-600 font-bold" : ["validating", "discovering", "connected"].includes(validationStep) ? "text-emerald-600 font-medium" : "text-slate-400"}`}>
               {validationStep === "connecting" ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
               <span>1. Connecting</span>
@@ -629,11 +638,11 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
                   </div>
                 </div>
 
-                {/* Account Identifiers (Subscription ID & Tenant ID) */}
+                {/* Account Identifiers (Subscription ID / Account ID / Project ID & Tenant ID) */}
                 <div className="mt-3.5 space-y-1.5 text-xs font-mono p-3 rounded-xl bg-slate-50 border border-slate-100 text-[11px]">
                   <div className="flex justify-between items-center">
                     <span className="text-slate-500 font-sans">
-                      {isAzure ? "Subscription ID:" : "Project ID:"}
+                      {isAzure ? "Subscription ID:" : isAws ? "Account ID:" : "Project ID:"}
                     </span>
                     <div className="flex items-center gap-1">
                       <span className="font-semibold text-navy-900 truncate max-w-[200px]">
@@ -643,8 +652,8 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
                         type="button"
                         onClick={() => copyToClipboard(conn.scope_id, `${conn.id}-scope`)}
                         className="text-slate-400 hover:text-navy-900 p-0.5"
-                        title={isAzure ? "Copy Subscription ID" : "Copy Project ID"}
-                        aria-label={isAzure ? "Copy Subscription ID" : "Copy Project ID"}
+                        title={isAzure ? "Copy Subscription ID" : isAws ? "Copy Account ID" : "Copy Project ID"}
+                        aria-label={isAzure ? "Copy Subscription ID" : isAws ? "Copy Account ID" : "Copy Project ID"}
                       >
                         {copiedId === `${conn.id}-scope` ? (
                           <Check className="w-3 h-3 text-emerald-600" />
@@ -658,7 +667,7 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
                   {conn.tenant_or_org_id && (
                     <div className="flex justify-between items-center">
                       <span className="text-slate-500 font-sans">
-                        {isAzure ? "Tenant ID:" : "Organization ID:"}
+                        {isAzure ? "Tenant ID:" : isAws ? "Region / Partition:" : "Organization ID:"}
                       </span>
                       <span className="font-semibold text-navy-900 truncate max-w-[200px]">
                         {conn.tenant_or_org_id}
@@ -980,8 +989,8 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
 
       {/* MODAL 3: ADD NEW CONNECTION — Section 8: Ecosystem First Flow */}
       {isAddConnectionOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/60 backdrop-blur-xs p-4 animate-in fade-in duration-150">
-          <div className="bg-white rounded-2xl border border-slate-200 max-w-lg w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-navy-950/60 backdrop-blur-xs p-0 sm:p-4 animate-in fade-in duration-150">
+          <div className="bg-white rounded-t-2xl sm:rounded-2xl border border-slate-200 max-w-lg w-full p-4 sm:p-6 pb-safe shadow-2xl space-y-4 max-h-[92dvh] sm:max-h-[90dvh] overflow-y-auto">
             <div className="flex justify-between items-center pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2">
                 <Plus className="w-4 h-4 text-brand-600" />
@@ -992,7 +1001,8 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
               <button
                 type="button"
                 onClick={() => setIsAddConnectionOpen(false)}
-                className="text-slate-400 hover:text-slate-600 p-1"
+                aria-label="Close add connection modal"
+                className="text-slate-400 hover:text-slate-600 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1003,7 +1013,7 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
               <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
                 1. Select Cloud Ecosystem
               </label>
-              <div className="grid grid-cols-3 gap-2 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
                 <button
                   type="button"
                   onClick={() => {

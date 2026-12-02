@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Image from "next/image";
 import {
   LayoutDashboard,
@@ -30,6 +30,7 @@ import {
   ChartNoAxesCombined,
   Lightbulb,
   FileText,
+  KeyRound,
 } from "lucide-react";
 
 import { ENABLE_AI_ARCHITECT } from "@/config/features";
@@ -37,6 +38,7 @@ import { MonitoringSubTab } from "./SectionCentralizedMonitoring";
 import { CloudScope, DatabricksModuleId } from "@/types/navigation";
 import { FinOpsModule } from "@/types";
 import type { ConnectionView } from "@/lib/connectionState";
+import { getCloudTerminology } from "@/lib/terminology";
 
 export type ViewMode =
   | "home"
@@ -49,7 +51,8 @@ export type ViewMode =
   | "databricks"
   | "finops"
   | "connections"
-  | "aws";
+  | "aws"
+  | "access-requests";
 
 interface SidebarProps {
   currentView: ViewMode;
@@ -89,6 +92,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
 }) => {
   const [isMonitoringOpen, setIsMonitoringOpen] = useState<boolean>(true);
   const [isDatabricksOpen, setIsDatabricksOpen] = useState<boolean>(true);
+
+  const scopePlural =
+    activeScope?.provider === "aws" ||
+    activeScope?.provider === "gcp" ||
+    activeScope?.provider === "azure"
+      ? getCloudTerminology(activeScope.provider).primaryScope.plural
+      : "Subscriptions";
 
   const databricksConnectionError = connectionView?.reason ?? null;
   const databricksBadge = (() => {
@@ -327,6 +337,23 @@ export const Sidebar: React.FC<SidebarProps> = ({
     currentView === "finops" ||
     activeScope?.provider === "databricks";
 
+  // Lock background scroll & support Escape key when mobile drawer is open
+  useEffect(() => {
+    if (!isMobileOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && onCloseMobile) {
+        onCloseMobile();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [isMobileOpen, onCloseMobile]);
+
   return (
     <>
       {/* Mobile Backdrop */}
@@ -433,25 +460,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
               </div>
             </button>
 
-            {/* Dashboard */}
-            <button
-              type="button"
-              onClick={() => handleNavClick("dashboard")}
-              title={isCollapsed ? "Dashboard" : undefined}
-              className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition ${
-                currentView === "dashboard"
-                  ? "bg-brand-50 text-brand-700 font-semibold"
-                  : "text-navy-700 hover:bg-slate-50 hover:text-navy-900"
-              } ${isCollapsed ? "justify-center" : "justify-between"}`}
-            >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <span className={currentView === "dashboard" ? "text-brand-600" : "text-slate-500"}>
-                  <LayoutDashboard className="w-4 h-4" />
-                </span>
-                {!isCollapsed && <span className="truncate">Dashboard</span>}
-              </div>
-            </button>
-
             {/* AI Architect */}
             {ENABLE_AI_ARCHITECT && (
               <button
@@ -492,11 +500,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
               </div>
             </button>
 
-            {/* Subscriptions */}
+            {/* Scopes: Subscriptions / Projects / Accounts */}
             <button
               type="button"
               onClick={() => handleNavClick("inventory")}
-              title={isCollapsed ? "Subscriptions" : undefined}
+              title={isCollapsed ? scopePlural : undefined}
               className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition ${
                 currentView === "inventory"
                   ? "bg-brand-50 text-brand-700 font-semibold"
@@ -507,35 +515,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 <span className={currentView === "inventory" ? "text-brand-600" : "text-slate-500"}>
                   <FolderTree className="w-4 h-4" />
                 </span>
-                {!isCollapsed && <span className="truncate">Subscriptions</span>}
+                {!isCollapsed && <span className="truncate">{scopePlural}</span>}
               </div>
             </button>
-
-            {/* AWS FinOps & Resource Discovery Tab */}
-            {activeScope?.provider === "aws" && (
-              <button
-                type="button"
-                onClick={() => handleNavClick("aws")}
-                title={isCollapsed ? "AWS Cloud Intelligence" : undefined}
-                className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition ${
-                  currentView === "aws"
-                    ? "bg-amber-50 text-amber-800 font-semibold border border-amber-200"
-                    : "text-navy-700 hover:bg-amber-50/50 hover:text-amber-900"
-                } ${isCollapsed ? "justify-center" : "justify-between"}`}
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <span className={currentView === "aws" ? "text-amber-600" : "text-slate-500"}>
-                    <Server className="w-4 h-4" />
-                  </span>
-                  {!isCollapsed && <span className="truncate">AWS Cloud Discovery</span>}
-                </div>
-                {!isCollapsed && (
-                  <span className="text-[9px] px-1.5 py-0.5 rounded font-bold uppercase tracking-wider bg-amber-100 text-amber-700">
-                    Live
-                  </span>
-                )}
-              </button>
-            )}
 
             {/* EXPANDABLE MONITORING GROUP */}
             <div className="pt-0.5">
@@ -605,6 +587,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </div>
 
             {/* UNIFIED DATABRICKS WORKSPACE NAVIGATION GROUP */}
+            {activeScope?.workspace_id && (
             <div className="pt-2">
               <div className="px-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center justify-between">
                 {!isCollapsed && <span>Databricks Workspace</span>}
@@ -735,6 +718,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 </div>
               )}
             </div>
+            )}
           </nav>
         </div>
 
@@ -751,6 +735,21 @@ export const Sidebar: React.FC<SidebarProps> = ({
           >
             <Cloud className="w-4 h-4 text-emerald-600 shrink-0" />
             {!isCollapsed && <span className="truncate">Cloud Accounts &amp; Switch</span>}
+          </button>
+
+          {/* Access Requests Center (Governance) */}
+          <button
+            type="button"
+            onClick={() => handleNavClick("access-requests")}
+            title={isCollapsed ? "Access Requests" : undefined}
+            className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition ${
+              currentView === "access-requests"
+                ? "bg-slate-900 text-white font-semibold"
+                : "text-navy-700 hover:bg-slate-50 hover:text-navy-900"
+            } ${isCollapsed ? "justify-center" : ""}`}
+          >
+            <KeyRound className={`w-4 h-4 shrink-0 ${currentView === "access-requests" ? "text-white" : "text-slate-500"}`} />
+            {!isCollapsed && <span>Access Requests</span>}
           </button>
 
           {/* Settings button */}

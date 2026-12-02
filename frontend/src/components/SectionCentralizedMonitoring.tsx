@@ -23,7 +23,11 @@ import {
   searchMonitoringLogs,
   analyzeAzureSubscription,
   analyzeGcpProject,
+  analyzeAwsAccount,
+  listAwsAccounts,
 } from "@/lib/api";
+import { useActiveCloudContext } from "@/context/ActiveCloudContext";
+import { getCloudTerminology } from "@/lib/terminology";
 import { SectionTokenEconomics } from "@/components/SectionTokenEconomics";
 import { SectionCostWaste } from "@/components/SectionCostWaste";
 import { TelemetryCoverageDrawer } from "@/components/TelemetryCoverageDrawer";
@@ -194,17 +198,25 @@ export function SectionCentralizedMonitoring({
   onTabChange,
   onSwitchConnection,
 }: SectionCentralizedMonitoringProps) {
+  const { activeConnection, activeCloudScope } = useActiveCloudContext();
+  const currentConnection = initialConnection ?? activeConnection;
+  const resolveProvider = (p: string | undefined): CloudProvider => {
+    if (p === "aws" || p === "gcp") return p;
+    return "azure";
+  };
+  const authoritativeProvider: CloudProvider = resolveProvider(currentConnection?.provider || activeCloudScope.provider);
+
   // Provider and Scope Selection
-  const [provider, setProvider] = useState<CloudProvider>(
-    initialConnection?.provider ?? "azure"
-  );
+  const [provider, setProvider] = useState<CloudProvider>(authoritativeProvider);
   const [scopes, setScopes] = useState<CloudScopeSummary[]>([]);
   const [selectedScopeId, setSelectedScopeId] = useState<string>(
-    initialConnection?.scope_id ?? ""
+    currentConnection?.scope_id ?? activeCloudScope.scope_id ?? ""
   );
   const [selectedScopeName, setSelectedScopeName] = useState<string>(
-    initialConnection?.display_name ?? initialConnection?.name ?? ""
+    currentConnection?.display_name ?? currentConnection?.name ?? activeCloudScope.display_name ?? ""
   );
+
+  const terminology = useMemo(() => getCloudTerminology(provider), [provider]);
 
   // Time Window & Metric Interval Controls
   const [timeWindow, setTimeWindow] = useState<TimeWindowPreset>("7d");
@@ -274,16 +286,17 @@ export function SectionCentralizedMonitoring({
     }
   };
 
-  // Sync with initialConnection when changed from outside
+  // Sync with active context when changed from outside
   useEffect(() => {
-    if (initialConnection) {
-      setProvider(initialConnection.provider);
-      setSelectedScopeId(initialConnection.scope_id);
+    const effProvider = resolveProvider(currentConnection?.provider || activeCloudScope.provider);
+    setProvider(effProvider);
+    if (currentConnection?.scope_id || activeCloudScope.scope_id) {
+      setSelectedScopeId(currentConnection?.scope_id ?? activeCloudScope.scope_id ?? "");
       setSelectedScopeName(
-        initialConnection.display_name || initialConnection.name
+        currentConnection?.display_name || currentConnection?.name || activeCloudScope.display_name || ""
       );
     }
-  }, [initialConnection]);
+  }, [currentConnection, activeCloudScope.provider, activeCloudScope.scope_id, activeCloudScope.display_name]);
 
   // Telemetry & Overview State
   const [isLoading, setIsLoading] = useState<boolean>(false);
@@ -358,7 +371,7 @@ export function SectionCentralizedMonitoring({
             setSelectedScopeId(chosen.scope_id);
             setSelectedScopeName(chosen.display_name);
           }
-        } else {
+        } else if (targetProvider === "gcp") {
           const gcpProjs = await listGcpProjects();
           setScopes(gcpProjs);
           if (gcpProjs.length > 0) {
@@ -369,6 +382,33 @@ export function SectionCentralizedMonitoring({
             setSelectedScopeId(chosen.scope_id);
             setSelectedScopeName(chosen.display_name);
           }
+        } else if (targetProvider === "aws") {
+          const awsAccs = await listAwsAccounts();
+          setScopes(awsAccs);
+          if (awsAccs.length > 0) {
+            const match = preferredScopeId
+              ? awsAccs.find((s) => s.scope_id === preferredScopeId)
+              : null;
+            const chosen = match || awsAccs[0];
+            setSelectedScopeId(chosen.scope_id);
+            setSelectedScopeName(chosen.display_name);
+          } else if (currentConnection?.scope_id) {
+            const awsScope: CloudScopeSummary = {
+              provider: "aws",
+              scope_id: currentConnection.scope_id,
+              display_name:
+                currentConnection.display_name ||
+                currentConnection.name ||
+                `AWS Account ${currentConnection.scope_id}`,
+              state: "Active",
+              data_source: "live_authenticated",
+            };
+            setScopes([awsScope]);
+            setSelectedScopeId(awsScope.scope_id);
+            setSelectedScopeName(awsScope.display_name);
+          } else {
+            setScopes([]);
+          }
         }
       } catch (err: unknown) {
         setErrorMsg(
@@ -376,7 +416,7 @@ export function SectionCentralizedMonitoring({
         );
       }
     },
-    []
+    [currentConnection]
   );
 
   useEffect(() => {
@@ -518,11 +558,18 @@ export function SectionCentralizedMonitoring({
           resource_group_filter: selectedGroupFilter || undefined,
         });
         setAnalysisData(res);
-      } else {
+      } else if (provider === "gcp") {
         const res = await analyzeGcpProject({
           scope_id: selectedScopeId,
         });
         setAnalysisData(res);
+      } else if (provider === "aws") {
+        const res = await analyzeAwsAccount({
+          scope_id: selectedScopeId,
+        });
+        setAnalysisData(res);
+      } else {
+        setAnalysisData(null);
       }
     } catch (err) {
       // Surface only the status code: never the response body, token or stack trace.
@@ -757,8 +804,11 @@ export function SectionCentralizedMonitoring({
             {/* Connected Provider Badge & Centralized Switch */}
             <div className="inline-flex items-center gap-2 px-3 py-1.5 bg-slate-100/90 rounded-xl border border-slate-200/80 text-xs">
               <span className="flex items-center gap-1.5 font-semibold text-slate-800">
-                <span className={`w-2 h-2 rounded-full ${provider === "azure" ? "bg-blue-600" : "bg-indigo-600"}`} />
-                <span>{provider === "azure" ? "Microsoft Azure" : "Google Cloud"}</span>
+                <span
+                  className="w-2 h-2 rounded-full"
+                  style={{ backgroundColor: terminology.officialColor }}
+                />
+                <span>{terminology.displayName}</span>
               </span>
               {onSwitchConnection && (
                 <button
@@ -1878,8 +1928,8 @@ export function SectionCentralizedMonitoring({
       {monitoringSubTab === "hierarchy" && overview && (
         <div className="space-y-4">
           <div className="text-xs text-slate-500 font-medium">
-            Displaying resources grouped by parent scope (Subscription &rarr;
-            Resource Group &rarr; Resource)
+            Displaying resources grouped by parent scope ({terminology.primaryScope.singular} &rarr;{" "}
+            {terminology.resourceGroup.singular} &rarr; Resource)
           </div>
 
           {overview.resource_groups_summary

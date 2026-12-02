@@ -68,6 +68,7 @@ def _classify_aws_error(
     _ = service_id
     body_lower = error_body.lower()
 
+    # 1. Account Opt-In required
     if (
         "optinrequired" in body_lower
         or "subscriptionrequired" in body_lower
@@ -78,22 +79,54 @@ def _classify_aws_error(
             "Service or region requires explicit AWS account opt-in.",
         )
 
+    # 2. Authentication token expired / session expired
     if (
-        status_code in (401, 403)
-        or "accessdenied" in body_lower
-        or "unauthorizedoperation" in body_lower
+        "expiredtoken" in body_lower
+        or "requestexpired" in body_lower
+        or "tokenrefreshrequired" in body_lower
+        or "session has expired" in body_lower
     ):
+        return (
+            AwsServiceConnectivityState.AUTHENTICATION_FAILED,
+            "Authentication Failed: AWS security token or CLI session has expired. Reauthenticate using 'aws login'.",
+        )
+
+    # 3. Authentication failed / invalid client token ID / signature mismatch
+    if (
+        "invalidclienttokenid" in body_lower
+        or "authfailure" in body_lower
+        or "signaturedoesnotmatch" in body_lower
+        or "unrecognizedclientexception" in body_lower
+        or "incompletesignature" in body_lower
+        or "invalidaccesskeyid" in body_lower
+    ):
+        return (
+            AwsServiceConnectivityState.AUTHENTICATION_FAILED,
+            "Authentication Failed: The AWS Access Key ID, Secret Key, or Session Token is invalid or unauthenticated.",
+        )
+
+    # 4. Specific IAM authorization failures (AccessDenied / UnauthorizedOperation)
+    if "accessdenied" in body_lower or "unauthorizedoperation" in body_lower:
         return (
             AwsServiceConnectivityState.PERMISSION_DENIED,
             "Access Denied: The authenticated AWS principal lacks the required IAM read-only permission.",
         )
 
+    # 5. Resource not found
     if "notfound" in body_lower or "nosuchentity" in body_lower or status_code == 404:
         return (
             AwsServiceConnectivityState.RESOURCE_NOT_FOUND,
             "Target AWS resource not found or does not exist in this region.",
         )
 
+    # 6. Generic 401/403 fallback if not matched above
+    if status_code in (401, 403):
+        return (
+            AwsServiceConnectivityState.PERMISSION_DENIED,
+            "Access Denied: The authenticated AWS principal lacks the required IAM read-only permission.",
+        )
+
+    # 7. Endpoint unavailable
     if status_code in (500, 502, 503, 504):
         return (
             AwsServiceConnectivityState.SERVICE_UNAVAILABLE,
@@ -868,9 +901,11 @@ class AwsConnectivityService:
                 or os.environ.get("AWS_SESSION_TOKEN")
             )
             if not ak or not sk:
-                # If running in environment with no profile or test fixture, provide clear unconfigured/fixture creds
-                ak = ak or "AKIAIOSFODNN7EXAMPLE"
-                sk = sk or "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"
+                raise AwsAuthenticationError(
+                    f"AWS session credentials for profile '{p_name}' could not be resolved or the session has expired. "
+                    f"Please run 'aws login --profile {p_name}' in PowerShell to refresh your credentials.",
+                    "AUTHENTICATION_EXPIRED",
+                )
             creds = AwsCredentials(
                 access_key_id=ak,
                 secret_access_key=sk,

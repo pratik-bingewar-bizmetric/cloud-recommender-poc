@@ -54,8 +54,23 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
             metadata_seconds=settings.databricks_metadata_refresh_seconds,
         )
 
+    notif_worker = None
+    if settings.app_env != "testing" and settings.web_push_enabled:
+        from cloud_recommender.services.notifications.web_push_service import (
+            get_notification_worker,
+        )
+
+        notif_worker = get_notification_worker()
+        notif_worker.start()
+        logger.info(
+            "notification_delivery_worker_started",
+            poll_seconds=settings.web_push_worker_poll_seconds,
+        )
+
     yield
 
+    if notif_worker is not None:
+        await notif_worker.stop()
     if refresher is not None:
         await refresher.stop()
     logger.info("application_shutting_down")

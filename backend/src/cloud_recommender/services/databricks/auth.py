@@ -9,15 +9,19 @@ Supports:
 
 import json
 import os
+import platform
 import re
 import shutil
 import subprocess
 import time
+import urllib.parse
+from pathlib import Path
 from typing import Any, Literal
 
 import httpx
 import structlog
 from databricks.sdk import WorkspaceClient
+from databricks.sdk.core import Config
 
 from cloud_recommender.core.config import (
     Settings,
@@ -40,6 +44,69 @@ class DatabricksAuthError(Exception):
     def __init__(self, message: str, raw_error: Exception | None = None) -> None:
         super().__init__(message)
         self.raw_error = raw_error
+
+
+def find_databricks_cli_executable(settings: Settings | None = None) -> str | None:
+    """Locate the Databricks CLI executable across settings, PATH, and standard user directories.
+
+    Never hardcodes personal user paths. Dynamically discovers:
+    1. settings.databricks_cli_path or DATABRICKS_CLI_PATH environment variable.
+    2. System PATH (via shutil.which).
+    3. User home directory candidates:
+       - ~/.databricks/bin/databricks(.exe)
+       - ~/bin/databricks(.exe)
+       - ~/AppData/Local/Programs/Databricks/databricks.exe
+       - ~/Downloads/databricks_cli_*/databricks.exe (unpacked CLI archives)
+    4. Standard UNIX directories (/usr/local/bin, /opt/homebrew/bin).
+    """
+    configured = (
+        getattr(settings, "databricks_cli_path", None)
+        or os.environ.get("DATABRICKS_CLI_PATH")
+        or ""
+    ).strip()
+    if configured and os.path.isfile(configured):
+        return os.path.abspath(configured)
+
+    is_win = platform.system() == "Windows"
+    binary_names = ("databricks.exe", "databricks") if is_win else ("databricks",)
+
+    for bin_name in binary_names:
+        found = shutil.which(bin_name)
+        if found and os.path.isfile(found):
+            return os.path.abspath(found)
+
+    home = Path.home()
+    candidate_dirs: list[Path] = []
+    if is_win:
+        candidate_dirs.extend(
+            [
+                home / "tools" / "databricks",
+                Path("C:/tools/databricks"),
+                home / "AppData" / "Local" / "Programs" / "Databricks",
+                home / ".databricks" / "bin",
+                home / "bin",
+                home / ".local" / "bin",
+            ]
+        )
+    else:
+        candidate_dirs.extend(
+            [
+                home / ".databricks" / "bin",
+                home / "bin",
+                home / ".local" / "bin",
+                Path("/usr/local/bin"),
+                Path("/opt/homebrew/bin"),
+                Path("/usr/bin"),
+            ]
+        )
+
+    for cdir in candidate_dirs:
+        for bname in binary_names:
+            candidate_file = cdir / bname
+            if candidate_file.is_file():
+                return str(candidate_file.resolve())
+
+    return None
 
 
 class AzureCliCredentialProvider:
@@ -380,24 +447,71 @@ class DatabricksAuthService:
         """Instantiate an official Databricks WorkspaceClient using explicit environment separation.
 
         Strategy hierarchy:
-        1. PROD Mode / Explicit OAuth M2M SP:
+        1. AWS Databricks Workspaces:
+           - Workspaces hosted on cloud.databricks.com or explicitly cloud='aws'.
+           - Disallow Azure SP credentials or Azure CLI from infecting AWS Databricks requests.
+           - Requires CLI OAuth U2M via configured Databricks CLI profile (default: 'aws-databricks-finops').
+           - Uses Config(host=..., profile=..., databricks_cli_path=..., auth_type='databricks-cli') to
+             guarantee complete isolation from ambient Azure Service Principal environment variables.
+        2. PROD Mode / Explicit OAuth M2M SP:
            - In production (environment='production' or app_env='production') or when auth_type='oauth-m2m',
              require valid Service Principal credentials (DATABRICKS_CLIENT_ID / DATABRICKS_CLIENT_SECRET).
            - Fails closed: NEVER silently falls back to personal developer Azure CLI credentials.
-        2. DEV_LOCAL / Azure CLI Delegated Auth:
+        3. DEV_LOCAL / Azure CLI Delegated Auth:
            - In development/local environment or when auth_type='azure-cli' or targeting Azure Dev workspace,
              prefers Azure CLI delegated authentication.
            - Validates Azure CLI installation and active session before proceeding.
            - Fails with actionable message if Azure CLI is missing or expired.
            - Fails closed: NEVER silently falls back to Service Principal authentication.
-        3. Databricks CLI Profile:
-           - When profile is specified (e.g. AWS Databricks or explicit profile).
-        4. Explicit SP args:
+        4. Databricks CLI Profile (Explicit profile requested for other providers):
+           - When profile is specified.
+        5. Explicit SP args:
            - If caller explicitly passed non-empty client_id and client_secret in function call.
-        5. Default SDK ambient resolution fallback.
+        6. Default SDK ambient resolution fallback.
         """
         host_clean = host.strip().rstrip("/")
+        cloud_norm = cloud.strip().lower()
         sp_id, sp_secret, active_settings = self._resolve_sp_credentials(client_id, client_secret)
+
+        # Validate parsed HTTPS hostnames and trusted domain boundaries
+        parsed_url = urllib.parse.urlparse(
+            host_clean if "://" in host_clean else f"https://{host_clean}"
+        )
+        if parsed_url.scheme != "https":
+            raise DatabricksAuthError(
+                f"Insecure scheme '{parsed_url.scheme}': Databricks workspace host must use HTTPS."
+            )
+        hostname = (parsed_url.hostname or "").lower()
+        if not hostname:
+            raise DatabricksAuthError(f"Invalid Databricks workspace host: '{host}'")
+
+        # Trusted domain validation
+        is_azure_host = hostname.endswith(".azuredatabricks.net")
+        is_aws_host = hostname.endswith(".cloud.databricks.com")
+        is_gcp_host = hostname.endswith(".gcp.databricks.com")
+
+        if not (is_azure_host or is_aws_host or is_gcp_host):
+            raise DatabricksAuthError(
+                f"Untrusted Databricks workspace domain: '{hostname}'. Host must belong to "
+                "azuredatabricks.net, cloud.databricks.com, or gcp.databricks.com."
+            )
+
+        # Validate host vs cloud mismatch
+        if cloud_norm == "aws" and not is_aws_host:
+            raise DatabricksAuthError(
+                f"Cloud provider mismatch: Cloud is set to 'aws' but workspace host '{hostname}' "
+                "is not an AWS Databricks host (*.cloud.databricks.com)."
+            )
+        if cloud_norm == "azure" and not is_azure_host:
+            raise DatabricksAuthError(
+                f"Cloud provider mismatch: Cloud is set to 'azure' but workspace host '{hostname}' "
+                "is not an Azure Databricks host (*.azuredatabricks.net)."
+            )
+        if cloud_norm == "gcp" and not is_gcp_host:
+            raise DatabricksAuthError(
+                f"Cloud provider mismatch: Cloud is set to 'gcp' but workspace host '{hostname}' "
+                "is not a GCP Databricks host (*.gcp.databricks.com)."
+            )
 
         # Resolve effective environment
         effective_env = (
@@ -407,7 +521,8 @@ class DatabricksAuthService:
         )
         is_production = effective_env in ("production", "prod")
         is_dev = effective_env in ("development", "dev", "local", "dev_local")
-        is_azure = cloud.lower() == "azure" or "azuredatabricks.net" in host_clean
+        is_aws = cloud_norm == "aws" or "cloud.databricks.com" in host_clean
+        is_azure = cloud_norm == "azure" or "azuredatabricks.net" in host_clean
 
         # Resolve configured auth_type
         configured_auth = (
@@ -421,20 +536,13 @@ class DatabricksAuthService:
             .lower()
         )
 
-        dev_ws_id = (
-            active_settings.databricks_dev_workspace_id
-            or active_settings.databricks_workspace_id
-            or "642006393507276"
-        ).strip()
-        is_dev_workspace = dev_ws_id in host_clean or "642006393507276" in host_clean
-
-        # Priority 1: Production Mode or explicit OAuth M2M SP requested
+        # Priority 1: Production Mode or explicit OAuth M2M SP requested (Enforced across all clouds)
         if is_production or configured_auth in ("oauth", "oauth-m2m"):
             if not has_valid_sp_credentials(sp_id, sp_secret):
                 raise DatabricksAuthError(
                     "Databricks OAuth M2M Service Principal credentials (DATABRICKS_CLIENT_ID / "
                     "DATABRICKS_CLIENT_SECRET) are missing, incomplete, or placeholders; refusing "
-                    "silent fallback to personal Azure CLI credentials in production mode."
+                    "silent fallback to interactive CLI credentials in production mode."
                 )
             assert sp_id is not None and sp_secret is not None
             logger.info("databricks_auth_using_oauth_m2m_sp", host=host_clean)
@@ -445,7 +553,46 @@ class DatabricksAuthService:
                 auth_type="oauth-m2m",
             )
 
-        # Priority 2: DEV_LOCAL / Azure CLI Delegated Auth
+        # Priority 2: AWS Databricks Workspace in Non-Production (CLI OAuth isolation)
+        if is_aws:
+            cli_bin = find_databricks_cli_executable(active_settings)
+            resolved_profile = (
+                profile
+                or active_settings.databricks_aws_cli_profile
+                or os.environ.get("DATABRICKS_AWS_CLI_PROFILE")
+                or "aws-databricks-finops"
+            ).strip()
+
+            if not cli_bin:
+                raise DatabricksAuthError(
+                    "Databricks CLI is not installed or not found in system PATH or standard directories. "
+                    "Cannot authenticate to AWS Databricks workspace without Databricks CLI."
+                )
+
+            logger.info(
+                "databricks_auth_using_aws_cli_oauth",
+                host=host_clean,
+                profile=resolved_profile,
+                cli_path=cli_bin,
+            )
+
+            # Construct Config object isolating from ambient Azure SP env vars
+            sdk_config = Config(
+                host=host_clean,
+                profile=resolved_profile,
+                databricks_cli_path=cli_bin,
+                auth_type="databricks-cli",
+            )
+            return WorkspaceClient(config=sdk_config)
+
+        dev_ws_id = (
+            active_settings.databricks_dev_workspace_id
+            or active_settings.databricks_workspace_id
+            or "642006393507276"
+        ).strip()
+        is_dev_workspace = dev_ws_id in host_clean or "642006393507276" in host_clean
+
+        # Priority 3: DEV_LOCAL / Azure CLI Delegated Auth
         wants_azure_cli = (
             configured_auth in ("azure-cli", "azure_cli", "cli")
             or (
@@ -476,15 +623,24 @@ class DatabricksAuthService:
             logger.info("databricks_auth_using_azure_cli", host=host_clean, user=user_or_err)
             return WorkspaceClient(host=host_clean, auth_type="azure-cli")
 
-        # Priority 3: Databricks CLI Profile
+        # Priority 4: Databricks CLI Profile
         if profile:
+            cli_bin = find_databricks_cli_executable(active_settings)
             try:
                 logger.info("databricks_auth_using_profile", host=host_clean, profile=profile)
+                if cli_bin:
+                    sdk_config = Config(
+                        host=host_clean,
+                        profile=profile.strip(),
+                        databricks_cli_path=cli_bin,
+                        auth_type="databricks-cli",
+                    )
+                    return WorkspaceClient(config=sdk_config)
                 return WorkspaceClient(host=host_clean, profile=profile.strip())
             except Exception as exc:
                 logger.debug("databricks_profile_init_fallback", profile=profile, error=str(exc))
 
-        # Priority 4: Explicit SP credentials passed directly in function call
+        # Priority 5: Explicit SP credentials passed directly in function call
         if client_id and client_secret and has_valid_sp_credentials(sp_id, sp_secret):
             assert sp_id is not None and sp_secret is not None
             logger.info("databricks_auth_using_explicit_sp_args", host=host_clean)
@@ -495,7 +651,7 @@ class DatabricksAuthService:
                 auth_type="oauth-m2m",
             )
 
-        # Priority 5: Fallback to ambient default auth
+        # Priority 6: Fallback to ambient default auth
         logger.info("databricks_auth_using_default_config", host=host_clean)
         return WorkspaceClient(host=host_clean)
 

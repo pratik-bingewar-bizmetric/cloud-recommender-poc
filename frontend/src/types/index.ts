@@ -2495,6 +2495,560 @@ export interface IngestionValidateResponse {
   diagnostic_messages: string[];
 }
 
+// ============================================================================
+// Databricks Job, Task & Execution Intelligence (Phase D3)
+// ============================================================================
+
+export interface DatabricksTaskDefinition {
+  task_key: string;
+  task_type: string;
+  description?: string | null;
+  depends_on: string[];
+  target_reference?: string | null;
+  source_type?: string | null;
+  source_status: string;
+  cluster_mode?: string | null;
+  cluster_id?: string | null;
+  new_cluster_node_type?: string | null;
+  new_cluster_num_workers?: number | null;
+  timeout_seconds?: number | null;
+  max_retries?: number | null;
+  min_retry_interval_millis?: number | null;
+}
+
+export interface DatabricksTaskRunDetail {
+  task_run_id: string;
+  task_key: string;
+  task_type: string;
+  run_duration_seconds: number;
+  execution_duration_seconds: number;
+  setup_duration_seconds: number;
+  cleanup_duration_seconds: number;
+  state: string;
+  result_state?: string | null;
+  start_time?: string | null;
+  end_time?: string | null;
+  attempt: number;
+  sanitized_error?: string | null;
+  error_type?: string | null;
+}
+
+export interface DatabricksJobRunSummary {
+  run_id: string;
+  job_id: string;
+  run_name?: string | null;
+  run_type: string;
+  creator_user_name?: string | null;
+  state: string;
+  result_state?: string | null;
+  start_time?: string | null;
+  end_time?: string | null;
+  run_duration_seconds: number;
+  execution_duration_seconds: number;
+  setup_duration_seconds: number;
+  cleanup_duration_seconds: number;
+  task_count: number;
+  tasks_succeeded: number;
+  tasks_failed: number;
+  tasks: DatabricksTaskRunDetail[];
+  sanitized_error?: string | null;
+}
+
+export interface DatabricksJobPerformanceMetrics {
+  sample_runs_count: number;
+  successful_runs_count: number;
+  failed_runs_count: number;
+  success_rate_percent: number;
+  mean_duration_seconds: number;
+  median_duration_seconds: number;
+  p90_duration_seconds: number;
+  min_duration_seconds: number;
+  max_duration_seconds: number;
+  last_run_at?: string | null;
+  last_run_status?: string | null;
+}
+
+export interface DatabricksOptimizationEvidenceContract {
+  workload_category: string;
+  job_complexity: string;
+  has_all_purpose_cluster: boolean;
+  has_fixed_size_cluster: boolean;
+  is_spot_eligible: boolean;
+  retry_policy_risk: boolean;
+  long_running_outlier: boolean;
+  failure_frequency_risk: boolean;
+  evidence_signals: string[];
+}
+
+export interface DatabricksJobInventoryItem {
+  job_id: string;
+  job_name: string;
+  workspace_id: string;
+  cloud: string;
+  creator_user_name?: string | null;
+  created_time?: string | null;
+  schedule_quartz_expression?: string | null;
+  schedule_timezone?: string | null;
+  schedule_paused?: boolean | null;
+  max_concurrent_runs: number;
+  timeout_seconds?: number | null;
+  tags: Record<string, string>;
+  tasks: DatabricksTaskDefinition[];
+  task_count: number;
+  dag_depth: number;
+  history_status?: string;
+  has_more_runs?: boolean;
+  coverage_note?: string | null;
+  performance_metrics: DatabricksJobPerformanceMetrics;
+  recent_runs: DatabricksJobRunSummary[];
+  evidence: DatabricksOptimizationEvidenceContract;
+}
+
+export interface DatabricksJobIntelligenceResponse {
+  workspace_id: string;
+  workspace_url: string;
+  cloud: string;
+  retrieved_at: string;
+  total_jobs: number;
+  jobs: DatabricksJobInventoryItem[];
+  observation_window_runs_per_job: number;
+  data_source?: string;
+  persistence_verified?: boolean;
+  sampling_notes: string;
+}
+
+// ============================================================================
+// Databricks Source Code Intelligence (Phase D4)
+// ============================================================================
+
+export interface DatabricksSourceComplexityMetrics {
+  source_lines: number;
+  executable_code_lines: number;
+  notebook_cell_count: number;
+  function_count: number;
+  class_count: number;
+  conditional_branches: number;
+  loop_count: number;
+  nested_loop_depth: number;
+  import_dependencies: number;
+  spark_transformation_count: number;
+  spark_action_count: number;
+  sql_statement_count: number;
+  join_count: number;
+  udf_usage_count: number;
+  external_dependencies_count: number;
+  static_analysis_coverage: string;
+}
+
+export interface DatabricksSourceDependencies {
+  notebook_references: string[];
+  dbutils_notebook_runs: string[];
+  python_imports: string[];
+  sql_table_references: string[];
+  read_write_paths: string[];
+  external_service_references: string[];
+  shared_utility_modules: string[];
+  configured_libraries: string[];
+  cross_task_dependencies: string[];
+  unresolved_dynamic_references: string[];
+}
+
+export interface DatabricksSourceFinding {
+  finding_id: string;
+  workspace_id: string;
+  job_id: string;
+  task_key: string;
+  source_object_id?: string | null;
+  source_path?: string | null;
+  source_hash_or_revision?: string | null;
+  language: string;
+  rule_id: string;
+  finding_category: string;
+  severity: "high" | "medium" | "low" | "info";
+  source_location: string;
+  sanitized_evidence: string;
+  observed_pattern: string;
+  potential_impact: string;
+  proposed_improvement: string;
+  applicability_conditions: string;
+  confidence: "high" | "medium" | "low";
+  confidence_rationale: string;
+  missing_evidence?: string | null;
+  estimated_implementation_effort?: string | null;
+  validation_approach: string;
+  retrieval_timestamp: string;
+}
+
+export interface DatabricksSourceRecord {
+  tenant_id: string;
+  connection_id: string;
+  workspace_id: string;
+  job_id: string;
+  job_name?: string | null;
+  task_key: string;
+  source_type: string;
+  original_path?: string | null;
+  normalized_path?: string | null;
+  workspace_object_id?: string | null;
+  source_language?: string | null;
+  git_repository_url?: string | null;
+  git_branch?: string | null;
+  git_commit_sha?: string | null;
+  source_revision?: string | null;
+  sha256_content_hash?: string | null;
+  source_size_bytes?: number | null;
+  last_modified_timestamp?: string | null;
+  retrieval_timestamp: string;
+  accessibility_status: string;
+  source_association_evidence: string;
+  historical_revision_availability: boolean;
+  is_standalone_validation_sample: boolean;
+  analyzer_version: string;
+  error_detail?: string | null;
+  complexity_metrics: DatabricksSourceComplexityMetrics;
+  dependencies: DatabricksSourceDependencies;
+  findings: DatabricksSourceFinding[];
+  finding_count: number;
+}
+
+export interface DatabricksSourceIntelligenceSummary {
+  total_jobs: number;
+  total_tasks: number;
+  discovered_source_references: number;
+  accessible_source_references: number;
+  restricted_source_references: number;
+  not_found_source_references: number;
+  unsupported_source_references: number;
+  unavailable_source_references: number;
+  analyzed_source_references: number;
+  total_findings: number;
+  source_coverage_percent: number;
+  coverage_denominator: number;
+  coverage_by_language: Record<string, number>;
+  job_level_source_status: string;
+  last_analysis_timestamp?: string | null;
+}
+
+export interface DatabricksSourceIntelligenceResponse {
+  connection_id: string;
+  workspace_id: string;
+  workspace_url: string;
+  data_source: string;
+  persistence_verified: boolean;
+  retrieved_at: string;
+  summary: DatabricksSourceIntelligenceSummary;
+  records: DatabricksSourceRecord[];
+  standalone_validation_sample?: DatabricksSourceRecord | null;
+  limitations: string[];
+}
+
+// ============================================================================
+// Databricks Compute & Cost Intelligence (Phase D5)
+// ============================================================================
+
+export interface DatabricksComputeResourceSnapshot {
+  workspace_id: string;
+  job_id?: string | null;
+  job_name?: string | null;
+  task_key?: string | null;
+  run_id?: string | null;
+  cluster_id?: string | null;
+  compute_name?: string | null;
+  compute_type: string;
+  runtime_version?: string | null;
+  driver_node_type?: string | null;
+  worker_node_type?: string | null;
+  fixed_worker_count?: number | null;
+  autoscale_min_workers?: number | null;
+  autoscale_max_workers?: number | null;
+  cloud_provider: string;
+  region?: string | null;
+  availability_zone?: string | null;
+  spot_policy: string;
+  on_demand_fallback?: boolean | null;
+  auto_termination_minutes?: number | null;
+  photon_enabled?: boolean | null;
+  performance_target?: string | null;
+  instance_pool_id?: string | null;
+  compute_policy_id?: string | null;
+  is_historical_run_compute: boolean;
+  observed_at: string;
+}
+
+export interface DatabricksComputeUtilizationObservation {
+  workspace_id: string;
+  cluster_id?: string | null;
+  job_id?: string | null;
+  run_id?: string | null;
+  observation_window: string;
+  telemetry_status: string;
+  status_reason: string;
+  cpu_utilization_pct?: number | null;
+  memory_utilization_pct?: number | null;
+  freshness_at?: string | null;
+}
+
+export interface DatabricksComputePerformanceResponse {
+  connection_id: string;
+  workspace_id: string;
+  workspace_url: string;
+  data_source: string;
+  persistence_verified: boolean;
+  retrieved_at: string;
+  total_compute_snapshots: number;
+  serverless_count: number;
+  automated_job_compute_count: number;
+  all_purpose_count: number;
+  sql_warehouse_count: number;
+  unknown_compute_count?: number;
+  unique_physical_compute_count?: number;
+  telemetry_coverage: string;
+  telemetry_note: string;
+  snapshots: DatabricksComputeResourceSnapshot[];
+  utilization_observations: DatabricksComputeUtilizationObservation[];
+}
+
+export interface DatabricksCostAttributionRecord {
+  workspace_id: string;
+  job_id?: string | null;
+  job_name?: string | null;
+  task_key?: string | null;
+  run_id?: string | null;
+  sku_name?: string | null;
+  attribution_priority: string;
+  cost_status: string;
+  dbu_quantity?: string | number | null;
+  catalog_estimated_cost_usd?: string | number | null;
+  invoiced_cost_usd?: string | number | null;
+  cloud_infra_cost_usd?: string | number | null;
+  shared_allocated_cost_usd?: string | number | null;
+  unattributed_cost_usd?: string | number | null;
+  currency: string;
+  methodology: string;
+  confidence: string;
+  limitations?: string | null;
+}
+
+export interface DatabricksCostAnalysisResponse {
+  connection_id: string;
+  workspace_id: string;
+  workspace_url: string;
+  data_source: string;
+  persistence_verified: boolean;
+  retrieved_at: string;
+  billing_coverage: string;
+  pricing_coverage: string;
+  approval_required_for_live_sql: boolean;
+  warehouse_id?: string | null;
+  warehouse_state?: string | null;
+  total_dbu_quantity?: string | number | null;
+  total_catalog_estimated_cost_usd?: string | number | null;
+  total_invoiced_cost_usd?: string | number | null;
+  total_cloud_infra_cost_usd?: string | number | null;
+  total_unattributed_cost_usd?: string | number | null;
+  attributions: DatabricksCostAttributionRecord[];
+  limitations: string[];
+}
+
+export type DatabricksComplexityLevel =
+  | "Small"
+  | "Medium"
+  | "Large"
+  | "Insufficient evidence";
+
+export interface DatabricksComplexityDimensionScore {
+  dimension: string;
+  score?: number | null;
+  max_score: number;
+  available: boolean;
+  basis: string;
+}
+
+export interface DatabricksJobComplexityAssessment {
+  job_id: string;
+  job_name: string;
+  complexity_level: DatabricksComplexityLevel;
+  total_score?: number | null;
+  max_possible_score: number;
+  scoring_version: string;
+  is_preliminary: boolean;
+  preliminary_reason?: string | null;
+  evidence_completeness: number;
+  dimensions: DatabricksComplexityDimensionScore[];
+  missing_signals: string[];
+  assessed_at: string;
+}
+
+export interface DatabricksEvidenceReference {
+  source_layer: "D3" | "D4" | "D5";
+  entity_type: string;
+  entity_id: string;
+  summary: string;
+  observed_at?: string | null;
+}
+
+export interface DatabricksCodeComparison {
+  file_path: string;
+  before_snippet: string;
+  after_snippet: string;
+  language: string;
+  is_redacted: boolean;
+  source_hash?: string | null;
+}
+
+export interface DatabricksOptimizationRecommendation {
+  recommendation_id: string;
+  rule_id: string;
+  title: string;
+  category: string;
+  priority: "Critical" | "High" | "Medium" | "Low";
+  confidence_score: number;
+  source_type: "deterministic" | "ai_enriched";
+  job_id?: string | null;
+  job_name?: string | null;
+  complexity_level?: DatabricksComplexityLevel | null;
+  evidence_summary: string;
+  evidence_references: DatabricksEvidenceReference[];
+  affected_tasks: string[];
+  affected_clusters: string[];
+  affected_paths: string[];
+  problem_statement: string;
+  proposed_change: string;
+  implementation_steps: string[];
+  code_comparison?: DatabricksCodeComparison | null;
+  estimated_monthly_savings_usd?: number | null;
+  savings_basis: string;
+  estimated_runtime_change?: string | null;
+  assumptions: string[];
+  risks_and_tradeoffs: string[];
+  implementation_effort: "Low" | "Medium" | "High";
+  requires_human_approval: boolean;
+  validation_steps: string[];
+  rollback_plan: string;
+  analysis_mode: "deterministic_only" | "metadata_only" | "source_assisted";
+  provider?: string | null;
+  model?: string | null;
+  prompt_version?: string | null;
+  rule_version: string;
+  evidence_version: string;
+  cache_key: string;
+  cache_hit: boolean;
+  generated_at: string;
+}
+
+export interface DatabricksGroqReadinessStatus {
+  provider: string;
+  configured: boolean;
+  llm_enabled: boolean;
+  source_ai_enabled: boolean;
+  model: string;
+  base_url: string;
+  reasoning_effort: string;
+  allowed_models: string[];
+  live_inference_ready: boolean;
+  blocking_reasons: string[];
+}
+
+export interface DatabricksAiInvocationRecord {
+  invocation_id: string;
+  provider: string;
+  model: string;
+  analysis_mode: "deterministic_only" | "metadata_only" | "source_assisted";
+  prompt_version: string;
+  cache_key: string;
+  cache_hit: boolean;
+  status: string;
+  prompt_tokens?: number | null;
+  completion_tokens?: number | null;
+  total_tokens?: number | null;
+  latency_ms?: number | null;
+  error_message?: string | null;
+  created_at: string;
+}
+
+export interface DatabricksOptimizationSummaryMetrics {
+  total_recommendations: number;
+  deterministic_count: number;
+  ai_enriched_count: number;
+  critical_or_high_count: number;
+  jobs_assessed: number;
+  complexity_distribution: Record<string, number>;
+  standalone_samples_excluded: number;
+  estimated_monthly_savings_usd?: number | null;
+  savings_availability_note: string;
+}
+
+export interface DatabricksOptimizationAnalysisResponse {
+  connection_id: string;
+  workspace_id: string;
+  workspace_name: string;
+  cloud: string;
+  analysis_status: "ready" | "not_generated" | "partial_evidence";
+  rule_version: string;
+  scoring_version: string;
+  evidence_version: string;
+  groq_readiness: DatabricksGroqReadinessStatus;
+  summary: DatabricksOptimizationSummaryMetrics;
+  complexity_assessments: DatabricksJobComplexityAssessment[];
+  recommendations: DatabricksOptimizationRecommendation[];
+  recent_invocations: DatabricksAiInvocationRecord[];
+  generated_at?: string | null;
+  data_source: "persisted" | "generated_now" | "ai_enriched_now";
+  limitations: string[];
+}
+
+export interface DatabricksRoadmapItem {
+  recommendation_id: string;
+  rule_id: string;
+  title: string;
+  job_id?: string | null;
+  job_name?: string | null;
+  category: string;
+  priority: "Critical" | "High" | "Medium" | "Low";
+  implementation_effort: "Low" | "Medium" | "High";
+  complexity_level?: DatabricksComplexityLevel | null;
+  roi_rank_score: number;
+  estimated_monthly_savings_usd?: number | null;
+  savings_methodology: string;
+  assumptions: string[];
+  requires_human_approval: boolean;
+  validation_steps: string[];
+}
+
+export interface DatabricksRoadmapPhase {
+  phase_id: "phase_1_quick_wins" | "phase_2_compute_reliability" | "phase_3_code_modernization";
+  phase_name: string;
+  target_window: string;
+  description: string;
+  item_count: number;
+  estimated_monthly_savings_usd?: number | null;
+  items: DatabricksRoadmapItem[];
+}
+
+export interface DatabricksFinancialBenefitsSummary {
+  billing_telemetry_available: boolean;
+  pricing_telemetry_available: boolean;
+  total_estimated_monthly_savings_usd?: number | null;
+  total_estimated_annual_savings_usd?: number | null;
+  non_fabrication_notice: string;
+  methodology: string;
+  assumptions: string[];
+}
+
+export interface DatabricksOptimizationRoadmapResponse {
+  connection_id: string;
+  workspace_id: string;
+  workspace_name: string;
+  cloud: string;
+  roadmap_version: string;
+  analysis_status: "ready" | "not_generated";
+  financial_benefits: DatabricksFinancialBenefitsSummary;
+  phases: DatabricksRoadmapPhase[];
+  total_items: number;
+  generated_at?: string | null;
+  data_source: "persisted" | "computed_from_persisted";
+}
+
 
 
 

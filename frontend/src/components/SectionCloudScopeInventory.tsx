@@ -15,6 +15,8 @@ import {
   analyzeAzureSubscription,
   listGcpProjects,
   analyzeGcpProject,
+  listAwsAccounts,
+  analyzeAwsAccount,
 } from "@/lib/api";
 import {
   Layers,
@@ -40,9 +42,16 @@ import {
   ArrowRight,
 } from "lucide-react";
 import { MermaidDiagram } from "@/components/MermaidDiagram";
+import { useActiveCloudContext } from "@/context/ActiveCloudContext";
 
 export function SectionCloudScopeInventory() {
-  const [activeProvider, setActiveProvider] = useState<CloudProvider>("azure");
+  const { activeConnection, activeCloudScope } = useActiveCloudContext();
+  const authoritativeProvider = (activeConnection?.provider || activeCloudScope?.provider || "azure") as CloudProvider;
+  const [activeProvider, setActiveProvider] = useState<CloudProvider>(authoritativeProvider);
+
+  useEffect(() => {
+    setActiveProvider(authoritativeProvider);
+  }, [authoritativeProvider]);
   const [providersStatus, setProvidersStatus] = useState<ProviderConnectionStatus[]>([]);
   const [scopes, setScopes] = useState<CloudScopeSummary[]>([]);
   const [selectedScopeId, setSelectedScopeId] = useState<string>("");
@@ -87,6 +96,12 @@ export function SectionCloudScopeInventory() {
         if (projs.length > 0) {
           setSelectedScopeId(projs[0].scope_id);
         }
+      } else if (provider === "aws") {
+        const accs = await listAwsAccounts();
+        setScopes(accs);
+        if (accs.length > 0) {
+          setSelectedScopeId(accs[0].scope_id);
+        }
       }
     } catch (err: unknown) {
       setErrorMsg(err instanceof Error ? err.message : "Failed to load cloud scopes.");
@@ -125,6 +140,17 @@ export function SectionCloudScopeInventory() {
           scope_id: selectedScopeId || null,
           metric_window_days: metricWindowDays,
           refresh_telemetry: refreshTelemetry,
+        });
+        setAnalysis(res);
+        const initExp: Record<string, boolean> = {};
+        res.groups.slice(0, 2).forEach((g) => {
+          initExp[g.group_id] = true;
+        });
+        setExpandedGroups(initExp);
+      } else if (activeProvider === "aws") {
+        const res = await analyzeAwsAccount({
+          scope_id: selectedScopeId || null,
+          metric_window_days: metricWindowDays,
         });
         setAnalysis(res);
         const initExp: Record<string, boolean> = {};
@@ -436,7 +462,9 @@ export function SectionCloudScopeInventory() {
                   <span>
                     {activeProvider === "azure"
                       ? "Analyze Subscription & Waste"
-                      : "Analyze Project & Waste"}
+                      : activeProvider === "gcp"
+                      ? "Analyze Project & Waste"
+                      : "Analyze Account & Waste"}
                   </span>
                 </>
               )}

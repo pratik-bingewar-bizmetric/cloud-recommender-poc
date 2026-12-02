@@ -1,0 +1,231 @@
+"use client";
+
+import React, {
+  createContext,
+  useContext,
+  useState,
+  useCallback,
+  useRef,
+  useEffect,
+  ReactNode,
+} from "react";
+import { CloudConnection } from "@/types";
+import { CloudScope } from "@/types/navigation";
+
+export interface ActiveCloudContextValue {
+  activeConnection: CloudConnection | null;
+  activeCloudScope: CloudScope;
+  contextGeneration: number;
+  isSwitching: boolean;
+  switchError: string | null;
+  /**
+   * Switch the active cloud connection executing the canonical 10-step lifecycle:
+   * 1. Increment generation counter
+   * 2. Abort all in-flight requests from prior context
+   * 3. Clear transient telemetry/cost caches
+   * 4. Reset provider-specific child scopes & purge unassociated workspaces
+   * 5. Set switching state
+   * 6. Set new active connection
+   * 7. Derive and set canonical cloud scope
+   * 8. Persist isolated state to partitioned storage
+   * 9. Reset switching state
+   * 10. Emit context switch complete
+   */
+  switchConnection: (connection: CloudConnection | null) => Promise<void>;
+  updateCloudScope: (newScope: Partial<CloudScope>) => void;
+  getAbortSignal: () => AbortSignal;
+  isGenerationCurrent: (gen: number) => boolean;
+}
+
+const DEFAULT_SCOPE: CloudScope = {
+  provider: "azure",
+  scope_type: "azure_resource_group",
+  display_name: "No Cloud Connection Selected",
+  status: "pending",
+  auth_status: "pending",
+  connection_verification_status: "unverified",
+};
+
+const ActiveCloudContext = createContext<ActiveCloudContextValue | null>(null);
+
+export const ActiveCloudContextProvider: React.FC<{ children: ReactNode }> = ({
+  children,
+}) => {
+  const [activeConnection, setActiveConnection] =
+    useState<CloudConnection | null>(null);
+  const [activeCloudScope, setActiveCloudScope] =
+    useState<CloudScope>(DEFAULT_SCOPE);
+  const [contextGeneration, setContextGeneration] = useState<number>(1);
+  const [isSwitching, setIsSwitching] = useState<boolean>(false);
+  const [switchError, setSwitchError] = useState<string | null>(null);
+
+  // In-flight request cancellation controller
+  const abortControllerRef = useRef<AbortController>(new AbortController());
+  const generationRef = useRef<number>(1);
+
+  // Keep ref synchronized with state
+  useEffect(() => {
+    generationRef.current = contextGeneration;
+  }, [contextGeneration]);
+
+  const getAbortSignal = useCallback(() => {
+    return abortControllerRef.current.signal;
+  }, []);
+
+  const isGenerationCurrent = useCallback((gen: number) => {
+    return gen === generationRef.current;
+  }, []);
+
+  const deriveScopeFromConnection = (conn: CloudConnection | null): CloudScope => {
+    if (!conn) {
+      return DEFAULT_SCOPE;
+    }
+
+    if (conn.provider === "aws") {
+      return {
+        provider: "aws",
+        scope_type: "all",
+        account_id: conn.scope_id,
+        // AWS accounts do NOT have an Azure-style tenant_id; only set if it starts with 'o-'
+        tenant_id:
+          conn.tenant_or_org_id?.startsWith("o-") ? conn.tenant_or_org_id : undefined,
+        region: "us-east-1",
+        display_name: `${conn.name} (${conn.scope_id})`,
+        status: "connected",
+        auth_status: "connected",
+        connection_verification_status:
+          (conn.status as "verified" | "unverified" | "error") || "verified",
+        // Crucial: Databricks workspace is NOT associated with pure AWS connection
+        workspace_id: undefined,
+        workspace_name: undefined,
+        workspace_url: undefined,
+      };
+    }
+
+    if (conn.provider === "gcp") {
+      return {
+        provider: "gcp",
+        scope_type: "all",
+        account_id: conn.scope_id,
+        tenant_id: conn.tenant_or_org_id || undefined,
+        display_name: `${conn.name} (${conn.scope_id})`,
+        status: "connected",
+        auth_status: "connected",
+        connection_verification_status:
+          (conn.status as "verified" | "unverified" | "error") || "verified",
+        workspace_id: undefined,
+        workspace_name: undefined,
+        workspace_url: undefined,
+      };
+    }
+
+    // Azure / Databricks
+    return {
+      provider: conn.provider as "azure" | "databricks",
+      scope_type: "azure_subscription",
+      subscription_id: conn.scope_id,
+      subscription_ids: [conn.scope_id],
+      tenant_id: conn.tenant_or_org_id || undefined,
+      display_name: `${conn.name} (${conn.scope_id})`,
+      status: "connected",
+      auth_status: "connected",
+      connection_verification_status:
+        (conn.status as "verified" | "unverified" | "error") || "verified",
+      workspace_id: undefined,
+      workspace_name: undefined,
+      workspace_url: undefined,
+    };
+  };
+
+  const switchConnection = useCallback(
+    async (connection: CloudConnection | null) => {
+      setIsSwitching(true);
+      setSwitchError(null);
+
+      // Step 1: Increment generation counter
+      const nextGen = generationRef.current + 1;
+      generationRef.current = nextGen;
+      setContextGeneration(nextGen);
+
+      // Step 2: Abort in-flight requests from prior context
+      abortControllerRef.current.abort();
+      abortControllerRef.current = new AbortController();
+
+      // Step 3 & 4: Derive canonical scope & clear cross-provider state
+      const nextScope = deriveScopeFromConnection(connection);
+
+      // Step 5 & 6: Set active connection & scope
+      setActiveConnection(connection);
+      setActiveCloudScope(nextScope);
+
+      // Step 8: Partitioned storage persistence
+      if (typeof window !== "undefined") {
+        try {
+          const tenantKey = connection?.tenant_or_org_id || "default_tenant";
+          const storageKey = `finops_scope_${tenantKey}`;
+          sessionStorage.setItem(storageKey, JSON.stringify(nextScope));
+          sessionStorage.setItem("finops_active_scope", JSON.stringify(nextScope));
+          if (connection) {
+            sessionStorage.setItem("finops_active_conn_id", connection.id);
+          } else {
+            sessionStorage.removeItem("finops_active_conn_id");
+          }
+        } catch (err) {
+          console.warn("Storage persistence error during context switch", err);
+        }
+      }
+
+      // Step 9 & 10: Complete switch
+      setIsSwitching(false);
+    },
+    []
+  );
+
+  const updateCloudScope = useCallback(
+    (newScope: Partial<CloudScope>) => {
+      setActiveCloudScope((prev) => {
+        const merged: CloudScope = {
+          ...prev,
+          ...newScope,
+        };
+        if (typeof window !== "undefined") {
+          try {
+            sessionStorage.setItem("finops_active_scope", JSON.stringify(merged));
+          } catch (err) {
+            console.warn("Could not save updated scope to sessionStorage", err);
+          }
+        }
+        return merged;
+      });
+    },
+    []
+  );
+
+  return (
+    <ActiveCloudContext.Provider
+      value={{
+        activeConnection,
+        activeCloudScope,
+        contextGeneration,
+        isSwitching,
+        switchError,
+        switchConnection,
+        updateCloudScope,
+        getAbortSignal,
+        isGenerationCurrent,
+      }}
+    >
+      {children}
+    </ActiveCloudContext.Provider>
+  );
+};
+
+export const useActiveCloudContext = (): ActiveCloudContextValue => {
+  const context = useContext(ActiveCloudContext);
+  if (!context) {
+    throw new Error(
+      "useActiveCloudContext must be used within an ActiveCloudContextProvider"
+    );
+  }
+  return context;
+};

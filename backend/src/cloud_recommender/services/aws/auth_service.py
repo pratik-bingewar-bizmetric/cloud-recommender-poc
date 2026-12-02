@@ -357,6 +357,18 @@ class AwsAuthService:
                 return (account_id, arn, user_id)
 
             if resp.status_code == 403:
+                body_lower = resp.text.lower()
+                if (
+                    "expiredtoken" in body_lower
+                    or "requestexpired" in body_lower
+                    or "invalidclienttokenid" in body_lower
+                    or "authfailure" in body_lower
+                    or "signaturedoesnotmatch" in body_lower
+                ):
+                    raise AwsAuthenticationError(
+                        f"AWS STS Authentication Failed (HTTP 403): {_sanitize_aws_error(resp.text)}",
+                        "AUTHENTICATION_FAILED",
+                    )
                 raise AwsAuthenticationError(
                     f"AWS STS Access Denied (HTTP 403): {_sanitize_aws_error(resp.text)}",
                     "ACCESS_DENIED",

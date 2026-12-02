@@ -162,7 +162,10 @@ test("Resource Selection: ConfigurationView component contains all required sect
   );
 
   // Sticky Bottom Action Bar
-  assert.ok(content.includes("Continue to Dashboard"), "Must have Continue to Dashboard action");
+  assert.ok(
+    content.includes("Continue to Home") || content.includes("Continue to Dashboard"),
+    "Must have Continue to Home / Dashboard action"
+  );
   assert.ok(content.includes("Save Configuration"), "Must have Save Configuration action");
   assert.ok(content.includes("Refresh Discovery"), "Must have Refresh Discovery action");
 });

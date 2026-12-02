@@ -62,6 +62,7 @@ USER_NON_GET_ENDPOINTS: frozenset[str] = frozenset(
         f"{_ROUTES}.finops.simulate_scenario",
         f"{_ROUTES}.inventory.analyze_azure_subscription",
         f"{_ROUTES}.inventory.analyze_gcp_project",
+        f"{_ROUTES}.inventory.analyze_aws_account",
         f"{_ROUTES}.inventory.compare_multi_cloud",
         f"{_ROUTES}.monitoring.get_monitoring_overview",
         f"{_ROUTES}.monitoring.get_resource_monitoring_detail",
@@ -100,6 +101,15 @@ USER_NON_GET_ENDPOINTS: frozenset[str] = frozenset(
         f"{_ROUTES}.aws.test_aws_connection",
         f"{_ROUTES}.aws.create_aws_connection",
         f"{_ROUTES}.aws.delete_aws_connection",
+        # Phase D9 — Unified Workload Optimization & Access Request Management
+        f"{_ROUTES}.workload_optimization.check_workload_access",
+        f"{_ROUTES}.access_requests.create_access_request",
+        f"{_ROUTES}.access_requests.approve_access_request",
+        f"{_ROUTES}.access_requests.reject_access_request",
+        f"{_ROUTES}.access_requests.request_more_information",
+        f"{_ROUTES}.access_requests.remind_access_request",
+        f"{_ROUTES}.access_requests.cancel_access_request",
+        f"{_ROUTES}.access_requests.revalidate_access_request",
     }
 )
 

@@ -281,13 +281,19 @@ class ConnectionManager:
             for i in integrations
             if i.state == IntegrationState.CONNECTED and i.integration in labels
         ]
+        # For AWS, credential_tenant_id was historically filled with region (e.g. eu-north-1)
+        # or may be None. Only valid AWS Organization IDs starting with 'o-' are true org IDs.
+        resolved_org_id: str | None = record.credential_tenant_id
+        if record.provider == "aws" and resolved_org_id and not resolved_org_id.startswith("o-"):
+            resolved_org_id = None
+
         return CloudConnection(
             id=record.id,
             name=record.name,
             provider=CloudProvider(record.provider),
             scope_id=record.scope_id,
             display_name=f"{record.name} ({record.scope_id})",
-            tenant_or_org_id=record.credential_tenant_id,
+            tenant_or_org_id=resolved_org_id,
             auth_method=record.auth_method,
             status=record.status,  # type: ignore[arg-type]
             last_verified_at=record.last_validated_at,
@@ -661,19 +667,31 @@ class ConnectionManager:
                     sec_dict = json.loads(secret)
                 except Exception:
                     pass
+            from cloud_recommender.services.aws.auth_service import AwsAuthenticationError
+
             aws_conn_service = get_aws_connectivity_service()
-            test_res_aws = await aws_conn_service.test_connection(
-                account_id=record.scope_id,
-                default_region=record.credential_tenant_id or "eu-north-1",
-                auth_method=record.auth_method,
-                profile_name=cfg.get("profile_name"),
-                role_arn=cfg.get("role_arn"),
-                external_id=cfg.get("external_id"),
-                access_key_id=cfg.get("access_key_id"),
-                secret_access_key=sec_dict.get("secret_access_key"),
-                session_token=sec_dict.get("session_token"),
-                connection_name=record.name,
-            )
+            try:
+                test_res_aws = await aws_conn_service.test_connection(
+                    account_id=record.scope_id,
+                    default_region=record.credential_tenant_id or "eu-north-1",
+                    auth_method=record.auth_method,
+                    profile_name=cfg.get("profile_name"),
+                    role_arn=cfg.get("role_arn"),
+                    external_id=cfg.get("external_id"),
+                    access_key_id=cfg.get("access_key_id"),
+                    secret_access_key=sec_dict.get("secret_access_key"),
+                    session_token=sec_dict.get("session_token"),
+                    connection_name=record.name,
+                )
+            except AwsAuthenticationError as exc:
+                record.last_validation = {
+                    "services": [],
+                    "overall_status": "Auth Failed",
+                    "warnings": [str(exc)],
+                }
+                record.status = "auth_failed"
+                record.last_validated_at = datetime.now(UTC)
+                return self._view(await self._repo.update(record))
             aws_status_str = (
                 "connected"
                 if test_res_aws.overall_status in ("Connected", "Partially Connected")
@@ -1047,7 +1065,7 @@ class ConnectionManager:
             auth_method=auth_method,
             name=name.strip(),
             scope_id=test_res.account_id,
-            credential_tenant_id=default_region,
+            credential_tenant_id=None,
             credential_client_id=test_res.arn,
             secret_ciphertext=ciphertext,
             secret_kid=kid,

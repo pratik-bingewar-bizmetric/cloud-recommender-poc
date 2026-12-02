@@ -273,6 +273,167 @@ class Settings(BaseSettings):
         le=300,
         description="Read-only query timeout limit in seconds",
     )
+    databricks_llm_provider: Literal["groq", "disabled"] = Field(
+        default="groq",
+        description="Selected LLM provider for Databricks Phase D6 optimization enrichment.",
+    )
+    groq_api_key: SecretStr | None = Field(
+        default=None,
+        description="Groq API key stored securely via SecretStr (backend-only).",
+    )
+    groq_model: str = Field(
+        default="openai/gpt-oss-120b",
+        description="Primary Groq model for Databricks optimization enrichment.",
+    )
+    groq_base_url: str = Field(
+        default="https://api.groq.com/openai/v1",
+        description="Groq OpenAI-compatible inference base URL (HTTPS required).",
+    )
+    groq_reasoning_effort: Literal["low", "medium", "high"] = Field(
+        default="medium",
+        description="Reasoning effort parameter for Groq structured output models.",
+    )
+    databricks_llm_enabled: bool = Field(
+        default=False,
+        description="Master feature flag enabling live Databricks AI enrichment (disabled by default).",
+    )
+    databricks_source_ai_enabled: bool = Field(
+        default=False,
+        description="Feature flag enabling Mode B source-assisted AI analysis (disabled by default).",
+    )
+    databricks_llm_timeout_seconds: int = Field(
+        default=30,
+        ge=5,
+        le=180,
+        description="HTTP timeout in seconds for Groq Databricks optimization inference.",
+    )
+    databricks_llm_max_tokens: int = Field(
+        default=2048,
+        ge=256,
+        le=8192,
+        description="Maximum completion tokens per Groq Databricks optimization request.",
+    )
+    databricks_llm_max_retries: int = Field(
+        default=2,
+        ge=0,
+        le=5,
+        description="Maximum retry attempts for transient Groq API errors.",
+    )
+    web_push_enabled: bool = Field(
+        default=False,
+        description="Master flag enabling server-originated Web Push delivery (disabled by default).",
+    )
+    web_push_vapid_public_key: str = Field(
+        default="",
+        description="VAPID applicationServerKey public key (URL-safe base64, safe to expose to authenticated clients).",
+    )
+    web_push_vapid_private_key: SecretStr | None = Field(
+        default=None,
+        description="VAPID private key (backend-only SecretStr, never exposed to frontend or logs).",
+    )
+    web_push_vapid_subject: str = Field(
+        default="mailto:finops-alerts@example.com",
+        description="VAPID contact URI (mailto: or https://).",
+    )
+    web_push_ttl_seconds: int = Field(
+        default=300,
+        ge=30,
+        le=86400,
+        description="Push service message time-to-live in seconds.",
+    )
+    web_push_max_retries: int = Field(
+        default=2,
+        ge=0,
+        le=5,
+        description="Maximum bounded retry attempts for transient Web Push failures.",
+    )
+    web_push_max_devices_per_user: int = Field(
+        default=10,
+        ge=1,
+        le=50,
+        description="Maximum active registered Web Push device subscriptions per authenticated user.",
+    )
+    web_push_worker_poll_seconds: float = Field(
+        default=2.0,
+        ge=0.5,
+        le=60.0,
+        description="Polling interval in seconds for the PostgreSQL notification outbox worker.",
+    )
+    # Phase D9 — Enterprise Access Request Email & Governance Settings
+    email_provider: Literal["mock", "smtp", "graph"] = Field(
+        default="mock",
+        description="Email transport provider for access request notifications (mock, smtp, or graph).",
+    )
+    email_sender_address: str = Field(
+        default="finops-access-requests@example.com",
+        description="Approved sender mailbox address for outgoing access request notifications.",
+    )
+    email_sender_name: str = Field(
+        default="Bizmetric FinOps Access Governance",
+        description="Display name for outgoing access request notifications.",
+    )
+    smtp_host: str | None = Field(
+        default=None,
+        description="Approved organizational SMTP relay hostname.",
+    )
+    smtp_port: int = Field(
+        default=587,
+        ge=1,
+        le=65535,
+        description="SMTP relay port (587 for STARTTLS, 465 for SSL, 25 for relay).",
+    )
+    smtp_username: str | None = Field(
+        default=None,
+        description="Optional SMTP authentication username.",
+    )
+    smtp_password: SecretStr | None = Field(
+        default=None,
+        description="Optional SMTP authentication password (never logged).",
+    )
+    smtp_use_tls: bool = Field(
+        default=True,
+        description="Use STARTTLS when connecting to the configured SMTP relay.",
+    )
+    graph_tenant_id: str | None = Field(
+        default=None,
+        description="Microsoft Entra tenant ID for Microsoft Graph Mail.Send.",
+    )
+    graph_client_id: str | None = Field(
+        default=None,
+        description="Microsoft Entra client ID for Microsoft Graph Mail.Send.",
+    )
+    graph_client_secret: SecretStr | None = Field(
+        default=None,
+        description="Microsoft Entra client secret for Microsoft Graph Mail.Send (never logged).",
+    )
+    graph_sender_user_id: str | None = Field(
+        default=None,
+        description="Approved sender mailbox UPN/ID for Microsoft Graph Mail.Send.",
+    )
+    email_max_retries: int = Field(
+        default=3,
+        ge=1,
+        le=10,
+        description="Maximum bounded retry attempts for failed access request email deliveries.",
+    )
+    access_request_app_base_url: str = Field(
+        default="http://localhost:3000",
+        description="Base application URL used in access request review deep links.",
+    )
+    access_request_reminder_cooldown_hours: int = Field(
+        default=24,
+        ge=1,
+        le=168,
+        description="Minimum cooldown in hours between follow-up reminders for a pending request.",
+    )
+    access_request_fallback_approver_email: str | None = Field(
+        default=None,
+        description="Configured platform access administrator email when workload owner cannot be resolved.",
+    )
+    access_request_fallback_approver_name: str | None = Field(
+        default=None,
+        description="Configured platform access administrator display name.",
+    )
     finops_signing_secret: str | None = Field(
         default=None,
         description="Explicit HMAC-SHA256 secret for signing live execution approval tokens",
@@ -570,6 +731,12 @@ class Settings(BaseSettings):
                 )
             if is_hosted_runtime():
                 problems.append("DEV_AUTH_ENABLED is not permitted on a managed hosting platform")
+
+        if self.allow_demo_fixtures and self.app_env == "production":
+            problems.append("ALLOW_DEMO_FIXTURES must never be enabled when APP_ENV is production")
+
+        if self.allow_demo_fixtures and self.app_env == "production":
+            problems.append("ALLOW_DEMO_FIXTURES must never be enabled when APP_ENV is production")
 
         if problems:
             raise InsecureConfigurationError(

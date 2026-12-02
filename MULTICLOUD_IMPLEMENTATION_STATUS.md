@@ -1,9 +1,11 @@
 # Multicloud Implementation Status Map (MULTICLOUD_IMPLEMENTATION_STATUS.md)
 
 > **Document Status:** Active Living Implementation Map  
-> **Last Verified Date:** 2026-11-27  
+> **Last Verified Date:** 2026-11-30  
 > **Repository:** `cloud-recommender-poc`  
-> **Branch:** `feature/gcp-service-account-integration`  
+> **Branch:** `feature/unified-multicloud-platform`  
+> **Baseline Commit:** `3460fda` (`AWS integration done`)  
+> **Recovery Tag:** `multicloud-pre-unification-baseline`  
 > **Target Cloud Platforms:** Microsoft Azure, Azure Databricks, Google Cloud Platform (GCP), Amazon Web Services (AWS)
 
 ---
@@ -34,8 +36,24 @@ Every tracked capability is evaluated against the following strict status defini
 | **Billing Integration** | **WORKING** | **WORKING** (Reconciliation) | **DEFERRED** (Catalog WORKING / Ingestion DEFERRED) | **WORKING** (Decimal Precision, Projected Forecasting, API Guardrails & Durable Persistence) |
 | **Frontend Integration** | **WORKING** | **WORKING** | **WORKING** (SA Upload & 8-Service Status) | **WORKING** (7-Tab Discovery, Cost, Telemetry, Config, Sync Approval Modal, Live Connect Form) |
 | **Backend Integration** | **WORKING** | **WORKING** | **WORKING** (Dedicated `/api/v1/gcp/*` APIs) | **WORKING** (Central `/api/v1/connections` + `/api/v1/aws/*` APIs) |
-| **Automated Test Suite** | **WORKING** (100% Pass) | **WORKING** (100% Pass) | **WORKING** (31 Passed, 100% Pass) | **WORKING** (69 Passed, 100% Pass across Phase 1, 2, 2.1, 2.1A, 2.2, Connections API) |
-| **Live Runtime Status** | **PARTIALLY WORKING** | **PARTIALLY WORKING** | **WORKING** (Auth, 7 Services & Discovery Live; Compute DEFERRED) | **WORKING** (HTTP 201 Connection Created, 11/11 Probes Verified Live, Durable PostgreSQL Persistence) |
+| **Terminology & Canonical Contracts (Phase U2)** | **WORKING** (25 Concepts, FOCUS Models, URN Gen) | **WORKING** (Workspace associations) | **WORKING** (25 Concepts, FOCUS Models, URN Gen) | **WORKING** (25 Concepts, FOCUS Models, URN Gen, Guardrails) |
+| **Automated Test Suite** | **WORKING** (100% Pass) | **WORKING** (64 Core / 212 Full Pass) | **WORKING** (31 Core / 46 Full Pass) | **WORKING** (69 Passed, 100% Pass across Phase 1, 2, 2.1, 2.1A, 2.2) |
+| **Phase U2 Automated Verification** | **WORKING** (12 Backend Passed) | **WORKING** (Workspace schemas validated) | **WORKING** (12 Backend Passed) | **WORKING** (12 Backend Passed, 6 Frontend Passed) |
+| **Phase U3 Scope Auth & Cache Isolation** | **WORKING** (Tenant context, pre-cache hit validation) | **WORKING** (Purge unassociated workspaces) | **WORKING** (Tenant/Project boundary enforcement) | **WORKING** (Lossless percent-encoded URNs, IDOR 404, Generation rejection) |
+| **Phase U3.1 Provider Context & Runtime Corrections** | **WORKING** (CLI precedence restored, dynamic org resolution) | **WORKING** (Association gating, auto-select purged) | **WORKING** (ADC session origin resolved, isolated routing) | **WORKING** (Native scope display, waste routing safe) |
+| **Phase U3.2 Critical Runtime & Provider Isolation** | **WORKING** (Dashboard consolidated, scope metrics isolated) | **WORKING** (Strict provider filtering in ConfigurationView) | **WORKING** (Isolated project cards, zero Azure/Fabric leakage) | **WORKING** (Dummy keys removed, error classification fixed, token isolation proven) |
+| **Phase U4 Shared Backend Integration** | **WORKING** (Shared schema & inventory parity) | **WORKING** (Multi-cloud workspace isolation) | **WORKING** (Shared inventory & monitoring parity) | **WORKING** (AwsInventoryService, CloudWatch timeseries, Bedrock token economics, 7/7 tests passed) |
+| **Phase U4.1 Benchmark & Data Integrity** | **WORKING** (Synthetic fallback eliminated in prod) | **WORKING** (Workspace association isolation) | **WORKING** (GCP project scope isolation) | **WORKING** (Zero-resource verification for 435305479688, stopped EC2 $0 compute, Bedrock instrumentation guidance, 9/9 tests passed) |
+| **Phase U5 Shared Monitoring Consolidation** | **WORKING** (Dynamic "Subscriptions" terminology) | **WORKING** (Integrated monitoring deep dive) | **WORKING** (Dynamic "Projects" terminology) | **WORKING** (Consolidated sidebar navigation, dynamic "Accounts" terminology, retired dedicated discovery view, build/lint/typecheck passed) |
+| **Phase D1 Databricks Feasibility & Root Cause** | **WORKING** (Multi-cloud contract readiness) | **WORKING** (9 jobs discovered, runs analyzed, notebook exported, SP collision diagnosed) | **WORKING** (Multi-cloud contract readiness) | **WORKING** (AWS Databricks workspace verified via profile `aws-databricks-finops`) |
+| **Phase D2 Databricks Backend Auth & Isolation** | **WORKING** (Azure SP & Dev CLI isolated) | **WORKING** (Clean provider boundaries) | **WORKING** (Multi-cloud contract readiness) | **WORKING** (CLI OAuth `aws-databricks-finops`, 171 assets, 9 jobs dynamic, 6/6 tests passed) |
+| **Phase D3 Databricks Job, Task & Execution Intelligence** | **WORKING** (Schema & DAG parity) | **WORKING** (Clean provider boundaries) | **WORKING** (Multi-cloud contract readiness) | **WORKING** (PostgreSQL persisted: 9 jobs, 20 tasks, 6 runs, explicit history/compute/Spot status, 7/7 tests passed) |
+| **Phase D4 Databricks Source Code Intelligence** | **WORKING** (Multi-cloud contract readiness) | **IMPLEMENTED** (AST/SQL analyzer ready) | **WORKING** (Multi-cloud contract readiness) | **PARTIALLY WORKING** (2/20 tasks [10%], 1/9 jobs [11.1%], 3 job findings + 4 standalone sample findings, 7/7 tests passed) |
+| **Phase D5 Databricks Compute & Cost Intelligence** | **WORKING** (Multi-cloud contract readiness) | **IMPLEMENTED** (Live parity pending) | **WORKING** (Multi-cloud contract readiness) | **PARTIALLY WORKING** (21 compute snapshots persisted, 9/9 system tables `PERMISSION_DENIED` on `USE SCHEMA`, SQL warehouse `STOPPED`, Decimal attribution verified, 3/3 tests passed) |
+| **Phase D6 Databricks AI Optimization & Groq** | **WORKING** (Multi-cloud contract readiness) | **IMPLEMENTED** (Live parity pending) | **WORKING** (Multi-cloud contract readiness) | **PARTIALLY WORKING** (18 deterministic recs & 9 complexity scores persisted on `2250283018608626`; Groq `openai/gpt-oss-120b` strict-JSON adapter & synthetic live Mode A verified [`3422` tokens, `5187 ms`], 5/5 D6/D7 tests passed) |
+| **Phase D7/D8 Financial Roadmap & Unified Job Modal UI** | **WORKING** (Multi-cloud contract readiness) | **IMPLEMENTED** (Live parity pending) | **WORKING** (Multi-cloud contract readiness) | **PARTIALLY WORKING** (`Jobs & Workflows` + `DatabricksJobDetailsModal` 6-tab UX, job-scoped APIs, compute count reconciliation, frontend build/typecheck/lint passed; Chrome DevTools capture pending `DevToolsActivePort`) |
+| **Phase N1 Cross-Platform Web Push Notifications** | **IMPLEMENTED** (Shared PWA/Outbox/VAPID) | **IMPLEMENTED** (Shared PWA/Outbox/VAPID) | **IMPLEMENTED** (Shared PWA/Outbox/VAPID) | **IMPLEMENTED** (`pywebpush` + VAPID, migration `0009`, `NotificationDeliveryWorker`, `sw-notifications.js` + `manifest.webmanifest`, `NotificationSettingsPanel` with 10s server test, 7/7 tests passed; mobile physical-device delivery pending approved HTTPS origin) |
+| **Live Runtime Status** | **PARTIALLY WORKING** | **WORKING** (CLI) / **DIAGNOSED** (SP collision resolved) | **WORKING** (Auth, 7 Services & Discovery Live; Compute DEFERRED) | **WORKING** (HTTP 201 Connection Created, 11/11 Probes Verified Live, Durable PostgreSQL Persistence, Shared Monitoring Active) |
 
 ---
 
@@ -522,12 +540,15 @@ Every tracked capability is evaluated against the following strict status defini
 8. **Frontend Stability:** Modern reactive forms with JSON upload/paste, auto-extraction of metadata, 8-service connectivity badges, and live inventory viewer. Vite production build completes in 4.15s.
 
 ### 7.2 Automated Test Coverage
-- **Zero test failures across all test suites:**
-  - Backend Databricks & Billing Tests: **173 passed, 0 failed** (64 passed in focused core suite, 100% pass).
-  - Backend GCP Tests: **31 passed in focused suite, 46 total passed, 0 failed** (100% pass).
-  - Backend AWS Tests: **66 passed, 0 failed** (100% pass across Phase 1, 2, 2.1, 2.1A, 2.2).
-  - Frontend Tests: **100% pass, 0 failed**.
-  - Linting & Types: **0 Ruff errors, 0 Mypy errors**.
+- **Zero test failures across all test suites (Offline & Sandbox Verified):**
+  - Backend AWS Suite: **69 collected, 69 passed, 0 failed, 0 skipped** (14.14s) across `test_aws_phase1.py`, `test_aws_phase2.py`, `test_aws_phase2_1.py`, `test_aws_phase2_1a.py`, `test_aws_phase2_2.py`, and `test_aws_connections_api.py`.
+  - Backend GCP Suite: **31 passed in `test_gcp*.py` (3.41s); 46 passed across all `*gcp*.py`** (4.43s, including `test_v5_1_gcp_isolation.py`).
+  - Backend Databricks & FinOps Suite: **64 passed in `test_databricks*.py` (9.01s); 212 passed in full milestone suite** (13.82s, reconciling historical 173 core milestone 3 subset).
+  - Backend Phase U2 Canonical Models: **12 passed in `test_phase_u2_canonical_models.py` (0.41s, 0 failed)** validating all 24 canonical contracts, collision-resistant URNs, Decimal precision, financial reconciliation, null vs 0, and ActiveCloudContext.
+  - Backend Phase U3 Scope Authorization & Cache Isolation: **8 passed in `test_phase_u3_scope_authorization.py` (0.24s, 0 failed)** validating server-side owner_key enforcement, non-disclosing 404 on IDOR, provider mismatch 400, pre-cache-hit authorization checks, and connection/tenant cache invalidation.
+  - Frontend Test Suite: **19 test suites passed, 0 failed** via `node test/run-all-tests.js` (including `phase-u2-terminology.test.ts` and `phase-u3-active-context.test.ts` validating RFC 3986 percent-encoding parity, canonical URN parity, and delayed response generation rejection).
+  - Frontend Build: **Compiled successfully** via `npm --prefix frontend run build` (`next build` outputting 4 prerendered static routes).
+  - Code Quality & Linting: **0 Ruff errors, 0 Mypy errors across checked Phase U3 and canonical modules, 0 ESLint warnings or errors**.
 
 ### 7.3 Blocked Dependencies
 1. **GCP Compute Engine API & Billing Ingestion (Deferred by Policy):** Project `cloud-recommender-pricing-dev` has no active billing account linked. Consequently, Compute Engine API remains disabled/deferred, and BigQuery billing export ingestion is deferred. All 9 required read-only IAM Viewer roles and 30 required APIs (including Resource Manager and Asset Inventory) are already verified active and operational; no permissions are blocking Phase 3.1.
@@ -544,4 +565,21 @@ Every tracked capability is evaluated against the following strict status defini
    - Grant workspace access to Service Principal `1dc51b34-ba35-46c9-8f2a-71930fa5e9a7` in Databricks Account Console.
 3. **Distributed Session Storage:**
    - Configure Azure Cache for Redis for multi-instance App Service scale-out.
+
+---
+
+## 8. Phase N1 & Phase R1 Cross-Device Readiness (2 December 2026)
+
+- **Phase N1 (Web Push Notifications):** Implemented VAPID Web Push (`pywebpush`), PostgreSQL `push_subscriptions` & `notification_outbox` (migration `2026_12_02_0009`), Service Worker (`public/sw-notifications.js`), PWA manifest (`public/manifest.webmanifest`), and `Push & Devices` UI (`test_phase_n1_web_push.py`: **2/2 passed**).
+- **Phase R1 (Cross-Device Responsive UI/UX):** Implemented `Viewport` safe-area coverage (`viewportFit: "cover"`), `100dvh`, `prefers-reduced-motion`, global `ScrollToTopButton`, `ResponsiveTableWrapper`, mobile card lists for Databricks Jobs & AWS Resources, full-screen mobile `DatabricksJobDetailsModal`, bottom-sheet notification simulator & modals, and `>= 44×44px` touch targets.
+- **Verification Status:** `typecheck` (0 errors), `lint` (0 warnings/errors), `next build` (Exit 0), `npm --prefix frontend test` (**19/19 suites passed**), `pytest` (N1 + D6 + U3 + U4: **24/24 passed**), headless Chrome CDP (**12/12 viewports `overflowX: false`**), and live same-origin `/api/v1/notifications/push/config`, `/sw-notifications.js`, `/manifest.webmanifest` (**200 OK**). Authenticated workspace browser flows await active session attachment; physical mobile HTTPS testing awaits IT-approved HTTPS origin.
+
+---
+
+## 9. Phase D9 — Multi-Cloud Workload Optimization, Permission Intelligence & Access Request Management (2 December 2026)
+
+- **Unified Workload & Permission Intelligence:** Implemented provider capability matrix (`GET /api/v1/workload-optimization/capabilities`), multi-cloud adapters (Databricks, Azure, AWS, GCP), `PermissionIntelligenceService` (distinguishing `ACCESS_GRANTED`, `ACCESS_DENIED`, `SOURCE_NOT_FOUND`, `SOURCE_TYPE_UNSUPPORTED`, etc.), and `OwnerResolutionService` (never guessing emails).
+- **Enterprise Access Request Lifecycle:** Added PostgreSQL migration `2026_12_02_0010` (8 tables), `AccessRequestService`, `EmailNotificationService` (`mock`, `smtp`, `graph` outbox), Owner Approval Portal (`AccessRequestCenterView.tsx`), `AccessRequestModal.tsx`, in-modal permission availability in `DatabricksJobDetailsModal.tsx`, and Phase N1 Web Push integration.
+- **Verification:** `test_phase_d9_workload_access_requests.py` + `N1` + `D6` + `U3` (**19/19 passed** in 5.83s), `typecheck`, `lint`, `next build`, and **19/19 frontend test suites** passing. Live organizational SMTP/Graph mail delivery awaits approved relay/mailbox credentials.
+
 

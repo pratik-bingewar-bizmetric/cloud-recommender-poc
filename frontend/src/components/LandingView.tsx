@@ -1,8 +1,12 @@
 "use client";
 
-import React from "react";
+import React, { useState, useEffect } from "react";
 import { ENABLE_AI_ARCHITECT } from "@/config/features";
 import { NO_DATA_LABEL } from "@/lib/financials";
+import { useActiveCloudContext } from "@/context/ActiveCloudContext";
+import { listConnections } from "@/lib/api";
+import { getCloudTerminology } from "@/lib/terminology";
+import { CloudConnection } from "@/types";
 import {
   Sparkles,
   ShieldCheck,
@@ -10,7 +14,6 @@ import {
   FolderTree,
   Activity,
   ArrowRight,
-  LayoutDashboard,
   CheckCircle2,
   Layers,
   Lock,
@@ -32,6 +35,27 @@ export const LandingView: React.FC<LandingViewProps> = ({
   potentialSavings,
   onSelectSubscription,
 }) => {
+  const { activeConnection, switchConnection } = useActiveCloudContext();
+  const [connections, setConnections] = useState<CloudConnection[]>([]);
+  const [isLoadingConnections, setIsLoadingConnections] = useState<boolean>(true);
+
+  useEffect(() => {
+    let isMounted = true;
+    listConnections()
+      .then((data) => {
+        if (isMounted) {
+          setConnections(data);
+          setIsLoadingConnections(false);
+        }
+      })
+      .catch((err) => {
+        console.warn("Failed to load connections for landing view:", err);
+        if (isMounted) setIsLoadingConnections(false);
+      });
+    return () => {
+      isMounted = false;
+    };
+  }, []);
   return (
     <div className="space-y-12 pb-16">
       {/* Hero Section */}
@@ -81,14 +105,25 @@ export const LandingView: React.FC<LandingViewProps> = ({
             </button>
           )}
 
-          <button
-            type="button"
-            onClick={() => onNavigate("dashboard")}
-            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-lg bg-white hover:bg-slate-50 text-navy-800 font-medium text-sm border border-slate-200 shadow-subtle transition"
-          >
-            <LayoutDashboard className="w-4 h-4 text-slate-500" />
-            <span>Explore Dashboard</span>
-          </button>
+          {ENABLE_AI_ARCHITECT ? (
+            <button
+              type="button"
+              onClick={() => onNavigate("monitoring")}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-lg bg-white hover:bg-slate-50 text-navy-800 font-medium text-sm border border-slate-200 shadow-subtle transition"
+            >
+              <Activity className="w-4 h-4 text-brand-600" />
+              <span>Launch Monitoring</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => onNavigate("configuration")}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-lg bg-white hover:bg-slate-50 text-navy-800 font-medium text-sm border border-slate-200 shadow-subtle transition"
+            >
+              <FolderTree className="w-4 h-4 text-slate-500" />
+              <span>Configure Scope</span>
+            </button>
+          )}
         </div>
 
         {/* Trust & Guardrail indicators */}
@@ -131,7 +166,7 @@ export const LandingView: React.FC<LandingViewProps> = ({
                   <Layers className="w-3 h-3" /> No scope connected
                 </span>
               )}
-              <span className="text-slate-400 font-mono text-[11px]">eastus</span>
+              <span className="text-slate-400 font-mono text-[11px]">global</span>
             </div>
           </div>
 
@@ -154,8 +189,8 @@ export const LandingView: React.FC<LandingViewProps> = ({
               <div className="bg-white p-3.5 rounded-lg border border-slate-200 shadow-2xs">
                 <span className="text-[11px] text-slate-500 font-medium block">Monitored Resources</span>
                 <div className="mt-1 flex items-baseline gap-2">
-                  <span className="text-xl font-bold text-navy-900 font-mono tabular-nums">8</span>
-                  <span className="text-[10px] text-slate-500">100% telemetry</span>
+                  <span className="text-xl font-bold text-navy-900 font-mono tabular-nums">{NO_DATA_LABEL}</span>
+                  <span className="text-[10px] text-slate-400">Discovery pending</span>
                 </div>
               </div>
 
@@ -176,48 +211,52 @@ export const LandingView: React.FC<LandingViewProps> = ({
               <div className="bg-white p-3.5 rounded-lg border border-slate-200 shadow-2xs">
                 <span className="text-[11px] text-slate-500 font-medium block">Target SLA</span>
                 <div className="mt-1 flex items-baseline gap-2">
-                  <span className="text-xl font-bold text-navy-900 font-mono tabular-nums">99.95%</span>
-                  <span className="text-[10px] text-blue-600 font-medium">HA Active</span>
+                  <span className="text-xl font-bold text-navy-900 font-mono tabular-nums">{NO_DATA_LABEL}</span>
+                  <span className="text-[10px] text-slate-400">Scope evaluation</span>
                 </div>
               </div>
             </div>
 
             {/* Split Preview: Mini Blueprint & Cost Bar */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              {/* Architecture Blueprint Mock */}
-              <div className="md:col-span-2 bg-white p-4 rounded-lg border border-slate-200">
+              {/* Architecture Blueprint Card */}
+              <div className="md:col-span-2 bg-white p-4 rounded-lg border border-slate-200 flex flex-col justify-between">
                 <div className="flex items-center justify-between pb-3 border-b border-slate-100">
                   <div className="flex items-center gap-2">
                     <Layers className="w-4 h-4 text-brand-600" />
                     <span className="text-xs font-semibold text-navy-900">
-                      Multi-Tier Production Architecture (East US)
+                      {activeConnection
+                        ? `${activeConnection.display_name || activeConnection.name} Topology`
+                        : "Scope Architecture Topology"}
                     </span>
                   </div>
-                  <span className="text-[10px] px-2 py-0.5 rounded bg-blue-50 text-blue-700 font-medium border border-blue-200">
-                    High Availability
+                  <span className="text-[10px] px-2 py-0.5 rounded bg-blue-50 text-blue-700 font-medium border border-blue-200 uppercase">
+                    {activeConnection?.provider || "Multi-Cloud"}
                   </span>
                 </div>
 
-                <div className="mt-4 grid grid-cols-4 gap-2 text-center text-xs">
-                  <div className="p-2.5 rounded bg-slate-50 border border-slate-200">
-                    <span className="text-[10px] text-slate-400 uppercase font-semibold block">Ingress</span>
-                    <span className="font-semibold text-navy-900 text-xs mt-1 block">Front Door</span>
-                    <span className="text-[10px] text-slate-500">WAF &bull; SSL Offload</span>
-                  </div>
-                  <div className="p-2.5 rounded bg-blue-50/60 border border-blue-200">
-                    <span className="text-[10px] text-blue-500 uppercase font-semibold block">Compute</span>
-                    <span className="font-semibold text-navy-900 text-xs mt-1 block">App Service</span>
-                    <span className="text-[10px] text-slate-500">P2v3 &bull; Autoscale</span>
-                  </div>
-                  <div className="p-2.5 rounded bg-emerald-50/60 border border-emerald-200">
-                    <span className="text-[10px] text-emerald-600 uppercase font-semibold block">Data Tier</span>
-                    <span className="font-semibold text-navy-900 text-xs mt-1 block">Azure PostgreSQL</span>
-                    <span className="text-[10px] text-slate-500">Flexible &bull; Multi-AZ</span>
-                  </div>
-                  <div className="p-2.5 rounded bg-purple-50/60 border border-purple-200">
-                    <span className="text-[10px] text-purple-600 uppercase font-semibold block">AI Inference</span>
-                    <span className="font-semibold text-navy-900 text-xs mt-1 block">Foundry AI</span>
-                    <span className="text-[10px] text-slate-500">gpt-5.4-mini</span>
+                <div className="py-6 text-center text-xs">
+                  <Layers className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+                  <p className="text-xs font-medium text-slate-700 max-w-md mx-auto">
+                    {activeConnection
+                      ? `Architecture topology for ${activeConnection.display_name || activeConnection.name} is synthesized on-demand via AI Architect or discovered via Centralized Monitoring.`
+                      : "No active cloud connection selected. Select an authorized account below to explore topology."}
+                  </p>
+                  <div className="mt-3 flex items-center justify-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => onNavigate(ENABLE_AI_ARCHITECT ? "architect" : "monitoring")}
+                      className="px-3 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-xs font-medium transition shadow-2xs"
+                    >
+                      {ENABLE_AI_ARCHITECT ? "Open AI Architect" : "Open Monitoring"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate("inventory")}
+                      className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-medium transition shadow-2xs"
+                    >
+                      Explore Inventory
+                    </button>
                   </div>
                 </div>
               </div>
@@ -270,21 +309,21 @@ export const LandingView: React.FC<LandingViewProps> = ({
         </div>
       </section>
 
-      {/* Azure Subscriptions — Quick Scope Selection */}
+      {/* Cloud Accounts & Scopes — Dynamic Selection */}
       <section className="max-w-5xl mx-auto px-4">
         <div className="bg-gradient-to-br from-blue-50/70 via-white to-indigo-50/40 border border-blue-200/80 rounded-2xl p-6 shadow-sm space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-blue-100">
             <div>
               <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-lg bg-blue-600 text-white flex items-center justify-center font-bold text-xs shadow-2xs">
-                  Az
+                <div className="w-8 h-8 rounded-lg bg-brand-600 text-white flex items-center justify-center font-bold text-xs shadow-2xs">
+                  <Layers className="w-4 h-4" />
                 </div>
                 <div>
                   <h2 className="text-lg font-bold text-navy-950 tracking-tight">
-                    Select Azure Subscription to Configure Scope
+                    Authorized Cloud Accounts &amp; Scopes
                   </h2>
                   <p className="text-xs text-navy-600">
-                    Select an authorized subscription to navigate to the Configuration page and define resource groups and workspaces.
+                    Select an authorized account to configure scope, explore discovered inventory, and run FinOps telemetry.
                   </p>
                 </div>
               </div>
@@ -300,127 +339,92 @@ export const LandingView: React.FC<LandingViewProps> = ({
             </button>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {/* Subscription 1: Production */}
-            <div
-              onClick={() => {
-                if (onSelectSubscription) {
-                  onSelectSubscription("sub-prod-01", "Azure Production Subscription");
-                } else {
-                  onNavigate("configuration");
-                }
-              }}
-              className="app-card-interactive p-5 bg-white border border-slate-200 hover:border-brand-500 rounded-xl cursor-pointer transition flex flex-col justify-between group shadow-2xs"
-            >
-              <div>
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-8 h-8 rounded-lg bg-blue-50 text-brand-600 flex items-center justify-center font-bold text-xs">
-                      Az
-                    </div>
+          {isLoadingConnections ? (
+            <div className="py-8 text-center text-xs text-slate-400">
+              Loading authorized cloud accounts...
+            </div>
+          ) : connections.length === 0 ? (
+            <div className="p-6 bg-white border border-slate-200 rounded-xl text-center">
+              <Layers className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+              <p className="text-xs font-medium text-slate-700">No cloud accounts connected yet.</p>
+              <p className="text-[11px] text-slate-500 mt-0.5">
+                Register an Azure subscription, AWS account, or GCP project to begin.
+              </p>
+              <button
+                type="button"
+                onClick={() => onNavigate("configuration")}
+                className="mt-3 px-3.5 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold transition"
+              >
+                Connect Cloud Account
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {connections.map((conn) => {
+                const term = getCloudTerminology(conn.provider);
+                const isSelected = activeConnection?.id === conn.id;
+                return (
+                  <div
+                    key={conn.id}
+                    onClick={async () => {
+                      await switchConnection(conn);
+                      if (onSelectSubscription && conn.provider === "azure") {
+                        onSelectSubscription(conn.scope_id, conn.display_name || conn.name);
+                      } else {
+                        onNavigate("configuration");
+                      }
+                    }}
+                    className={`app-card-interactive p-4 bg-white border ${
+                      isSelected
+                        ? "border-brand-500 ring-2 ring-brand-100"
+                        : "border-slate-200 hover:border-brand-400"
+                    } rounded-xl cursor-pointer transition flex flex-col justify-between group shadow-2xs`}
+                  >
                     <div>
-                      <h3 className="font-bold text-sm text-navy-900 group-hover:text-brand-700 transition">
-                        Azure Production Subscription
-                      </h3>
-                      <span className="font-mono text-[10px] text-slate-400 block">
-                        f718c261-ab85-49fd-907e-99c022cc2aeb &bull; (sub-prod-01)
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span
+                            className={`w-7 h-7 rounded-lg ${term.badgeClass} flex items-center justify-center font-bold text-xs uppercase shrink-0`}
+                          >
+                            {term.shortName}
+                          </span>
+                          <div className="min-w-0">
+                            <h3 className="font-bold text-xs text-navy-900 group-hover:text-brand-700 transition truncate">
+                              {conn.display_name || conn.name}
+                            </h3>
+                            <span className="font-mono text-[10px] text-slate-400 block truncate">
+                              {conn.scope_id}
+                            </span>
+                          </div>
+                        </div>
+                        {isSelected && (
+                          <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
+                            Active
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="mt-3 pt-2.5 border-t border-slate-100 text-[11px] text-slate-500 flex items-center justify-between">
+                        <span>{term.primaryScope.singular}</span>
+                        <span className="font-mono text-[10px] text-slate-400 capitalize">
+                          {conn.auth_method.replace(/_/g, " ")}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="mt-3 pt-2 border-t border-slate-100 flex items-center justify-between">
+                      <span className="text-[11px] font-semibold text-brand-600 group-hover:underline flex items-center gap-1">
+                        Configure Scope &rarr;
+                      </span>
+                      <span className="text-[10px] text-slate-400 capitalize">
+                        {conn.status}
                       </span>
                     </div>
                   </div>
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-brand-600 border border-blue-200">
-                    Production
-                  </span>
-                </div>
-
-                <div className="mt-4 grid grid-cols-3 gap-2 text-center text-xs">
-                  <div className="p-2 rounded-lg bg-slate-50 border border-slate-100">
-                    <span className="text-[10px] text-slate-400 block font-semibold">Resource Groups</span>
-                    <span className="font-bold text-navy-900 text-sm mt-0.5 block">3 RGs</span>
-                  </div>
-                  <div className="p-2 rounded-lg bg-slate-50 border border-slate-100">
-                    <span className="text-[10px] text-slate-400 block font-semibold">Resources</span>
-                    <span className="font-bold text-navy-900 text-sm mt-0.5 block">98</span>
-                  </div>
-                  <div className="p-2 rounded-lg bg-slate-50 border border-slate-100">
-                    <span className="text-[10px] text-slate-400 block font-semibold">Databricks</span>
-                    <span className="font-bold text-orange-600 text-sm mt-0.5 block">1 Workspace</span>
-                  </div>
-                </div>
-
-                <div className="mt-3 text-[11px] text-slate-500 flex items-center justify-between">
-                  <span>Region: <strong className="text-navy-900 font-mono">eastus</strong></span>
-                  <span className="font-mono text-[10px] text-slate-400">Tenant: fe82a67c...</span>
-                </div>
-              </div>
-
-              <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between">
-                <span className="text-xs font-semibold text-brand-600 group-hover:underline flex items-center gap-1">
-                  Configure Scope &rarr;
-                </span>
-                <span className="text-[10px] text-slate-400">Preselects sub-prod-01</span>
-              </div>
+                );
+              })}
             </div>
-
-            {/* Subscription 2: Analytics & Dev */}
-            <div
-              onClick={() => {
-                if (onSelectSubscription) {
-                  onSelectSubscription("sub-dev-02", "Azure Analytics & Dev Subscription");
-                } else {
-                  onNavigate("configuration");
-                }
-              }}
-              className="app-card-interactive p-5 bg-white border border-slate-200 hover:border-brand-500 rounded-xl cursor-pointer transition flex flex-col justify-between group shadow-2xs"
-            >
-              <div>
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold text-xs">
-                      Az
-                    </div>
-                    <div>
-                      <h3 className="font-bold text-sm text-navy-900 group-hover:text-brand-700 transition">
-                        Azure Analytics &amp; Dev Subscription
-                      </h3>
-                      <span className="font-mono text-[10px] text-slate-400 block">
-                        e827a192-3bc1-49e0-812d-11c033bb1fea &bull; (sub-dev-02)
-                      </span>
-                    </div>
-                  </div>
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-600 border border-indigo-200">
-                    Analytics / Dev
-                  </span>
-                </div>
-
-                <div className="mt-4 grid grid-cols-3 gap-2 text-center text-xs">
-                  <div className="p-2 rounded-lg bg-slate-50 border border-slate-100">
-                    <span className="text-[10px] text-slate-400 block font-semibold">Resource Groups</span>
-                    <span className="font-bold text-navy-900 text-sm mt-0.5 block">2 RGs</span>
-                  </div>
-                  <div className="p-2 rounded-lg bg-slate-50 border border-slate-100">
-                    <span className="text-[10px] text-slate-400 block font-semibold">Resources</span>
-                    <span className="font-bold text-navy-900 text-sm mt-0.5 block">56</span>
-                  </div>
-                  <div className="p-2 rounded-lg bg-slate-50 border border-slate-100">
-                    <span className="text-[10px] text-slate-400 block font-semibold">Databricks</span>
-                    <span className="font-bold text-orange-600 text-sm mt-0.5 block">1 Workspace</span>
-                  </div>
-                </div>
-
-                <div className="mt-3 text-[11px] text-slate-500 flex items-center justify-between">
-                  <span>Region: <strong className="text-navy-900 font-mono">eastus</strong></span>
-                  <span className="font-mono text-[10px] text-slate-400">Tenant: fe82a67c...</span>
-                </div>
-              </div>
-
-              <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between">
-                <span className="text-xs font-semibold text-brand-600 group-hover:underline flex items-center gap-1">
-                  Configure Scope &rarr;
-                </span>
-                <span className="text-[10px] text-slate-400">Preselects sub-dev-02</span>
-              </div>
-            </div>
-          </div>
+          )}
         </div>
       </section>
 
@@ -590,7 +594,7 @@ export const LandingView: React.FC<LandingViewProps> = ({
               </p>
             </div>
             <div className="mt-4 text-[11px] font-mono text-slate-500">
-              Role: Reader &bull; Cost Management Reader
+              Least-Privilege &bull; Read-Only Audit &bull; Zero Mutation
             </div>
           </div>
         </div>

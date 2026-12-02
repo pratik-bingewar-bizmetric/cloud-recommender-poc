@@ -2,12 +2,14 @@
 
 import asyncio
 import json
+import os
 from datetime import UTC, datetime
 from typing import Any
 
 import structlog
 
 from cloud_recommender.core.config import Settings, reload_settings
+from cloud_recommender.db.session import get_session_factory
 from cloud_recommender.schemas.databricks import (
     CategoryDiscoveryStatus,
     DatabricksCategoryPageResponse,
@@ -24,12 +26,51 @@ from cloud_recommender.schemas.databricks import (
     UnityCatalogMetadataResponse,
     WorkspaceConnectionState,
 )
+from cloud_recommender.schemas.databricks_compute_cost import (
+    ComputePerformanceResponse,
+    CostAnalysisResponse,
+    TelemetryCoverageStatus,
+)
+from cloud_recommender.schemas.databricks_jobs import (
+    JobComplexity,
+    JobIntelligenceResponse,
+)
+from cloud_recommender.schemas.databricks_optimization import (
+    EnrichOptimizationRequest,
+    FinancialBenefitsSummary,
+    OptimizationAnalysisResponse,
+    OptimizationRoadmapResponse,
+    OptimizationSummaryMetrics,
+    OptimizeJobRequest,
+)
+from cloud_recommender.schemas.databricks_source import (
+    JobSourceDrilldownResponse,
+    SourceIntelligenceResponse,
+    SourceIntelligenceSummary,
+)
 from cloud_recommender.services.databricks.auth import (
     DatabricksAuthService,
     classify_databricks_error,
 )
+from cloud_recommender.services.databricks.compute_cost_service import (
+    DatabricksComputeCostService,
+)
 from cloud_recommender.services.databricks.discovery_service import (
     DatabricksDiscoveryService,
+)
+from cloud_recommender.services.databricks.job_intelligence_service import (
+    DatabricksJobIntelligenceService,
+)
+from cloud_recommender.services.databricks.optimization_service import (
+    RULE_VERSION,
+    SCORING_VERSION,
+    DatabricksOptimizationService,
+)
+from cloud_recommender.services.databricks.persistence_service import (
+    DatabricksPersistenceService,
+)
+from cloud_recommender.services.databricks.source_intelligence_service import (
+    DatabricksSourceIntelligenceService,
 )
 
 logger = structlog.get_logger(__name__)
@@ -78,6 +119,16 @@ class DatabricksWorkspaceService:
         self.discovery_service = discovery_service or DatabricksDiscoveryService(
             auth_service=self.auth_service
         )
+        self.job_intelligence_service = DatabricksJobIntelligenceService(
+            auth_service=self.auth_service, settings=self.settings
+        )
+        self.source_intelligence_service = DatabricksSourceIntelligenceService(
+            auth_service=self.auth_service, settings=self.settings
+        )
+        self.compute_cost_service = DatabricksComputeCostService(
+            auth_service=self.auth_service, settings=self.settings
+        )
+        self.persistence_service = DatabricksPersistenceService()
         self._workspaces = self._build_workspace_registry(self.settings)
 
     def _effective_auth_method_label(
@@ -164,6 +215,11 @@ class DatabricksWorkspaceService:
                 "updated_at": datetime.now(UTC),
             }
 
+        aws_profile = (
+            getattr(settings, "databricks_aws_cli_profile", None)
+            or os.environ.get("DATABRICKS_AWS_CLI_PROFILE")
+            or "aws-databricks-finops"
+        )
         registry["databricks-finops-dev"] = {
             "connection_id": "databricks-finops-dev",
             "workspace_id": "2250283018608626",
@@ -171,8 +227,8 @@ class DatabricksWorkspaceService:
             "workspace_url": "https://dbc-8e061b63-c3bf.cloud.databricks.com",
             "cloud": DatabricksCloud.AWS,
             "region": "us-east-1",
-            "auth_method": "cli-profile / oauth-sp",
-            "profile_name": "finops-dev",
+            "auth_method": f"cli-profile ({aws_profile})",
+            "profile_name": aws_profile,
             "warehouse_id": None,
             "environment": "development",
             "status": DatabricksConnectionStatus.READY_TO_CONNECT,
@@ -813,3 +869,556 @@ class DatabricksWorkspaceService:
             workspace_name=conn["workspace_name"],
             environment=conn.get("environment"),
         )
+
+    async def get_job_intelligence(
+        self,
+        connection_id: str,
+        runs_limit_per_job: int = 10,
+        force_refresh: bool = False,
+    ) -> JobIntelligenceResponse:
+        """Retrieve persisted Job Intelligence (or refresh live if force_refresh=True)."""
+        conn = self._resolve_raw_connection(connection_id)
+        if not conn:
+            return JobIntelligenceResponse(
+                workspace_id="unknown",
+                workspace_url="",
+                cloud="aws",
+                retrieved_at=now_utc(),
+                total_jobs=0,
+                jobs=[],
+                observation_window_runs_per_job=runs_limit_per_job,
+                sampling_notes=f"Databricks connection '{connection_id}' was not found.",
+            )
+
+        canonical_cid = str(conn["connection_id"])
+        cloud_str = conn["cloud"].value if hasattr(conn["cloud"], "value") else str(conn["cloud"])
+
+        if not force_refresh:
+            persisted = await self.persistence_service.load_persisted_job_intelligence(
+                connection_id=canonical_cid,
+                workspace_id=conn["workspace_id"],
+                workspace_url=conn["workspace_url"],
+                cloud=cloud_str,
+            )
+            if persisted is not None:
+                # Reconcile job complexity with canonical persisted D6 assessments (d6-complexity-v1)
+                try:
+                    opt_service = DatabricksOptimizationService(settings=self.settings)
+                    session_factory = get_session_factory()
+                    async with session_factory() as session:
+                        d6 = await opt_service.get_persisted_analysis(
+                            session,
+                            tenant_id=str(conn.get("tenant_id", "default")),
+                            connection_id=canonical_cid,
+                            workspace_id=str(conn["workspace_id"]),
+                            workspace_name=str(conn.get("display_name") or conn["workspace_id"]),
+                            cloud=cloud_str,
+                        )
+                    by_job = {a.job_id: a for a in d6.complexity_assessments}
+                    level_map = {
+                        "Small": JobComplexity.SMALL,
+                        "Medium": JobComplexity.MEDIUM,
+                        "Large": JobComplexity.LARGE,
+                        "Insufficient evidence": JobComplexity.INSUFFICIENT_EVIDENCE,
+                    }
+                    for jb in persisted.jobs:
+                        if jb.job_id in by_job:
+                            ca = by_job[jb.job_id]
+                            jb.evidence.job_complexity = level_map.get(
+                                ca.complexity_level, JobComplexity.INSUFFICIENT_EVIDENCE
+                            )
+                            jb.evidence.preliminary_classification = ca.is_preliminary
+                except Exception as exc:
+                    logger.warning("complexity_reconciliation_skipped", error=str(exc))
+                return persisted
+            return JobIntelligenceResponse(
+                workspace_id=conn["workspace_id"],
+                workspace_url=conn["workspace_url"],
+                cloud=cloud_str,
+                retrieved_at=now_utc(),
+                total_jobs=0,
+                jobs=[],
+                observation_window_runs_per_job=runs_limit_per_job,
+                data_source="not_yet_ingested",
+                persistence_verified=True,
+                sampling_notes="No persisted Job Intelligence snapshot yet. Click 'Refresh Runs' to ingest live metadata.",
+            )
+
+        return await self.refresh_job_intelligence(
+            connection_id=canonical_cid,
+            runs_limit_per_job=runs_limit_per_job,
+        )
+
+    async def refresh_job_intelligence(
+        self,
+        connection_id: str,
+        runs_limit_per_job: int = 10,
+    ) -> JobIntelligenceResponse:
+        """Execute live Job, Task, and Run ingestion and persist idempotently to PostgreSQL."""
+        conn = self._resolve_raw_connection(connection_id)
+        if not conn:
+            return JobIntelligenceResponse(
+                workspace_id="unknown",
+                workspace_url="",
+                cloud="aws",
+                retrieved_at=now_utc(),
+                total_jobs=0,
+                jobs=[],
+                observation_window_runs_per_job=runs_limit_per_job,
+                sampling_notes=f"Databricks connection '{connection_id}' was not found.",
+            )
+
+        canonical_cid = str(conn["connection_id"])
+        cloud_str = conn["cloud"].value if hasattr(conn["cloud"], "value") else str(conn["cloud"])
+        live_res = await self.job_intelligence_service.get_job_intelligence(
+            host=conn["workspace_url"],
+            cloud=cloud_str,
+            profile=conn["profile_name"],
+            workspace_id=conn["workspace_id"],
+            runs_limit_per_job=runs_limit_per_job,
+        )
+        await self.persistence_service.persist_job_intelligence(canonical_cid, live_res)
+        live_res.persistence_verified = True
+        return live_res
+
+    async def get_source_intelligence(
+        self,
+        connection_id: str,
+        job_id: str | None = None,
+    ) -> SourceIntelligenceResponse:
+        """Load persisted Source Code Intelligence from PostgreSQL (never triggers live crawl on GET)."""
+        conn = self._resolve_raw_connection(connection_id)
+        if not conn:
+            return SourceIntelligenceResponse(
+                connection_id=connection_id,
+                workspace_id="unknown",
+                workspace_url="",
+                data_source="not_found",
+                persistence_verified=False,
+                retrieved_at=now_utc(),
+                summary=SourceIntelligenceSummary(),
+                limitations=[f"Databricks connection '{connection_id}' was not found."],
+            )
+
+        canonical_cid = str(conn["connection_id"])
+        persisted = await self.persistence_service.load_persisted_source_intelligence(
+            connection_id=canonical_cid,
+            workspace_id=conn["workspace_id"],
+            workspace_url=conn["workspace_url"],
+        )
+        if persisted is None:
+            return SourceIntelligenceResponse(
+                connection_id=canonical_cid,
+                workspace_id=conn["workspace_id"],
+                workspace_url=conn["workspace_url"],
+                data_source="not_yet_ingested",
+                persistence_verified=True,
+                retrieved_at=now_utc(),
+                summary=SourceIntelligenceSummary(job_level_source_status="NOT_YET_ANALYZED"),
+                limitations=[
+                    "No persisted Source Code Intelligence snapshot yet. Trigger manual analysis refresh."
+                ],
+            )
+
+        if job_id:
+            persisted.records = [r for r in persisted.records if r.job_id == job_id]
+        return persisted
+
+    async def refresh_source_intelligence(
+        self,
+        connection_id: str,
+        include_standalone_sample: bool = True,
+    ) -> SourceIntelligenceResponse:
+        """Retrieve authorized job-associated sources, run local static analysis, and persist to PostgreSQL."""
+        conn = self._resolve_raw_connection(connection_id)
+        if not conn:
+            return SourceIntelligenceResponse(
+                connection_id=connection_id,
+                workspace_id="unknown",
+                workspace_url="",
+                data_source="not_found",
+                persistence_verified=False,
+                retrieved_at=now_utc(),
+                summary=SourceIntelligenceSummary(),
+                limitations=[f"Databricks connection '{connection_id}' was not found."],
+            )
+
+        canonical_cid = str(conn["connection_id"])
+        cloud_str = conn["cloud"].value if hasattr(conn["cloud"], "value") else str(conn["cloud"])
+        live_res = await self.source_intelligence_service.discover_and_analyze_workspace_sources(
+            connection_id=canonical_cid,
+            host=conn["workspace_url"],
+            cloud=cloud_str,
+            profile=conn["profile_name"],
+            workspace_id=conn["workspace_id"],
+            include_standalone_sample=include_standalone_sample,
+        )
+        await self.persistence_service.persist_source_intelligence(canonical_cid, live_res)
+        live_res.persistence_verified = True
+        return live_res
+
+    async def get_job_source_drilldown(
+        self,
+        connection_id: str,
+        job_id: str,
+    ) -> JobSourceDrilldownResponse:
+        """Return persisted job- and task-level Source Code Intelligence drill-down."""
+        full = await self.get_source_intelligence(connection_id=connection_id, job_id=job_id)
+        job_name = full.records[0].job_name if full.records else None
+        total_findings = sum(r.finding_count for r in full.records)
+        return JobSourceDrilldownResponse(
+            connection_id=full.connection_id,
+            workspace_id=full.workspace_id,
+            job_id=job_id,
+            job_name=job_name,
+            retrieved_at=full.retrieved_at,
+            records=full.records,
+            total_findings=total_findings,
+        )
+
+    async def get_compute_performance(
+        self, connection_id: str, job_id: str | None = None
+    ) -> ComputePerformanceResponse:
+        """Load persisted Compute Performance from PostgreSQL (zero outbound Databricks calls)."""
+        conn = self._resolve_raw_connection(connection_id)
+        if not conn:
+            return ComputePerformanceResponse(
+                connection_id=connection_id,
+                workspace_id="unknown",
+                workspace_url="",
+                data_source="not_found",
+                persistence_verified=False,
+                retrieved_at=now_utc(),
+                telemetry_coverage=TelemetryCoverageStatus.NO_DATA,
+                telemetry_note=f"Databricks connection '{connection_id}' was not found.",
+            )
+        resp = await self.compute_cost_service.load_persisted_compute_performance(
+            connection_id=str(conn["connection_id"]),
+            workspace_id=conn["workspace_id"],
+            workspace_url=conn["workspace_url"],
+        )
+        if job_id is not None:
+            snaps = [s for s in resp.snapshots if s.job_id == job_id]
+            cluster_ids = {s.cluster_id for s in snaps if s.cluster_id}
+            utils = [u for u in resp.utilization_observations if u.cluster_id in cluster_ids]
+            resp = resp.model_copy(
+                update={
+                    "total_compute_snapshots": len(snaps),
+                    "serverless_count": sum(1 for s in snaps if str(s.compute_type.value) == "SERVERLESS"),
+                    "automated_job_compute_count": sum(
+                        1 for s in snaps if str(s.compute_type.value) == "AUTOMATED_JOB_COMPUTE"
+                    ),
+                    "all_purpose_count": sum(1 for s in snaps if str(s.compute_type.value) == "ALL_PURPOSE"),
+                    "sql_warehouse_count": sum(1 for s in snaps if str(s.compute_type.value) == "SQL_WAREHOUSE"),
+                    "unknown_compute_count": sum(
+                        1
+                        for s in snaps
+                        if str(s.compute_type.value)
+                        not in ("SERVERLESS", "AUTOMATED_JOB_COMPUTE", "ALL_PURPOSE", "SQL_WAREHOUSE")
+                    ),
+                    "unique_physical_compute_count": len(
+                        {s.cluster_id or s.compute_name or f"{s.job_id}:{s.task_key}" for s in snaps}
+                    ),
+                    "snapshots": snaps,
+                    "utilization_observations": utils,
+                }
+            )
+        return resp
+
+    async def refresh_compute_metadata(self, connection_id: str) -> ComputePerformanceResponse:
+        """Refresh non-chargeable compute metadata & system table access assessment."""
+        conn = self._resolve_raw_connection(connection_id)
+        if not conn:
+            return ComputePerformanceResponse(
+                connection_id=connection_id,
+                workspace_id="unknown",
+                workspace_url="",
+                data_source="not_found",
+                persistence_verified=False,
+                retrieved_at=now_utc(),
+                telemetry_coverage=TelemetryCoverageStatus.NO_DATA,
+                telemetry_note=f"Databricks connection '{connection_id}' was not found.",
+            )
+        cloud_str = conn["cloud"].value if hasattr(conn["cloud"], "value") else str(conn["cloud"])
+        return await self.compute_cost_service.refresh_compute_metadata(
+            connection_id=str(conn["connection_id"]),
+            host=conn["workspace_url"],
+            cloud=cloud_str,
+            profile=conn["profile_name"],
+            workspace_id=conn["workspace_id"],
+        )
+
+    async def get_cost_analysis(
+        self, connection_id: str, job_id: str | None = None
+    ) -> CostAnalysisResponse:
+        """Load persisted Cost Analysis from PostgreSQL (zero outbound Databricks calls, zero SQL)."""
+        conn = self._resolve_raw_connection(connection_id)
+        if not conn:
+            return CostAnalysisResponse(
+                connection_id=connection_id,
+                workspace_id="unknown",
+                workspace_url="",
+                data_source="not_found",
+                persistence_verified=False,
+                retrieved_at=now_utc(),
+                limitations=[f"Databricks connection '{connection_id}' was not found."],
+            )
+        resp = await self.compute_cost_service.load_persisted_cost_analysis(
+            connection_id=str(conn["connection_id"]),
+            workspace_id=conn["workspace_id"],
+            workspace_url=conn["workspace_url"],
+        )
+        if job_id is not None:
+            job_attrs = [a for a in resp.attributions if a.job_id == job_id]
+            resp = resp.model_copy(
+                update={
+                    "attributions": job_attrs,
+                    "total_dbu_quantity": (
+                        sum(a.dbu_quantity for a in job_attrs if a.dbu_quantity is not None)
+                        if any(a.dbu_quantity is not None for a in job_attrs)
+                        else None
+                    ),
+                    "total_catalog_estimated_cost_usd": (
+                        sum(a.catalog_estimated_cost_usd for a in job_attrs if a.catalog_estimated_cost_usd is not None)
+                        if any(a.catalog_estimated_cost_usd is not None for a in job_attrs)
+                        else None
+                    ),
+                    "total_invoiced_cost_usd": (
+                        sum(a.invoiced_cost_usd for a in job_attrs if a.invoiced_cost_usd is not None)
+                        if any(a.invoiced_cost_usd is not None for a in job_attrs)
+                        else None
+                    ),
+                    "total_cloud_infra_cost_usd": (
+                        sum(a.cloud_infra_cost_usd for a in job_attrs if a.cloud_infra_cost_usd is not None)
+                        if any(a.cloud_infra_cost_usd is not None for a in job_attrs)
+                        else None
+                    ),
+                    "total_unattributed_cost_usd": None,
+                    "reconciliation": None,
+                }
+            )
+        return resp
+
+    async def get_optimization_recommendations(
+        self, connection_id: str, job_id: str | None = None
+    ) -> OptimizationAnalysisResponse:
+        """Load persisted Phase D6 optimization recommendations & complexity scores (zero outbound calls)."""
+        opt_service = DatabricksOptimizationService(settings=self.settings)
+        conn = self._resolve_raw_connection(connection_id)
+        if not conn:
+            return OptimizationAnalysisResponse(
+                connection_id=connection_id,
+                workspace_id="unknown",
+                workspace_name="Unknown",
+                cloud="unknown",
+                analysis_status="not_generated",
+                rule_version=RULE_VERSION,
+                scoring_version=SCORING_VERSION,
+                evidence_version="not-found",
+                groq_readiness=opt_service.groq.get_readiness(),
+                summary=OptimizationSummaryMetrics(
+                    total_recommendations=0,
+                    deterministic_count=0,
+                    ai_enriched_count=0,
+                    critical_or_high_count=0,
+                    jobs_assessed=0,
+                    complexity_distribution={},
+                    standalone_samples_excluded=0,
+                    estimated_monthly_savings_usd=None,
+                    savings_availability_note="Connection not found.",
+                ),
+                limitations=[f"Databricks connection '{connection_id}' was not found."],
+            )
+        cloud_str = conn["cloud"].value if hasattr(conn["cloud"], "value") else str(conn["cloud"])
+        session_factory = get_session_factory()
+        async with session_factory() as session:
+            return await opt_service.get_persisted_analysis(
+                session,
+                tenant_id=str(conn.get("tenant_id", "default")),
+                connection_id=str(conn["connection_id"]),
+                workspace_id=str(conn["workspace_id"]),
+                workspace_name=str(conn.get("display_name") or conn["workspace_id"]),
+                cloud=cloud_str,
+                job_id=job_id,
+            )
+
+    async def generate_optimization_recommendations(
+        self, connection_id: str
+    ) -> OptimizationAnalysisResponse:
+        """Generate & persist deterministic Phase D6 recommendations from persisted D3-D5 evidence."""
+        conn = self._resolve_raw_connection(connection_id)
+        if not conn:
+            return await self.get_optimization_recommendations(connection_id)
+        cloud_str = conn["cloud"].value if hasattr(conn["cloud"], "value") else str(conn["cloud"])
+        jobs_resp = await self.get_job_intelligence(connection_id=connection_id, force_refresh=False)
+        source_resp = await self.get_source_intelligence(connection_id=connection_id)
+        compute_resp = await self.get_compute_performance(connection_id=connection_id)
+        cost_resp = await self.get_cost_analysis(connection_id=connection_id)
+
+        opt_service = DatabricksOptimizationService(settings=self.settings)
+        session_factory = get_session_factory()
+        async with session_factory() as session:
+            result = await opt_service.generate_and_persist(
+                session,
+                tenant_id=str(conn.get("tenant_id", "default")),
+                connection_id=str(conn["connection_id"]),
+                workspace_id=str(conn["workspace_id"]),
+                workspace_name=str(conn.get("display_name") or conn["workspace_id"]),
+                cloud=cloud_str,
+                jobs_resp=jobs_resp,
+                source_resp=source_resp,
+                compute_resp=compute_resp,
+                cost_resp=cost_resp,
+            )
+            await session.commit()
+            return result
+
+    async def enrich_optimization_recommendations(
+        self, connection_id: str, request: EnrichOptimizationRequest
+    ) -> OptimizationAnalysisResponse:
+        """Run approval-gated Groq AI enrichment on persisted D3-D6 evidence."""
+        conn = self._resolve_raw_connection(connection_id)
+        if not conn:
+            raise ValueError(f"Databricks connection '{connection_id}' was not found.")
+        cloud_str = conn["cloud"].value if hasattr(conn["cloud"], "value") else str(conn["cloud"])
+        jobs_resp = await self.get_job_intelligence(connection_id=connection_id, force_refresh=False)
+        source_resp = await self.get_source_intelligence(connection_id=connection_id)
+        compute_resp = await self.get_compute_performance(connection_id=connection_id)
+        cost_resp = await self.get_cost_analysis(connection_id=connection_id)
+
+        opt_service = DatabricksOptimizationService(settings=self.settings)
+        session_factory = get_session_factory()
+        async with session_factory() as session:
+            result = await opt_service.enrich_with_groq(
+                session,
+                tenant_id=str(conn.get("tenant_id", "default")),
+                connection_id=str(conn["connection_id"]),
+                workspace_id=str(conn["workspace_id"]),
+                workspace_name=str(conn.get("display_name") or conn["workspace_id"]),
+                cloud=cloud_str,
+                request=request,
+                jobs_resp=jobs_resp,
+                source_resp=source_resp,
+                compute_resp=compute_resp,
+                cost_resp=cost_resp,
+            )
+            await session.commit()
+            return result
+
+    async def get_optimization_roadmap(
+        self, connection_id: str, job_id: str | None = None
+    ) -> OptimizationRoadmapResponse:
+        """Build Phase D7 Financial Benefits & Phased Optimization Roadmap from persisted D5/D6 state."""
+        opt_service = DatabricksOptimizationService(settings=self.settings)
+        conn = self._resolve_raw_connection(connection_id)
+        if not conn:
+            return OptimizationRoadmapResponse(
+                connection_id=connection_id,
+                workspace_id="unknown",
+                workspace_name="Unknown",
+                cloud="unknown",
+                analysis_status="not_generated",
+                financial_benefits=FinancialBenefitsSummary(
+                    billing_telemetry_available=False,
+                    pricing_telemetry_available=False,
+                    non_fabrication_notice=f"Databricks connection '{connection_id}' was not found.",
+                    methodology="N/A",
+                ),
+                phases=[],
+                total_items=0,
+            )
+        cloud_str = conn["cloud"].value if hasattr(conn["cloud"], "value") else str(conn["cloud"])
+        cost_resp = await self.get_cost_analysis(connection_id=connection_id, job_id=job_id)
+        session_factory = get_session_factory()
+        async with session_factory() as session:
+            return await opt_service.get_optimization_roadmap(
+                session,
+                tenant_id=str(conn.get("tenant_id", "default")),
+                connection_id=str(conn["connection_id"]),
+                workspace_id=str(conn["workspace_id"]),
+                workspace_name=str(conn.get("display_name") or conn["workspace_id"]),
+                cloud=cloud_str,
+                cost_resp=cost_resp,
+                job_id=job_id,
+            )
+
+    async def optimize_single_job(
+        self, connection_id: str, job_id: str, request: OptimizeJobRequest
+    ) -> OptimizationAnalysisResponse:
+        """Coordinate deterministic optimization and optional approval-gated AI enrichment for one job."""
+        conn = self._resolve_raw_connection(connection_id)
+        if not conn:
+            raise ValueError(f"Databricks connection '{connection_id}' was not found.")
+        cloud_str = conn["cloud"].value if hasattr(conn["cloud"], "value") else str(conn["cloud"])
+        jobs_resp = await self.get_job_intelligence(connection_id=connection_id, force_refresh=False)
+        if not any(j.job_id == job_id for j in jobs_resp.jobs):
+            raise ValueError(f"Job '{job_id}' was not found in connection '{connection_id}'.")
+
+        source_resp = await self.get_source_intelligence(connection_id=connection_id)
+        compute_resp = await self.get_compute_performance(connection_id=connection_id)
+        cost_resp = await self.get_cost_analysis(connection_id=connection_id)
+        opt_service = DatabricksOptimizationService(settings=self.settings)
+        session_factory = get_session_factory()
+
+        async with session_factory() as session:
+            persisted = await opt_service.get_persisted_analysis(
+                session,
+                tenant_id=str(conn.get("tenant_id", "default")),
+                connection_id=str(conn["connection_id"]),
+                workspace_id=str(conn["workspace_id"]),
+                workspace_name=str(conn.get("display_name") or conn["workspace_id"]),
+                cloud=cloud_str,
+                job_id=job_id,
+            )
+            if not persisted.recommendations or request.force_refresh:
+                await opt_service.generate_and_persist(
+                    session,
+                    tenant_id=str(conn.get("tenant_id", "default")),
+                    connection_id=str(conn["connection_id"]),
+                    workspace_id=str(conn["workspace_id"]),
+                    workspace_name=str(conn.get("display_name") or conn["workspace_id"]),
+                    cloud=cloud_str,
+                    jobs_resp=jobs_resp,
+                    source_resp=source_resp,
+                    compute_resp=compute_resp,
+                    cost_resp=cost_resp,
+                )
+                await session.commit()
+
+            if request.use_ai and opt_service.groq.get_readiness().live_inference_ready:
+                if not request.human_approved:
+                    raise PermissionError(
+                        "Explicit human confirmation is required before sending job metadata to external AI."
+                    )
+                try:
+                    await opt_service.enrich_with_groq(
+                        session,
+                        tenant_id=str(conn.get("tenant_id", "default")),
+                        connection_id=str(conn["connection_id"]),
+                        workspace_id=str(conn["workspace_id"]),
+                        workspace_name=str(conn.get("display_name") or conn["workspace_id"]),
+                        cloud=cloud_str,
+                        request=EnrichOptimizationRequest(
+                            analysis_mode="metadata_only",
+                            human_approved=True,
+                            approval_note=request.approval_note or f"Single-job optimize ({job_id})",
+                            job_ids=[job_id],
+                        ),
+                        jobs_resp=jobs_resp,
+                        source_resp=source_resp,
+                        compute_resp=compute_resp,
+                        cost_resp=cost_resp,
+                    )
+                    await session.commit()
+                except Exception as exc:
+                    logger.warning("single_job_ai_enrichment_fallback", job_id=job_id, error=str(exc))
+
+            return await opt_service.get_persisted_analysis(
+                session,
+                tenant_id=str(conn.get("tenant_id", "default")),
+                connection_id=str(conn["connection_id"]),
+                workspace_id=str(conn["workspace_id"]),
+                workspace_name=str(conn.get("display_name") or conn["workspace_id"]),
+                cloud=cloud_str,
+                job_id=job_id,
+            )

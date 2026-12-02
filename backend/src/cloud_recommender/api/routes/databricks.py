@@ -15,6 +15,33 @@ from cloud_recommender.schemas.databricks import (
     SystemTablesMetadataResponse,
     UnityCatalogMetadataResponse,
 )
+from cloud_recommender.schemas.databricks_compute_cost import (
+    ComputePerformanceResponse,
+    CostAnalysisResponse,
+)
+from cloud_recommender.schemas.databricks_jobs import (
+    JobIntelligenceResponse,
+    JobInventoryItem,
+    JobRunSummary,
+)
+from cloud_recommender.schemas.databricks_optimization import (
+    EnrichOptimizationRequest,
+    GenerateOptimizationRequest,
+    OptimizationAnalysisResponse,
+    OptimizationRoadmapResponse,
+    OptimizeJobRequest,
+)
+from cloud_recommender.schemas.databricks_source import (
+    JobSourceDrilldownResponse,
+    SourceFinding,
+    SourceIntelligenceResponse,
+)
+from cloud_recommender.services.databricks.groq_provider import (
+    GroqDisabledError,
+    GroqModelUnsupportedError,
+    GroqNotConfiguredError,
+    GroqProviderError,
+)
 from cloud_recommender.services.databricks.refresher import get_refresher
 from cloud_recommender.services.databricks.workspace_service import (
     DatabricksWorkspaceService,
@@ -220,3 +247,344 @@ async def get_workspace_query_history(
         max_results=max_results,
         page_token=page_token,
     )
+
+
+@router.get(
+    "/connections/{connection_id}/jobs-intelligence",
+    response_model=JobIntelligenceResponse,
+    summary="Get Persisted Databricks Job, Task, and Execution Intelligence (Phase D3)",
+    description="Reads persisted Job Intelligence from PostgreSQL without triggering live APIs unless refresh=true.",
+)
+async def get_workspace_jobs_intelligence(
+    connection_id: str,
+    service: Annotated[DatabricksWorkspaceService, Depends(get_workspace_service)],
+    runs_limit: Annotated[int, Query(ge=1, le=50)] = 10,
+    refresh: Annotated[bool, Query()] = False,
+) -> JobIntelligenceResponse:
+    """Retrieve Job, Task, and Run Intelligence from PostgreSQL (or refresh if requested)."""
+    return await service.get_job_intelligence(
+        connection_id=connection_id,
+        runs_limit_per_job=runs_limit,
+        force_refresh=refresh,
+    )
+
+
+@router.post(
+    "/connections/{connection_id}/jobs-intelligence/refresh",
+    response_model=JobIntelligenceResponse,
+    summary="Refresh Live Databricks Job & Run Intelligence (Phase D3)",
+    description="Executes read-only Databricks Jobs API discovery and idempotently persists snapshots to PostgreSQL.",
+)
+async def refresh_workspace_jobs_intelligence(
+    connection_id: str,
+    service: Annotated[DatabricksWorkspaceService, Depends(get_workspace_service)],
+    runs_limit: Annotated[int, Query(ge=1, le=50)] = 10,
+) -> JobIntelligenceResponse:
+    """Manually refresh live Job Intelligence and persist to PostgreSQL."""
+    return await service.refresh_job_intelligence(
+        connection_id=connection_id,
+        runs_limit_per_job=runs_limit,
+    )
+
+
+@router.get(
+    "/connections/{connection_id}/jobs/{job_id}",
+    response_model=JobInventoryItem,
+    summary="Get Single Job Detail & Task DAG (Phase D3)",
+)
+async def get_workspace_job_detail(
+    connection_id: str,
+    job_id: str,
+    service: Annotated[DatabricksWorkspaceService, Depends(get_workspace_service)],
+) -> JobInventoryItem:
+    """Retrieve persisted job detail, task DAG, and recent runs."""
+    res = await service.get_job_intelligence(connection_id=connection_id, force_refresh=False)
+    job = next((j for j in res.jobs if j.job_id == job_id), None)
+    if not job:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Job '{job_id}' not found in persisted snapshot for connection '{connection_id}'.",
+        )
+    return job
+
+
+@router.get(
+    "/connections/{connection_id}/jobs/{job_id}/runs/{run_id}",
+    response_model=JobRunSummary,
+    summary="Get Single Job Run & Task Execution Detail (Phase D3)",
+)
+async def get_workspace_job_run_detail(
+    connection_id: str,
+    job_id: str,
+    run_id: str,
+    service: Annotated[DatabricksWorkspaceService, Depends(get_workspace_service)],
+) -> JobRunSummary:
+    """Retrieve persisted run detail and child task durations/errors."""
+    res = await service.get_job_intelligence(connection_id=connection_id, force_refresh=False)
+    job = next((j for j in res.jobs if j.job_id == job_id), None)
+    if not job:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Job '{job_id}' not found for connection '{connection_id}'.",
+        )
+    run = next((r for r in job.recent_runs if r.run_id == run_id), None)
+    if not run:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Run '{run_id}' not found for job '{job_id}'.",
+        )
+    return run
+
+
+@router.get(
+    "/connections/{connection_id}/source-intelligence",
+    response_model=SourceIntelligenceResponse,
+    summary="Get Persisted Databricks Source Code Intelligence (Phase D4)",
+    description="Returns persisted source metadata, accessibility status, complexity metrics, dependencies, and static analysis findings.",
+)
+async def get_workspace_source_intelligence(
+    connection_id: str,
+    service: Annotated[DatabricksWorkspaceService, Depends(get_workspace_service)],
+    job_id: Annotated[str | None, Query()] = None,
+    limit: Annotated[int, Query(ge=1, le=200)] = 100,
+) -> SourceIntelligenceResponse:
+    """Retrieve persisted Source Code Intelligence without triggering live source crawl."""
+    res = await service.get_source_intelligence(connection_id=connection_id, job_id=job_id)
+    res.records = res.records[:limit]
+    return res
+
+
+@router.post(
+    "/connections/{connection_id}/source-intelligence/refresh",
+    response_model=SourceIntelligenceResponse,
+    summary="Retrieve Authorized Sources & Run Deterministic Static Analysis (Phase D4)",
+    description="Retrieves authorized job-associated notebooks/scripts, hashes content, runs non-executing AST/SQL analysis, and persists to PostgreSQL.",
+)
+async def refresh_workspace_source_intelligence(
+    connection_id: str,
+    service: Annotated[DatabricksWorkspaceService, Depends(get_workspace_service)],
+    include_standalone_sample: Annotated[bool, Query()] = True,
+) -> SourceIntelligenceResponse:
+    """Manually retrieve authorized sources, analyze locally, and persist to PostgreSQL."""
+    return await service.refresh_source_intelligence(
+        connection_id=connection_id,
+        include_standalone_sample=include_standalone_sample,
+    )
+
+
+@router.get(
+    "/connections/{connection_id}/jobs/{job_id}/source",
+    response_model=JobSourceDrilldownResponse,
+    summary="Get Job- & Task-Associated Source Intelligence Drill-Down (Phase D4)",
+)
+async def get_workspace_job_source(
+    connection_id: str,
+    job_id: str,
+    service: Annotated[DatabricksWorkspaceService, Depends(get_workspace_service)],
+) -> JobSourceDrilldownResponse:
+    """Retrieve persisted task-level source intelligence for a specific job."""
+    return await service.get_job_source_drilldown(connection_id=connection_id, job_id=job_id)
+
+
+@router.get(
+    "/connections/{connection_id}/source-intelligence/findings",
+    response_model=list[SourceFinding],
+    summary="List Static Analysis Findings (Phase D4)",
+)
+async def list_workspace_source_findings(
+    connection_id: str,
+    service: Annotated[DatabricksWorkspaceService, Depends(get_workspace_service)],
+    job_id: Annotated[str | None, Query()] = None,
+    severity: Annotated[str | None, Query()] = None,
+    category: Annotated[str | None, Query()] = None,
+    limit: Annotated[int, Query(ge=1, le=200)] = 100,
+) -> list[SourceFinding]:
+    """List persisted static analysis findings with optional filtering."""
+    res = await service.get_source_intelligence(connection_id=connection_id, job_id=job_id)
+    all_findings: list[SourceFinding] = []
+    for rec in res.records:
+        all_findings.extend(rec.findings)
+    if res.standalone_validation_sample and not job_id:
+        all_findings.extend(res.standalone_validation_sample.findings)
+
+    if severity:
+        all_findings = [f for f in all_findings if f.severity.value.lower() == severity.lower()]
+    if category:
+        all_findings = [f for f in all_findings if f.finding_category.lower() == category.lower()]
+    return all_findings[:limit]
+
+
+@router.get(
+    "/connections/{connection_id}/compute-performance",
+    response_model=ComputePerformanceResponse,
+    summary="Get Persisted Databricks Compute Performance & Inventory (Phase D5)",
+    description="Reads persisted compute configuration snapshots and utilization coverage from PostgreSQL (zero outbound API calls).",
+)
+async def get_workspace_compute_performance(
+    connection_id: str,
+    service: Annotated[DatabricksWorkspaceService, Depends(get_workspace_service)],
+    job_id: Annotated[str | None, Query()] = None,
+) -> ComputePerformanceResponse:
+    """Retrieve persisted Compute Performance without triggering live APIs or SQL."""
+    return await service.get_compute_performance(connection_id=connection_id, job_id=job_id)
+
+
+@router.post(
+    "/connections/{connection_id}/compute-performance/refresh",
+    response_model=ComputePerformanceResponse,
+    summary="Refresh Non-Chargeable Compute Metadata & System Table Access (Phase D5)",
+    description="Queries read-only Jobs, Warehouses, and Unity Catalog table metadata without starting warehouses or executing SQL.",
+)
+async def refresh_workspace_compute_performance(
+    connection_id: str,
+    service: Annotated[DatabricksWorkspaceService, Depends(get_workspace_service)],
+) -> ComputePerformanceResponse:
+    """Refresh non-chargeable compute metadata and persist to PostgreSQL."""
+    return await service.refresh_compute_metadata(connection_id=connection_id)
+
+
+@router.get(
+    "/connections/{connection_id}/cost-analysis",
+    response_model=CostAnalysisResponse,
+    summary="Get Persisted Databricks Cost Analysis & Attribution (Phase D5)",
+    description="Reads persisted DBU usage, catalog pricing estimates, and job-level cost attribution from PostgreSQL (zero SQL).",
+)
+async def get_workspace_cost_analysis(
+    connection_id: str,
+    service: Annotated[DatabricksWorkspaceService, Depends(get_workspace_service)],
+    job_id: Annotated[str | None, Query()] = None,
+) -> CostAnalysisResponse:
+    """Retrieve persisted Cost Analysis without triggering live billing SQL."""
+    return await service.get_cost_analysis(connection_id=connection_id, job_id=job_id)
+
+
+@router.post(
+    "/connections/{connection_id}/cost-analysis/refresh",
+    summary="Request Live Billing SQL Ingestion (Approval Gate Enforced, Phase D5)",
+    description="Enforces human approval gate before executing any billing SQL or starting a stopped SQL warehouse.",
+)
+async def refresh_workspace_cost_analysis(
+    connection_id: str,
+    service: Annotated[DatabricksWorkspaceService, Depends(get_workspace_service)],
+    approved: Annotated[bool, Query()] = False,
+) -> dict[str, object]:
+    """Enforce approval gate for live billing SQL ingestion; never starts stopped warehouses."""
+    cost_state = await service.get_cost_analysis(connection_id=connection_id)
+    if not approved:
+        return {
+            "status": "APPROVAL_REQUIRED",
+            "connection_id": connection_id,
+            "workspace_id": cost_state.workspace_id,
+            "warehouse_id": cost_state.warehouse_id,
+            "warehouse_state": cost_state.warehouse_state,
+            "message": "Live billing SQL ingestion requires explicit human approval and USE SCHEMA / SELECT privileges on system.billing.*. Stopped warehouses are never started automatically.",
+            "approval_plan_doc": "docs/DATABRICKS_BILLING_QUERY_APPROVAL_PLAN.md",
+        }
+    return {
+        "status": "BLOCKED_INSUFFICIENT_PERMISSIONS",
+        "connection_id": connection_id,
+        "workspace_id": cost_state.workspace_id,
+        "warehouse_id": cost_state.warehouse_id,
+        "warehouse_state": cost_state.warehouse_state,
+        "message": "Cannot execute SQL: SQL Warehouse is STOPPED and principal lacks USE SCHEMA / SELECT on system.billing.usage & system.billing.list_prices.",
+    }
+
+
+@router.get(
+    "/connections/{connection_id}/optimization-recommendations",
+    response_model=OptimizationAnalysisResponse,
+    summary="Get Persisted Databricks AI & Deterministic Optimization Recommendations (Phase D6)",
+    description="Reads persisted job complexity assessments, deterministic recommendations, and AI provenance from PostgreSQL with zero outbound API or LLM calls.",
+)
+async def get_workspace_optimization_recommendations(
+    connection_id: str,
+    service: Annotated[DatabricksWorkspaceService, Depends(get_workspace_service)],
+    job_id: Annotated[str | None, Query()] = None,
+) -> OptimizationAnalysisResponse:
+    """Retrieve persisted Phase D6 recommendations without triggering outbound APIs or LLMs."""
+    return await service.get_optimization_recommendations(
+        connection_id=connection_id, job_id=job_id
+    )
+
+
+@router.post(
+    "/connections/{connection_id}/optimization-recommendations/generate",
+    response_model=OptimizationAnalysisResponse,
+    summary="Generate Deterministic Databricks Optimization Recommendations (Phase D6)",
+    description="Computes job complexity scores and deterministic recommendations from persisted D3-D5 evidence with zero LLM calls.",
+)
+async def generate_workspace_optimization_recommendations(
+    connection_id: str,
+    service: Annotated[DatabricksWorkspaceService, Depends(get_workspace_service)],
+    _body: GenerateOptimizationRequest | None = None,
+) -> OptimizationAnalysisResponse:
+    """Generate and persist deterministic complexity scores and optimization recommendations."""
+    return await service.generate_optimization_recommendations(connection_id=connection_id)
+
+
+@router.post(
+    "/connections/{connection_id}/optimization-recommendations/enrich",
+    response_model=OptimizationAnalysisResponse,
+    summary="Run Approval-Gated Groq AI Enrichment on Databricks Recommendations (Phase D6)",
+    description="Enriches deterministic recommendations using Groq structured outputs when explicitly human-approved and backend flags are enabled.",
+)
+async def enrich_workspace_optimization_recommendations(
+    connection_id: str,
+    request: EnrichOptimizationRequest,
+    service: Annotated[DatabricksWorkspaceService, Depends(get_workspace_service)],
+) -> OptimizationAnalysisResponse:
+    """Run approval-gated Groq AI enrichment with strict schema validation and caching."""
+    try:
+        return await service.enrich_optimization_recommendations(
+            connection_id=connection_id, request=request
+        )
+    except (GroqDisabledError, GroqNotConfiguredError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)
+        ) from exc
+    except (GroqModelUnsupportedError, ValueError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
+        ) from exc
+    except GroqProviderError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)
+        ) from exc
+
+
+@router.get(
+    "/connections/{connection_id}/optimization-roadmap",
+    response_model=OptimizationRoadmapResponse,
+    summary="Get Phase D7 Financial Benefits & Phased Optimization Roadmap",
+    description="Computes phased implementation roadmap and non-fabricated financial benefits from persisted D5/D6 state (zero outbound API or LLM calls).",
+)
+async def get_workspace_optimization_roadmap(
+    connection_id: str,
+    service: Annotated[DatabricksWorkspaceService, Depends(get_workspace_service)],
+    job_id: Annotated[str | None, Query()] = None,
+) -> OptimizationRoadmapResponse:
+    """Retrieve Phase D7 Financial Benefits & Phased Optimization Roadmap."""
+    return await service.get_optimization_roadmap(connection_id=connection_id, job_id=job_id)
+
+
+@router.post(
+    "/connections/{connection_id}/jobs/{job_id}/optimize",
+    response_model=OptimizationAnalysisResponse,
+    summary="Optimize Single Databricks Job (Deterministic + Approval-Gated AI)",
+    description="Coordinates deterministic optimization and optional approval-gated AI enrichment strictly scoped to a single job.",
+)
+async def optimize_single_databricks_job(
+    connection_id: str,
+    job_id: str,
+    request: OptimizeJobRequest,
+    service: Annotated[DatabricksWorkspaceService, Depends(get_workspace_service)],
+) -> OptimizationAnalysisResponse:
+    """Run job-scoped optimization without mixing workspace-wide recommendations."""
+    try:
+        return await service.optimize_single_job(
+            connection_id=connection_id, job_id=job_id, request=request
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc

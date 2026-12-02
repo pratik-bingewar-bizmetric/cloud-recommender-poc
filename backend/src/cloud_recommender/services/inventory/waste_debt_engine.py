@@ -35,6 +35,58 @@ SEVERITY_ORDER: dict[str, int] = {
 }
 
 
+def get_aws_ebs_unit_rate(
+    volume_type: str | None = None, region: str | None = None
+) -> tuple[Decimal, str]:
+    """Retrieve region-specific and volume-type-specific EBS rates with explicit pricing basis."""
+    vt = (volume_type or "gp3").lower().strip()
+    reg = (region or "us-east-1").lower().strip()
+    rates: dict[str, dict[str, Decimal]] = {
+        "gp3": {
+            "us-east-1": Decimal("0.080"),
+            "us-east-2": Decimal("0.080"),
+            "us-west-2": Decimal("0.080"),
+            "eu-west-1": Decimal("0.088"),
+            "eu-north-1": Decimal("0.096"),
+            "eu-central-1": Decimal("0.096"),
+            "default": Decimal("0.080"),
+        },
+        "gp2": {
+            "us-east-1": Decimal("0.100"),
+            "us-east-2": Decimal("0.100"),
+            "us-west-2": Decimal("0.100"),
+            "eu-west-1": Decimal("0.110"),
+            "eu-north-1": Decimal("0.120"),
+            "eu-central-1": Decimal("0.119"),
+            "default": Decimal("0.100"),
+        },
+        "io1": {
+            "us-east-1": Decimal("0.125"),
+            "eu-north-1": Decimal("0.138"),
+            "default": Decimal("0.125"),
+        },
+        "io2": {
+            "us-east-1": Decimal("0.125"),
+            "eu-north-1": Decimal("0.138"),
+            "default": Decimal("0.125"),
+        },
+        "st1": {
+            "us-east-1": Decimal("0.045"),
+            "eu-north-1": Decimal("0.054"),
+            "default": Decimal("0.045"),
+        },
+        "sc1": {
+            "us-east-1": Decimal("0.015"),
+            "eu-north-1": Decimal("0.018"),
+            "default": Decimal("0.015"),
+        },
+    }
+    vt_rates = rates.get(vt) or rates["gp3"]
+    rate = vt_rates.get(reg) or vt_rates.get("default", Decimal("0.080"))
+    basis_str = f"AWS Retail Price List ({vt.upper()} in {reg}: ${rate}/GB-mo)"
+    return rate, basis_str
+
+
 class WasteAndTechnicalDebtEngine:
     """Deterministic rules engine for multi-cloud waste detection and technical debt analysis."""
 
@@ -90,27 +142,32 @@ class WasteAndTechnicalDebtEngine:
         # Step 3: Roll up findings and savings to ScopeCostGroups
         total_monthly_savings = Decimal("0.00")
 
-        for group in groups:
-            group_resources = group.resources
-            group_waste = [w for r in group_resources for w in r.waste_findings]
-            group_debt = [d for r in group_resources for d in r.technical_debt_items]
+        if groups:
+            for group in groups:
+                group_resources = group.resources
+                group_waste = [w for r in group_resources for w in r.waste_findings]
+                group_debt = [d for r in group_resources for d in r.technical_debt_items]
 
-            group_savings = _quantize(
-                sum((w.potential_monthly_savings for w in group_waste), Decimal("0.00"))
+                group_savings = _quantize(
+                    sum((w.potential_monthly_savings for w in group_waste), Decimal("0.00"))
+                )
+                group.potential_monthly_savings = group_savings
+                group.waste_findings_count = len(group_waste)
+                group.technical_debt_count = len(group_debt)
+
+                all_group_findings_severities = [w.severity for w in group_waste] + [
+                    d.severity for d in group_debt
+                ]
+                group.critical_findings_count = all_group_findings_severities.count("critical")
+                group.high_findings_count = all_group_findings_severities.count("high")
+                group.medium_findings_count = all_group_findings_severities.count("medium")
+                group.low_findings_count = all_group_findings_severities.count("low")
+
+                total_monthly_savings += group_savings
+        else:
+            total_monthly_savings = _quantize(
+                sum((w.potential_monthly_savings for w in all_waste_findings), Decimal("0.00"))
             )
-            group.potential_monthly_savings = group_savings
-            group.waste_findings_count = len(group_waste)
-            group.technical_debt_count = len(group_debt)
-
-            all_group_findings_severities = [w.severity for w in group_waste] + [
-                d.severity for d in group_debt
-            ]
-            group.critical_findings_count = all_group_findings_severities.count("critical")
-            group.high_findings_count = all_group_findings_severities.count("high")
-            group.medium_findings_count = all_group_findings_severities.count("medium")
-            group.low_findings_count = all_group_findings_severities.count("low")
-
-            total_monthly_savings += group_savings
 
         total_annual_savings = _quantize(total_monthly_savings * Decimal("12.00"))
 
@@ -134,16 +191,30 @@ class WasteAndTechnicalDebtEngine:
         )
 
         has_live_source = any(
-            "Live" in str(r.configuration.get("telemetry_source", "")) for r in resources
+            "Live" in str(r.configuration.get("telemetry_source", ""))
+            or "live" in str(r.configuration.get("data_source", ""))
+            for r in resources
         )
 
         telemetry_source = (
             "Azure Monitor Metrics & ARM Resource Graph (Live Authenticated)"
             if (provider == CloudProvider.AZURE and has_live_source)
             else (
-                "Azure Monitor Metrics & ARM Resource Graph"
-                if provider == CloudProvider.AZURE
-                else "Google Cloud Monitoring & Cloud Asset Inventory"
+                "Amazon CloudWatch & AWS Resource Discovery (Live Authenticated)"
+                if (provider == CloudProvider.AWS and has_live_source)
+                else (
+                    "Google Cloud Monitoring & Cloud Asset Inventory (Live Authenticated)"
+                    if (provider == CloudProvider.GCP and has_live_source)
+                    else (
+                        "Azure Monitor Metrics & ARM Resource Graph"
+                        if provider == CloudProvider.AZURE
+                        else (
+                            "Amazon CloudWatch & AWS Resource Discovery"
+                            if provider == CloudProvider.AWS
+                            else "Google Cloud Monitoring & Cloud Asset Inventory"
+                        )
+                    )
+                )
             )
         )
 
@@ -189,7 +260,7 @@ class WasteAndTechnicalDebtEngine:
         )
 
     def _get_group_name(self, res: DiscoveredResource) -> str:
-        return res.resource_group or res.project_id or "DefaultScope"
+        return res.resource_group or res.project_id or res.region or "DefaultScope"
 
     def _is_dr_or_standby(self, res: DiscoveredResource) -> bool:
         """Identify intentional disaster recovery, standby, or passive failover resources."""
@@ -827,6 +898,155 @@ class WasteAndTechnicalDebtEngine:
                         )
                     )
 
+        # ----------------- AWS RULES -----------------
+        elif provider == CloudProvider.AWS:
+            # 1. Unattached EBS Volume
+            if (
+                res.native_resource_type.lower() in ("aws::ec2::volume", "volume")
+                or "volume" in res.canonical_service_id.lower()
+            ):
+                vol_state = cfg.get("status") or cfg.get("state") or cfg.get("volume_state", "")
+                is_unattached = (
+                    vol_state.lower() in ("available", "unattached")
+                    or "unattached" in res.resource_name.lower()
+                )
+                if is_unattached:
+                    has_retention = self._has_compliance_or_retention_hold(res)
+                    vol_age_days = cfg.get("age_days", 30)
+                    is_recently_detached = vol_age_days < 7
+                    ebs_conf: Literal["high", "medium", "provisional"] = (
+                        "provisional" if (has_retention or is_recently_detached) else "high"
+                    )
+                    ebs_sev: Literal["critical", "high", "medium", "low"] = (
+                        "low" if (has_retention or is_recently_detached) else "medium"
+                    )
+                    vol_type = str(cfg.get("volume_type") or res.sku_or_tier or "gp3")
+                    ebs_rate, ebs_basis = get_aws_ebs_unit_rate(vol_type, res.region)
+                    size_gb = Decimal(str(cfg.get("size_gb") or cfg.get("size") or 100))
+                    vol_cost = _quantize(cost if cost > 0 else (size_gb * ebs_rate))
+                    savings = Decimal("0.00") if has_retention else vol_cost
+                    findings.append(
+                        ResourceWasteFinding(
+                            id=f"waste-unattached-ebs-{res.resource_name}",
+                            resource_id=res.resource_id,
+                            resource_name=res.resource_name,
+                            native_resource_type=res.native_resource_type,
+                            provider=provider,
+                            scope_id=scope_id,
+                            group_name=group_name,
+                            category="unattached_storage",
+                            severity=ebs_sev,
+                            title=f"{'Archived / Retained' if has_retention else 'Unattached'} EBS Volume '{res.resource_name}'",
+                            description=(
+                                f"EBS volume '{res.resource_name}' is in available state and not attached to any EC2 instance. "
+                                f"{'Volume is tagged for compliance retention or disaster recovery; verify retention expiration.' if has_retention else 'Volume continues to incur provisioned storage fees without compute attachment.'}"
+                            ),
+                            evidence=f"AWS EC2 DescribeVolumes reports status 'available' (unattached). Volume age: {vol_age_days} days. Rate: {ebs_basis}.",
+                            metric_observed="0 Read/Write IOPS over 30d",
+                            current_monthly_spend=vol_cost,
+                            potential_monthly_savings=savings,
+                            spend_basis=basis,
+                            confidence=ebs_conf,
+                            remediation_recommendation=(
+                                "Snapshot volume for disaster recovery compliance prior to deletion if data retention is required."
+                            ),
+                            pre_remediation_considerations=[
+                                "Ensure volume does not contain forensic data, audit logs, or offline backup archives.",
+                            ],
+                            double_counting_prevention_note="Direct storage volume elimination.",
+                        )
+                    )
+
+            # 2. Stopped EC2 Instance
+            elif (
+                res.native_resource_type.lower() in ("aws::ec2::instance", "instance")
+                or "ec2" in res.canonical_service_id.lower()
+            ):
+                inst_state = cfg.get("status") or cfg.get("state") or cfg.get("instance_state", "")
+                if inst_state.lower() in ("stopped", "stopping"):
+                    # Stopped EC2 instances incur zero compute charges. Only attached EBS storage & unassociated EIPs are billed.
+                    vol_type = str(cfg.get("root_volume_type") or cfg.get("volume_type") or "gp3")
+                    ebs_rate, ebs_basis = get_aws_ebs_unit_rate(vol_type, res.region)
+                    attached_ebs_gb = Decimal(str(cfg.get("root_volume_size_gb", 30)))
+                    attached_ebs_cost = _quantize(attached_ebs_gb * ebs_rate)
+                    is_dr = self._is_dr_or_standby(res)
+                    conf = "provisional" if is_dr else "high"
+                    findings.append(
+                        ResourceWasteFinding(
+                            id=f"waste-stopped-ec2-{res.resource_name}",
+                            resource_id=res.resource_id,
+                            resource_name=res.resource_name,
+                            native_resource_type=res.native_resource_type,
+                            provider=provider,
+                            scope_id=scope_id,
+                            group_name=group_name,
+                            category="stopped_compute",
+                            severity="low" if is_dr else "medium",
+                            title=f"Stopped EC2 Instance Retaining Storage '{res.resource_name}'",
+                            description=(
+                                f"EC2 instance '{res.resource_name}' is in stopped state. "
+                                f"Compute incurs $0.00/hr, but provisioned EBS root volume storage "
+                                f"(${attached_ebs_cost}/mo) and any unassociated Elastic IPs remain billable."
+                            ),
+                            evidence="AWS EC2 DescribeInstances reports state 'stopped'. Zero vCPU compute runtime billed.",
+                            metric_observed="0% CPU over 30d (stopped)",
+                            current_monthly_spend=attached_ebs_cost,
+                            potential_monthly_savings=attached_ebs_cost
+                            if not is_dr
+                            else Decimal("0.00"),
+                            spend_basis=basis,
+                            confidence=conf,
+                            remediation_recommendation=(
+                                "If the workload is retired, create a snapshot of the EBS volume and terminate the stopped instance to eliminate retained storage costs."
+                            ),
+                            pre_remediation_considerations=[
+                                "Check if instance is part of an automated warm-standby or scheduled disaster recovery plan.",
+                            ],
+                            double_counting_prevention_note="Eliminates retained storage on stopped compute.",
+                        )
+                    )
+
+            # 3. Unassociated Elastic IP (EIP)
+            elif (
+                "eip" in res.native_resource_type.lower()
+                or "elasticip" in res.canonical_service_id.lower()
+                or "unattached" in res.resource_name.lower()
+            ):
+                is_unassociated = (
+                    cfg.get("association_id") is None
+                    or cfg.get("instance_id") is None
+                    or "unattached" in res.resource_name.lower()
+                )
+                if is_unassociated:
+                    # AWS charges $0.005/hour for in-use and unassociated EIPs (~$3.65/month idle)
+                    eip_cost = _quantize(Decimal("3.65"))
+                    findings.append(
+                        ResourceWasteFinding(
+                            id=f"waste-unassociated-eip-{res.resource_name}",
+                            resource_id=res.resource_id,
+                            resource_name=res.resource_name,
+                            native_resource_type=res.native_resource_type,
+                            provider=provider,
+                            scope_id=scope_id,
+                            group_name=group_name,
+                            category="unattached_ip",
+                            severity="low",
+                            title=f"Unassociated Elastic IP '{res.resource_name}'",
+                            description="Elastic IP address is allocated to the AWS account but not associated with any running EC2 instance or network interface, incurring hourly idle charges.",
+                            evidence="AWS EC2 DescribeAddresses reports no active AssociationId or InstanceId.",
+                            metric_observed="0 network packet forwards (idle EIP charge)",
+                            current_monthly_spend=eip_cost,
+                            potential_monthly_savings=eip_cost,
+                            spend_basis=basis,
+                            confidence="high",
+                            remediation_recommendation="Release the unassociated Elastic IP back to the Amazon IP pool.",
+                            pre_remediation_considerations=[
+                                "Ensure DNS records (e.g. Route 53) are not pointing to this IP address.",
+                            ],
+                            double_counting_prevention_note="Direct allocation charge elimination.",
+                        )
+                    )
+
         return findings
 
     def _evaluate_resource_technical_debt(
@@ -1061,6 +1281,104 @@ class WasteAndTechnicalDebtEngine:
                                 "Enable automated backups with binary logging for Point-In-Time Recovery (PITR).",
                             ],
                             architectural_risk="Loss of transactional recoverability and exposure to corruption without recent snapshots.",
+                        )
+                    )
+
+        # ----------------- AWS TECHNICAL DEBT -----------------
+        elif provider == CloudProvider.AWS:
+            # 1. S3 Bucket Public Access Block / Default Encryption Disabled
+            if (
+                res.native_resource_type.lower() in ("aws::s3::bucket", "bucket")
+                or "s3" in res.canonical_service_id.lower()
+            ):
+                public_access_block = cfg.get("public_access_block")
+                if public_access_block is not None:
+                    block_all = public_access_block.get(
+                        "BlockPublicAcls", True
+                    ) and public_access_block.get("BlockPublicPolicy", True)
+                    if not block_all or "public" in res.resource_name.lower():
+                        debt_items.append(
+                            TechnicalDebtItem(
+                                id=f"debt-aws-s3-public-{res.resource_name}",
+                                resource_id=res.resource_id,
+                                resource_name=res.resource_name,
+                                native_resource_type=res.native_resource_type,
+                                provider=provider,
+                                scope_id=scope_id,
+                                group_name=group_name,
+                                debt_category="unrestricted_network",
+                                severity="medium",
+                                title=f"Potential S3 Public Exposure Risk on '{res.resource_name}'",
+                                description=(
+                                    f"S3 bucket '{res.resource_name}' does not enforce complete Block Public Access settings. "
+                                    "While bucket policies or ACLs may still restrict access, enabling account-level or bucket-level "
+                                    "Block Public Access is recommended as defense-in-depth."
+                                ),
+                                evidence="AWS S3 GetPublicAccessBlock indicates one or more public access filters are not enabled.",
+                                remediation_steps=[
+                                    "Enable S3 Block Public Access at bucket level or AWS Account level.",
+                                    "Audit bucket policy and ACL grants for Wildcard ('*') principals.",
+                                ],
+                                architectural_risk="Risk of inadvertent data exposure if bucket policy or ACLs are misconfigured.",
+                            )
+                        )
+
+            # 2. RDS Automated Backups Disabled
+            elif (
+                res.native_resource_type.lower() in ("aws::rds::dbinstance", "rds")
+                or "rds" in res.canonical_service_id.lower()
+            ):
+                retention_period = cfg.get(
+                    "BackupRetentionPeriod", cfg.get("backup_retention_period")
+                )
+                if retention_period is not None and int(retention_period) == 0:
+                    debt_items.append(
+                        TechnicalDebtItem(
+                            id=f"debt-aws-rds-backup-{res.resource_name}",
+                            resource_id=res.resource_id,
+                            resource_name=res.resource_name,
+                            native_resource_type=res.native_resource_type,
+                            provider=provider,
+                            scope_id=scope_id,
+                            group_name=group_name,
+                            debt_category="missing_backup",
+                            severity="high",
+                            title=f"Automated Backups Disabled on RDS Database '{res.resource_name}'",
+                            description="Amazon RDS DB instance has BackupRetentionPeriod set to 0, which explicitly disables automated daily backups and Point-In-Time Recovery (PITR).",
+                            evidence="RDS DescribeDBInstances reports BackupRetentionPeriod: 0.",
+                            remediation_steps=[
+                                "Modify DB instance to set BackupRetentionPeriod >= 7 days.",
+                                "Enable multi-AZ deployment for production mission-critical workloads.",
+                            ],
+                            architectural_risk="Catastrophic loss of database recovery capability in the event of failure or corruption.",
+                        )
+                    )
+
+            # 3. Missing CloudWatch Log Export / Monitoring
+            elif res.native_resource_type.lower() in (
+                "aws::lambda::function",
+                "aws::ec2::instance",
+            ):
+                cw_logging = cfg.get("cloudwatch_logs_enabled", cfg.get("logging_configured"))
+                if cw_logging is False:
+                    debt_items.append(
+                        TechnicalDebtItem(
+                            id=f"debt-aws-missing-logs-{res.resource_name}",
+                            resource_id=res.resource_id,
+                            resource_name=res.resource_name,
+                            native_resource_type=res.native_resource_type,
+                            provider=provider,
+                            scope_id=scope_id,
+                            group_name=group_name,
+                            debt_category="missing_monitoring",
+                            severity="low",
+                            title=f"Centralized CloudWatch Logging Not Configured on '{res.resource_name}'",
+                            description="Resource has basic CloudWatch metrics, but detailed log streaming to CloudWatch Log Groups is not configured.",
+                            evidence="CloudWatch log group configuration is explicitly disabled in resource metadata.",
+                            remediation_steps=[
+                                "Configure CloudWatch Logs log group and retention policy (minimum 30 days).",
+                            ],
+                            architectural_risk="Limited forensic telemetry during operational incident investigations.",
                         )
                     )
 

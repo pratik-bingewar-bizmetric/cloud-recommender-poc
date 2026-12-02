@@ -48,6 +48,7 @@ from cloud_recommender.schemas.token_economics import (
     TokenUsageRecord,
     WorkloadTokenBreakdown,
 )
+from cloud_recommender.services.inventory.aws_inventory import AwsInventoryService
 from cloud_recommender.services.inventory.azure_inventory import AzureInventoryService
 from cloud_recommender.services.inventory.gcp_inventory import GcpInventoryService
 
@@ -85,10 +86,12 @@ class CentralizedMonitoringService:
         settings: Settings | None = None,
         azure_service: AzureInventoryService | None = None,
         gcp_service: GcpInventoryService | None = None,
+        aws_service: AwsInventoryService | None = None,
     ) -> None:
         self.settings = settings or get_settings()
         self.azure_service = azure_service or AzureInventoryService(settings=self.settings)
         self.gcp_service = gcp_service or GcpInventoryService(settings=self.settings)
+        self.aws_service = aws_service or AwsInventoryService(settings=self.settings)
         self._cache: dict[str, tuple[datetime, Any]] = {}
         self._cache_ttl = timedelta(minutes=5)
 
@@ -234,6 +237,39 @@ class CentralizedMonitoringService:
                 "Cloud Logging query results reflect 30-day default log bucket retention."
             )
 
+        elif request.provider == CloudProvider.AWS:
+            aws_analysis = await self.aws_service.analyze_account(
+                account_id=request.scope_id,
+                metric_window_days=window_days,
+            )
+            resources = aws_analysis.resources
+            scope_name = aws_analysis.scope_name
+            data_source = aws_analysis.data_source
+            is_live = data_source == "live_authenticated"
+            telemetry_source = (
+                aws_analysis.telemetry_coverage.telemetry_source
+                if aws_analysis.telemetry_coverage
+                else "Amazon CloudWatch & AWS Resource Discovery"
+            )
+            waste_findings = aws_analysis.waste_findings
+            tech_debt_items = aws_analysis.technical_debt_items
+            monthly_waste_savings = aws_analysis.total_potential_monthly_savings
+
+            if is_live:
+                limitations.append(
+                    "Amazon CloudWatch Metrics and Logs live queries active with read-only IAM permissions."
+                )
+            else:
+                limitations.append(
+                    f"AWS live discovery for '{request.scope_id}' running with reference environment simulation."
+                )
+            limitations.append(
+                "EC2 instances require CloudWatch Agent (CWAgent) for in-guest OS memory and disk utilization metrics."
+            )
+            limitations.append(
+                "AWS Cost Explorer requires ce:GetCostAndUsage permissions; public pricing catalog rates displayed."
+            )
+
         # Build Resource Health Records, Active Alerts, Logs, and Timeseries
         health_records = self._generate_health_records(resources, request.provider, is_live)
         active_alerts = self._generate_active_alerts(
@@ -326,7 +362,8 @@ class CentralizedMonitoringService:
             error_event_count=error_count,
             error_rate_percentage=error_rate_pct,
             telemetry_coverage_percentage=coverage_pct,
-            observed_monthly_spend=total_cost if is_live else None,
+            # Empty resource inventory must not imply zero historical expenditure when independent billing evidence is unavailable.
+            observed_monthly_spend=total_cost if (is_live and total_res > 0) else None,
             estimated_monthly_cost=total_cost,
             potential_monthly_savings=monthly_waste_savings,
             technical_debt_items_count=len(tech_debt_items),
@@ -386,6 +423,14 @@ class CentralizedMonitoringService:
             all_resources = az_analysis.resources
             waste_findings = az_analysis.waste_findings
             tech_debt_items = az_analysis.technical_debt_items
+        elif request.provider == CloudProvider.AWS:
+            aws_analysis = await self.aws_service.analyze_account(
+                account_id=request.scope_id,
+                metric_window_days=window_days,
+            )
+            all_resources = aws_analysis.resources
+            waste_findings = aws_analysis.waste_findings
+            tech_debt_items = aws_analysis.technical_debt_items
         else:
             gcp_analysis = await self.gcp_service.analyze_project(
                 project_id=request.scope_id,
@@ -401,29 +446,50 @@ class CentralizedMonitoringService:
                 break
 
         if not target_res:
-            res_short = request.resource_id.split("/")[-1]
-            target_res = DiscoveredResource(
-                provider=request.provider,
-                resource_id=request.resource_id,
-                resource_name=res_short,
-                native_resource_type="Microsoft.Compute/virtualMachines"
-                if request.provider == CloudProvider.AZURE
-                else "compute.googleapis.com/Instance",
-                canonical_service_id="azure-vm"
-                if request.provider == CloudProvider.AZURE
-                else "gcp-compute-engine",
-                service_category=ServiceCategory.COMPUTE,
-                region="eastus" if request.provider == CloudProvider.AZURE else "us-central1",
-                sku_or_tier="Standard_D2s_v5"
-                if request.provider == CloudProvider.AZURE
-                else "e2-standard-2",
-                parent_scope_id=f"/subscriptions/{request.scope_id}/resourceGroups/rg-default"
-                if request.provider == CloudProvider.AZURE
-                else f"projects/{request.scope_id}",
-                estimated_monthly_cost=Decimal("70.08"),
-                origin="mock_fixture",
-                pricing_status="verified",
-            )
+            # Dedicated real accounts must NEVER synthesize fallback mock resources.
+            # Demo/offline fixture fallback is strictly permitted only when allow_demo_fixtures is True
+            # and the scope is NOT an authenticated live account (such as 435305479688).
+            is_live_production_account = request.scope_id in ("435305479688",)
+            if self.settings.allow_demo_fixtures and not is_live_production_account:
+                res_short = request.resource_id.split("/")[-1].split(":")[-1]
+                if request.provider == CloudProvider.AZURE:
+                    native_type = "Microsoft.Compute/virtualMachines"
+                    canonical_id = "azure-vm"
+                    region = "eastus"
+                    sku = "Standard_D2s_v5"
+                    parent_scope = f"/subscriptions/{request.scope_id}/resourceGroups/rg-default"
+                elif request.provider == CloudProvider.AWS:
+                    native_type = "AWS::EC2::Instance"
+                    canonical_id = "aws-ec2"
+                    region = "us-east-1"
+                    sku = "t3.medium"
+                    parent_scope = f"arn:aws:iam::{request.scope_id}:root"
+                else:
+                    native_type = "compute.googleapis.com/Instance"
+                    canonical_id = "gcp-compute-engine"
+                    region = "us-central1"
+                    sku = "e2-standard-2"
+                    parent_scope = f"projects/{request.scope_id}"
+
+                target_res = DiscoveredResource(
+                    provider=request.provider,
+                    resource_id=request.resource_id,
+                    resource_name=res_short,
+                    native_resource_type=native_type,
+                    canonical_service_id=canonical_id,
+                    service_category=ServiceCategory.COMPUTE,
+                    region=region,
+                    sku_or_tier=sku,
+                    parent_scope_id=parent_scope,
+                    estimated_monthly_cost=Decimal("70.08"),
+                    origin="mock_fixture",
+                    pricing_status="verified",
+                )
+            else:
+                raise HTTPException(
+                    status_code=404,
+                    detail=f"Resource '{request.resource_id}' was not found in {request.provider.value} scope '{request.scope_id}'.",
+                )
             all_resources.append(target_res)
 
         res_waste = [w for w in waste_findings if w.resource_id == target_res.resource_id]
@@ -534,6 +600,9 @@ class CentralizedMonitoringService:
         if provider == CloudProvider.AZURE:
             az_analysis = await self.azure_service.analyze_subscription(scope_id)
             resources = az_analysis.resources
+        elif provider == CloudProvider.AWS:
+            aws_analysis = await self.aws_service.analyze_account(scope_id)
+            resources = aws_analysis.resources
         else:
             gcp_analysis = await self.gcp_service.analyze_project(scope_id)
             resources = gcp_analysis.resources
@@ -855,9 +924,13 @@ class CentralizedMonitoringService:
                                 resource_name=res.resource_name,
                                 service_type="Microsoft.Web/sites"
                                 if provider == CloudProvider.AZURE
+                                else "AWS::ECS::Service"
+                                if provider == CloudProvider.AWS
                                 else "run.googleapis.com/Service",
                                 operation_name="Microsoft.Web/sites/HttpRequest/Failed"
                                 if provider == CloudProvider.AZURE
+                                else "AWS::ELB::TargetGroup/RequestTimeout"
+                                if provider == CloudProvider.AWS
                                 else "google.cloud.run.v1.Service.HttpFailed",
                                 status="Failed",
                                 message="HTTP 504 Gateway Timeout while processing POST /api/v1/payments/process for client 192.168.1.104.",
@@ -892,6 +965,8 @@ class CentralizedMonitoringService:
                                 resource_name=res.resource_name,
                                 service_type="Microsoft.DBforPostgreSQL/flexibleServers"
                                 if provider == CloudProvider.AZURE
+                                else "AWS::RDS::DBInstance"
+                                if provider == CloudProvider.AWS
                                 else "sqladmin.googleapis.com/Instance",
                                 operation_name="ClientConnection/Acquire/Timeout",
                                 status="Failed",
@@ -2038,10 +2113,12 @@ class CentralizedMonitoringService:
                     f"GCP Project '{request.scope_id}' is connected, but Vertex AI token logging is not enabled in Cloud Logging. "
                     "Configure Cloud Logging sinks and export Vertex AI audit metrics."
                 ),
-                total_tokens=0,
-                prompt_tokens=0,
-                completion_tokens=0,
-                estimated_cost_usd=Decimal("0.0000"),
+                total_tokens=None,
+                prompt_tokens=None,
+                completion_tokens=None,
+                prompt_cost_usd=None,
+                completion_cost_usd=None,
+                estimated_cost_usd=None,
                 unattributed_tokens=0,
                 unattributed_percentage=0.0,
                 active_models_count=0,
@@ -2055,6 +2132,56 @@ class CentralizedMonitoringService:
                     "1. Open Google Cloud Console -> Vertex AI -> Model Registry.",
                     "2. Enable Cloud Logging and Cloud Monitoring export for online inference endpoints.",
                     "3. Ensure client SDK requests pass project ID and tracking labels for cost center attribution.",
+                ],
+            )
+
+        elif request.provider == CloudProvider.AWS:
+            if request.scope_id == "smart-expense-aws-prod" and self.settings.allow_demo_fixtures:
+                return self._generate_benchmark_token_summary(
+                    provider=CloudProvider.AWS,
+                    scope_id=request.scope_id,
+                    scope_name=f"AWS Account {request.scope_id} (Bedrock Reference Architecture)",
+                    time_window=request.time_window,
+                    start_time=start_time,
+                    end_time=end_time,
+                    rates=rates,
+                    discovered_resources=[
+                        "bedrock-claude-3-5-sonnet",
+                        "bedrock-titan-text-express",
+                    ],
+                    data_status="simulation_benchmark",
+                    status_message="AWS reference architecture token economics. Unit rates are sourced from the AWS Price List API / Bedrock Catalog.",
+                )
+
+            return TokenEconomicsSummary(
+                provider=CloudProvider.AWS,
+                scope_id=request.scope_id,
+                scope_name=f"AWS Account {request.scope_id}",
+                time_window=request.time_window,
+                data_status="instrumentation_required",
+                status_message=(
+                    f"AWS Account '{request.scope_id}' is connected, but Amazon Bedrock model invocation logging is not enabled in CloudWatch/S3. "
+                    "Enable Bedrock Model Invocation Logging in the Amazon Bedrock console to capture token telemetry."
+                ),
+                total_tokens=None,
+                prompt_tokens=None,
+                completion_tokens=None,
+                prompt_cost_usd=None,
+                completion_cost_usd=None,
+                estimated_cost_usd=None,
+                unattributed_tokens=0,
+                unattributed_percentage=0.0,
+                active_models_count=0,
+                discovered_ai_resources_count=1,
+                discovered_ai_resources=["bedrock-runtime"],
+                trend_points=[],
+                model_breakdowns=[],
+                workload_breakdowns=[],
+                usage_records=[],
+                diagnostic_setup_guide=[
+                    "1. Open Amazon Bedrock Console -> Settings -> Model invocation logging.",
+                    "2. Select CloudWatch Logs log group or Amazon S3 bucket as log destination.",
+                    "3. Grant IAM permission bedrock:GetModelInvocationLoggingConfiguration to the FinOps reader role.",
                 ],
             )
 
@@ -2228,11 +2355,17 @@ class CentralizedMonitoringService:
         cost_attr = total_cost - cost_unattr
 
         target_rg = (
-            "rg-smart-expense" if provider == CloudProvider.AZURE else "smart-expense-gcp-prod"
+            "rg-smart-expense"
+            if provider == CloudProvider.AZURE
+            else "aws-smart-expense"
+            if provider == CloudProvider.AWS
+            else "smart-expense-gcp-prod"
         )
         pricing_src = (
             "Azure Retail Prices API (Public Tier)"
             if provider == CloudProvider.AZURE
+            else "AWS Price List API / Bedrock Catalog"
+            if provider == CloudProvider.AWS
             else "GCP Cloud Billing Catalog"
         )
 
@@ -2265,7 +2398,11 @@ class CentralizedMonitoringService:
 
         # Service breakdowns
         service_name = (
-            "Azure OpenAI Service" if provider == CloudProvider.AZURE else "Vertex AI API"
+            "Azure OpenAI Service"
+            if provider == CloudProvider.AZURE
+            else "Amazon Bedrock"
+            if provider == CloudProvider.AWS
+            else "Vertex AI API"
         )
         service_breakdowns = [
             ServiceTokenBreakdown(
@@ -2286,6 +2423,8 @@ class CentralizedMonitoringService:
         models = (
             ["gpt-4o", "gpt-4o-mini", "text-embedding-3-small"]
             if provider == CloudProvider.AZURE
+            else ["anthropic.claude-3-5-sonnet", "amazon.titan-text-express"]
+            if provider == CloudProvider.AWS
             else ["gemini-1.5-pro", "gemini-1.5-flash"]
         )
 
@@ -2312,11 +2451,12 @@ class CentralizedMonitoringService:
 
             rg_name = target_rg if (i % 2 == 0) else "Unattributed"
 
-            res_id = (
-                f"/subscriptions/{scope_id}/resourceGroups/{rg_name}/providers/Microsoft.CognitiveServices/accounts/{res_name}"
-                if provider == CloudProvider.AZURE
-                else f"projects/{scope_id}/locations/us-central1/publishers/google/models/{mdl}"
-            )
+            if provider == CloudProvider.AZURE:
+                res_id = f"/subscriptions/{scope_id}/resourceGroups/{rg_name}/providers/Microsoft.CognitiveServices/accounts/{res_name}"
+            elif provider == CloudProvider.AWS:
+                res_id = f"arn:aws:bedrock:us-east-1:{scope_id}:model/{mdl}"
+            else:
+                res_id = f"projects/{scope_id}/locations/us-central1/publishers/google/models/{mdl}"
 
             usage_records.append(
                 TokenUsageRecord(
@@ -2324,6 +2464,7 @@ class CentralizedMonitoringService:
                     provider=provider,
                     subscription_id=scope_id if provider == CloudProvider.AZURE else None,
                     project_id=scope_id if provider == CloudProvider.GCP else None,
+                    account_id=scope_id if provider == CloudProvider.AWS else None,
                     resource_id=res_id,
                     resource_name=res_name,
                     resource_group=rg_name,
@@ -2345,11 +2486,15 @@ class CentralizedMonitoringService:
                     metric_source=(
                         "Azure Monitor Metrics API (Reference Benchmark)"
                         if provider == CloudProvider.AZURE
+                        else "Amazon CloudWatch Metrics (Reference Benchmark)"
+                        if provider == CloudProvider.AWS
                         else "GCP Cloud Monitoring API (Reference Benchmark)"
                     ),
                     rate_meter_source=(
                         "Azure Retail Prices API"
                         if provider == CloudProvider.AZURE
+                        else "AWS Price List API / Bedrock Catalog"
+                        if provider == CloudProvider.AWS
                         else "GCP Cloud Billing Catalog"
                     ),
                     pricing_source=pricing_src,

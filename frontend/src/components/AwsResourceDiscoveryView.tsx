@@ -904,7 +904,49 @@ export const AwsResourceDiscoveryView: React.FC = () => {
           </div>
 
           <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-xs">
-            <div className="overflow-x-auto">
+            {/* Mobile Card List (< md) */}
+            <div className="md:hidden divide-y divide-slate-100">
+              {filteredResources.length === 0 ? (
+                <div className="py-8 px-4 text-center text-slate-400 text-xs">
+                  No AWS resources found matching your criteria.
+                </div>
+              ) : (
+                filteredResources.map((res) => (
+                  <div key={`mobile-${res.resource_id}`} className="p-3.5 space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-start gap-2 min-w-0">
+                        <div className="mt-0.5 shrink-0">{getCategoryIcon(res.category)}</div>
+                        <div className="min-w-0">
+                          <div className="font-semibold text-xs text-navy-900 break-words">
+                            {res.resource_name}
+                          </div>
+                          <div className="text-[10px] font-mono text-slate-400 truncate">
+                            {res.resource_id}
+                          </div>
+                        </div>
+                      </div>
+                      <span className="shrink-0 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-700 border border-slate-200 capitalize">
+                        {res.state || "active"}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
+                      <span className="font-mono">{res.resource_type}</span>
+                      <span className="capitalize">{res.category} &middot; {res.region}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleSelectResource(res)}
+                      className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold transition"
+                    >
+                      Inspect Resource
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+
+            {/* Desktop Table (>= md) */}
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 text-[11px] font-bold uppercase tracking-wider">
                   <tr>
@@ -1308,12 +1350,14 @@ export const AwsResourceDiscoveryView: React.FC = () => {
               </div>
 
               {/* Resource Configuration Details / Metadata */}
-              <div className="space-y-2">
-                <h4 className="font-bold text-navy-950">Configuration Metadata</h4>
-                <pre className="p-3 bg-slate-900 text-slate-100 rounded-xl text-[11px] font-mono overflow-x-auto max-h-48">
+              <details className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
+                <summary className="font-bold text-navy-950 cursor-pointer text-xs">
+                  Technical Configuration Details
+                </summary>
+                <pre className="mt-2 p-3 bg-slate-900 text-slate-100 rounded-xl text-[11px] font-mono overflow-x-auto max-h-48">
                   {JSON.stringify(selectedResource.details || selectedResource.metadata || {}, null, 2)}
                 </pre>
-              </div>
+              </details>
 
               {/* Historical Telemetry Series */}
               <div className="space-y-2">

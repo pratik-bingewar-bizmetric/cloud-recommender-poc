@@ -841,7 +841,6 @@ async def approve_and_run_aws_sync(
 
     started_at = datetime.now(UTC)
     run_id = f"aws-run-{secrets.token_hex(6)}"
-    executed = 0
     synced_services: list[str] = []
 
     creds = await _resolve_connection_creds(

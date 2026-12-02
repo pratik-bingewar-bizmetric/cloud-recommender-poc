@@ -5,8 +5,11 @@ import Image from "next/image";
 import { Sidebar, ViewMode } from "@/components/Sidebar";
 import { useDatabricksConnection } from "@/lib/useDatabricksConnection";
 import { TopNav } from "@/components/TopNav";
+import {
+  ActiveCloudContextProvider,
+  useActiveCloudContext,
+} from "@/context/ActiveCloudContext";
 import { LandingView } from "@/components/LandingView";
-import { DashboardView } from "@/components/DashboardView";
 import { ArchitectStepper, ArchitectStep } from "@/components/ArchitectStepper";
 import { FoundryConfigAlert } from "@/components/FoundryConfigAlert";
 import { SectionRequirements } from "@/components/SectionRequirements";
@@ -23,10 +26,11 @@ import { SectionMultiCloudCompare } from "@/components/SectionMultiCloudCompare"
 import { ConnectCloudView } from "@/components/ConnectCloudView";
 import { SettingsModal } from "@/components/SettingsModal";
 import { ConfigurationView } from "@/components/ConfigurationView";
-import { AwsResourceDiscoveryView } from "@/components/AwsResourceDiscoveryView";
 import { DatabricksWorkspaceDetailView } from "@/components/DatabricksWorkspaceDetailView";
 import { FinOpsCommandCenterView } from "@/components/FinOpsCommandCenterView";
+import { AccessRequestCenterView } from "@/components/access/AccessRequestCenterView";
 import { NotificationSimulator } from "@/components/notifications/NotificationSimulator";
+import { ScrollToTopButton } from "@/components/shared/ScrollToTopButton";
 import { TopLoadingProgressBar } from "@/components/shared/TopLoadingProgressBar";
 import { CloudScope, DatabricksModuleId } from "@/types/navigation";
 import {
@@ -34,7 +38,6 @@ import {
   ArchitectureComponent,
   ClarifyingAnswer,
   ClarifyingQuestion,
-  CloudConnection,
   CostBreakdown,
   PricingReference,
   RecommendationReport,
@@ -75,22 +78,25 @@ const DEFAULT_ASSUMPTIONS: WorkloadAssumptions = {
 };
 
 export default function Home() {
-  // Cloud Connection Onboarding State (Default null = Connect Cloud View)
-  const [activeConnection, setActiveConnection] =
-    useState<CloudConnection | null>(null);
+  return (
+    <ActiveCloudContextProvider>
+      <HomeContent />
+    </ActiveCloudContextProvider>
+  );
+}
+
+function HomeContent() {
+  const {
+    activeConnection,
+    activeCloudScope,
+    switchConnection,
+    updateCloudScope,
+  } = useActiveCloudContext();
 
   // Navigation & Shell State
   const [activeView, setActiveView] = useState<ViewMode>("monitoring");
   const [activeMonitoringTab, setActiveMonitoringTab] =
     useState<MonitoringSubTab>("overview");
-  const [activeCloudScope, setActiveCloudScope] = useState<CloudScope>({
-    provider: "azure",
-    scope_type: "azure_resource_group",
-    display_name: "No Azure scope selected",
-    status: "pending",
-    auth_status: "pending",
-    connection_verification_status: "unverified",
-  });
   const [activeDatabricksModule, setActiveDatabricksModule] =
     useState<DatabricksModuleId>("overview");
   const [activeFinOpsModule, setActiveFinOpsModule] =
@@ -100,18 +106,18 @@ export default function Home() {
   const databricksConnections = dbx.connections;
   const databricksHealth = dbx.health;
 
-  // The selected workspace is whatever the backend registry resolved; the scope follows it.
+  // The selected workspace follows explicit connection association; never auto-pollutes pure cloud scopes
   useEffect(() => {
+    if (!activeCloudScope.workspace_id) return;
     const c = dbx.connections.find((x) => x.connection_id === dbx.connectionId);
     if (c && activeCloudScope.workspace_id !== c.workspace_id) {
-      setActiveCloudScope((prev) => ({
-        ...prev,
+      updateCloudScope({
         workspace_id: c.workspace_id,
         workspace_name: c.workspace_name,
         workspace_url: c.workspace_url,
-      }));
+      });
     }
-  }, [dbx.connectionId, dbx.connections, activeCloudScope.workspace_id]);
+  }, [dbx.connectionId, dbx.connections, activeCloudScope.workspace_id, updateCloudScope]);
   const databricksDiscovery = dbx.discovery;
   const isDiscoveringDatabricks = dbx.isRefreshing;
   const [architectStep, setArchitectStep] = useState<ArchitectStep>("requirements");
@@ -121,61 +127,19 @@ export default function Home() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>("");
 
-  // Session storage persistence for activeCloudScope
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      try {
-        const savedScope = sessionStorage.getItem("finops_active_scope");
-        if (savedScope) {
-          const parsed = JSON.parse(savedScope) as CloudScope;
-          setActiveCloudScope((prev) => ({ ...prev, ...parsed }));
-        }
-      } catch (err) {
-        console.warn("Could not parse saved active scope from sessionStorage", err);
-      }
-    }
-  }, []);
-
   const handleUpdateCloudScope = useCallback((newScope: CloudScope) => {
-    setActiveCloudScope((prev) => {
-      const merged: CloudScope = {
-        ...prev,
-        ...newScope,
-        workspace_id: newScope.workspace_id || prev.workspace_id || "642006393507276",
-        workspace_name: newScope.workspace_name || prev.workspace_name || "Azure Databricks Dev",
-        workspace_url:
-          newScope.workspace_url ||
-          prev.workspace_url ||
-          "https://adb-642006393507276.16.azuredatabricks.net",
-        tenant_id: newScope.tenant_id || prev.tenant_id,
-        region: newScope.region || prev.region || "northcentralus",
-        auth_status: newScope.auth_status || prev.auth_status,
-        connection_verification_status:
-          newScope.connection_verification_status || prev.connection_verification_status,
-      };
-      if (typeof window !== "undefined") {
-        try {
-          sessionStorage.setItem("finops_active_scope", JSON.stringify(merged));
-        } catch (err) {
-          console.warn("Could not save active scope to sessionStorage", err);
-        }
-      }
-      return merged;
-    });
-  }, []);
+    updateCloudScope(newScope);
+  }, [updateCloudScope]);
 
   const handleSelectSubscriptionFromLanding = useCallback(
     (subId: string, subName: string) => {
-      const isProd = subId === "sub-prod-01" || subId.includes("prod");
-      const targetRg = isProd ? "rg-finops-eastus" : "rg-analytics-databricks";
       const newScope: CloudScope = {
         provider: "azure",
         scope_type: "azure_subscription",
         subscription_ids: [subId],
         subscription_id: subId,
-        resource_groups: [targetRg],
-        resource_group: targetRg,
-        display_name: `${subName} (${targetRg})`,
+        resource_groups: [],
+        display_name: subName,
         is_multi_scope: false,
         status: "connected",
       };
@@ -235,7 +199,9 @@ export default function Home() {
           "databricks",
           "finops",
         ];
-        if (viewParam && validViews.includes(viewParam)) {
+        if (viewParam === "dashboard" || (viewParam as string) === "aws") {
+          setActiveView("home");
+        } else if (viewParam && validViews.includes(viewParam)) {
           setActiveView(viewParam);
         }
       }
@@ -245,6 +211,13 @@ export default function Home() {
     window.addEventListener("popstate", syncFromUrl);
     return () => window.removeEventListener("popstate", syncFromUrl);
   }, []);
+
+  // Redirect legacy Dashboard and retired AWS discovery routes to Home
+  useEffect(() => {
+    if (activeView === "dashboard" || (activeView as string) === "aws") {
+      setActiveView("home");
+    }
+  }, [activeView]);
 
   // Backend Connectivity State
   const [backendStatus, setBackendStatus] = useState<
@@ -566,9 +539,9 @@ export default function Home() {
     return (
       <div className="min-h-screen bg-background text-navy-900 flex flex-col">
         {/* Connection Onboarding Top Header */}
-        <header className="topbar-surface sticky top-0 z-30 h-16 px-4 sm:px-6 flex items-center justify-between border-b border-slate-200 bg-white">
-          <div className="flex items-center gap-3">
-            <div className="relative h-9 w-32 flex items-center shrink-0">
+        <header className="topbar-surface sticky top-0 z-30 min-h-16 py-2 px-4 sm:px-6 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="relative h-9 w-28 sm:w-32 flex items-center shrink-0">
               <Image
                 src="/bizmetric-logo.png"
                 alt="Bizmetric Logo"
@@ -578,19 +551,19 @@ export default function Home() {
                 priority
               />
             </div>
-            <div className="border-l border-slate-200 pl-3">
+            <div className="border-l border-slate-200 pl-3 min-w-0">
               <div className="flex items-center gap-2">
-                <span className="font-bold text-sm text-navy-950 tracking-tight">
+                <span className="font-bold text-xs sm:text-sm text-navy-950 tracking-tight truncate">
                   FinOps &amp; Infrastructure Intelligence Platform
                 </span>
               </div>
-              <span className="text-xs text-slate-500 block">
+              <span className="text-[11px] sm:text-xs text-slate-500 block truncate">
                 Connect your cloud account to begin.
               </span>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="hidden sm:flex items-center gap-2">
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-semibold">
               <ShieldCheck className="w-4 h-4 text-emerald-600" />
               <span>Strictly Read-Only &bull; Zero-Execution Policy</span>
@@ -599,24 +572,11 @@ export default function Home() {
         </header>
 
         {/* Onboarding View Body */}
-        <main className="flex-1 max-w-5xl w-full mx-auto px-4 py-8">
+        <main className="flex-1 max-w-5xl w-full mx-auto px-4 py-6 sm:py-8">
           <ConnectCloudView
-            onConnectionSelected={(conn) => {
-              setActiveConnection(conn);
+            onConnectionSelected={async (conn) => {
+              await switchConnection(conn);
               const prov = conn.provider;
-              const newScope: CloudScope = {
-                provider: prov,
-                scope_type: prov === "azure" ? "azure_subscription" : "all",
-                account_id: conn.id,
-                tenant_id: conn.tenant_or_org_id || undefined,
-                subscription_ids: prov === "azure" ? [conn.scope_id] : undefined,
-                subscription_id: prov === "azure" ? conn.scope_id : undefined,
-                region: prov === "aws" ? (conn.tenant_or_org_id || "eu-north-1") : undefined,
-                display_name: conn.display_name || conn.name,
-                is_multi_scope: false,
-                status: "connected",
-              };
-              handleUpdateCloudScope(newScope);
               if (prov === "aws") {
                 setActiveView("aws");
               } else {
@@ -625,6 +585,7 @@ export default function Home() {
             }}
           />
         </main>
+        <ScrollToTopButton />
       </div>
     );
   }
@@ -727,25 +688,28 @@ export default function Home() {
             />
           )}
 
-          {/* SCREEN 2: Executive FinOps Dashboard */}
+          {/* SCREEN 2: Legacy Executive FinOps Dashboard redirected to Home */}
           {activeView === "dashboard" && (
-            <DashboardView
+            <LandingView
               onNavigate={(v) => {
-                setActiveView(v);
-                if (v === "architect") setArchitectStep("requirements");
+                if (v === "architect") {
+                  setActiveView("architect");
+                  setArchitectStep("requirements");
+                } else if (v === "dashboard") {
+                  setActiveView("home");
+                } else {
+                  setActiveView(v);
+                }
               }}
+              onSelectSubscription={handleSelectSubscriptionFromLanding}
               monthlyTotal={costBreakdown?.total_monthly || null}
-              region={targetRegion}
               connectedScope={
                 activeConnection
-                  ? {
-                      provider: activeConnection.provider,
-                      name: activeConnection.display_name || activeConnection.name,
-                      id: activeConnection.scope_id,
-                    }
+                  ? activeConnection.display_name ||
+                    activeConnection.name ||
+                    activeConnection.scope_id
                   : null
               }
-              costBreakdown={costBreakdown}
             />
           )}
 
@@ -1066,6 +1030,7 @@ export default function Home() {
               activeConnection={activeConnection}
               databricksConnections={databricksConnections}
               onRefreshDatabricks={handleRefreshDatabricks}
+              onContinueToHome={() => setActiveView("home")}
               onSelectScope={(scope) => {
                 handleUpdateCloudScope(scope);
                 if (scope.provider === "databricks") {
@@ -1085,34 +1050,13 @@ export default function Home() {
           {activeView === "connections" && (
             <ConnectCloudView
               currentActiveConnectionId={activeConnection?.id ?? ""}
-              onConnectionSelected={(conn) => {
-                setActiveConnection(conn);
-                const prov = conn.provider;
-                const newScope: CloudScope = {
-                  provider: prov,
-                  scope_type: prov === "azure" ? "azure_subscription" : "all",
-                  account_id: conn.id,
-                  tenant_id: conn.tenant_or_org_id || undefined,
-                  subscription_ids: prov === "azure" ? [conn.scope_id] : undefined,
-                  subscription_id: prov === "azure" ? conn.scope_id : undefined,
-                  region: prov === "aws" ? (conn.tenant_or_org_id || "eu-north-1") : undefined,
-                  display_name: conn.display_name || conn.name,
-                  is_multi_scope: false,
-                  status: "connected",
-                };
-                handleUpdateCloudScope(newScope);
-                if (prov === "aws") {
-                  setActiveView("aws");
-                } else {
-                  setActiveView("configuration");
-                }
+              onConnectionSelected={async (conn) => {
+                await switchConnection(conn);
+                setActiveView("configuration");
               }}
               onCancel={() => setActiveView("configuration")}
             />
           )}
-
-          {/* SCREEN 10C: AWS Dedicated Cloud Intelligence & Discovery */}
-          {activeView === "aws" && <AwsResourceDiscoveryView />}
 
           {/* SCREEN 11: Azure Databricks Multi-Module Workspace View (11 Operations Modules) */}
           {activeView === "databricks" && (() => {
@@ -1174,12 +1118,12 @@ export default function Home() {
                   handleRefreshDatabricks();
                 }}
                 onFocusScope={(child) => {
-                  setActiveCloudScope((prev) => ({
-                    ...prev,
+                  handleUpdateCloudScope({
+                    ...activeCloudScope,
                     scope_type: "databricks_resource",
                     selected_child_resource: child,
-                    display_name: `${prev.workspace_name || "Databricks"} > ${child.resource_name}`,
-                  }));
+                    display_name: `${activeCloudScope.workspace_name || "Databricks"} > ${child.resource_name}`,
+                  });
                 }}
               />
             );
@@ -1220,6 +1164,17 @@ export default function Home() {
               }}
             />
           )}
+
+          {/* SCREEN 13: Centralized Enterprise Access Request Center (Phase D9) */}
+          {activeView === "access-requests" && (
+            <AccessRequestCenterView
+              initialSelectedRequestId={
+                typeof window !== "undefined"
+                  ? new URLSearchParams(window.location.search).get("requestId")
+                  : null
+              }
+            />
+          )}
         </main>
       </div>
 
@@ -1230,6 +1185,9 @@ export default function Home() {
         backendStatus={backendStatus}
         targetRegion={targetRegion}
       />
+
+      {/* Global Scroll-to-Top Button */}
+      <ScrollToTopButton />
 
       {/* Floating FinOps Notification Simulator */}
       <NotificationSimulator />

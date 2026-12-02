@@ -19,7 +19,38 @@ export type SimulatorEventType =
   | "PERMISSION_DENIED"
   | "NOTIFICATION_BLOCKED"
   | "NOTIFICATION_REQUEST_FAILED"
-  | "CONFIRMATION_NOTIFICATION";
+  | "CONFIRMATION_NOTIFICATION"
+  | "AUTOMATIC_TEST_STARTED"
+  | "AUTOMATIC_TEST_CANCELLED"
+  | "NOTIFICATION_CLICKED";
+
+export type AutomaticTestLifecycleState =
+  | "READY"
+  | "COUNTDOWN_RUNNING"
+  | "THRESHOLD_BREACHED"
+  | "NOTIFICATION_REQUESTED"
+  | "NOTIFICATION_CLICKED"
+  | "APPLICATION_FOCUS_REQUESTED"
+  | "TEST_CANCELLED"
+  | "PERMISSION_DENIED"
+  | "NOTIFICATION_FAILED";
+
+export interface SpendingAlertDetail {
+  alertId: string;
+  title: string;
+  notificationType: "Automatic Test" | "Manual Trigger";
+  status: "Threshold Breached";
+  configuredThreshold: number;
+  initialSimulatedSpending: number;
+  currentSimulatedSpending: number;
+  amountAboveThreshold: number;
+  percentageAboveThreshold: number;
+  triggerTimestamp: string;
+  clickTimestamp: string | null;
+  isSimulation: true;
+  focusAttempted: boolean;
+  deliveryChannel: "service_worker" | "page_notification";
+}
 
 export type ThresholdStatus = "NORMAL" | "AT_THRESHOLD" | "EXCEEDED";
 

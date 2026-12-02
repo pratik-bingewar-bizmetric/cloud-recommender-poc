@@ -117,6 +117,8 @@ async def validate_connection(
             f"{i.integration}: {i.state.value}" + (f" ({i.message})" if i.message else "")
             for i in validated.integrations
         )
+        if not details and validated.warnings:
+            details = "; ".join(validated.warnings)
         return ConnectionValidationResponse(
             success=ok,
             connection_id=validated.id,

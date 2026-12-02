@@ -2,20 +2,54 @@
 
 import { useState, useEffect, useRef, useCallback } from "react";
 import {
+  AutomaticTestLifecycleState,
   BrowserPermissionStatus,
   NotificationDispatchResult,
   NotificationHistoryItem,
   NotificationResultType,
   SimulatorEventType,
+  SpendingAlertDetail,
   ThresholdStatus,
 } from "@/types/notifications";
 import { BrowserNotificationService } from "./browserNotificationService";
 
 const STORAGE_KEY_THRESHOLD = "finops_notification_simulator_threshold";
 const DEFAULT_THRESHOLD = 50;
+const DEFAULT_SPENDING_THRESHOLD = 50;
+const DEFAULT_INITIAL_SPENDING = 40;
+const AUTOMATIC_COUNTDOWN_SECONDS = 10;
+
+export function calculateBreachedSpending(spendingThreshold: number): {
+  initialSpending: number;
+  breachedSpending: number;
+  amountAbove: number;
+  percentageAbove: number;
+} {
+  const safeThresh = Math.max(0, Math.round(spendingThreshold));
+  if (safeThresh === 50) {
+    return {
+      initialSpending: 40,
+      breachedSpending: 75,
+      amountAbove: 25,
+      percentageAbove: 50,
+    };
+  }
+  const initialSpending = Math.max(0, Math.round(safeThresh * 0.8));
+  const breachedSpending = safeThresh > 0 ? Math.round(safeThresh * 1.5) : 25;
+  const amountAbove = Math.max(1, breachedSpending - safeThresh);
+  const percentageAbove =
+    safeThresh > 0 ? Math.round((amountAbove / safeThresh) * 100) : 100;
+  return {
+    initialSpending,
+    breachedSpending,
+    amountAbove,
+    percentageAbove,
+  };
+}
 
 export interface UseThresholdSimulationProps {
   permission: BrowserPermissionStatus;
+  requestPermission?: () => Promise<BrowserPermissionStatus>;
   onNotificationClick?: () => void;
 }
 
@@ -29,6 +63,18 @@ export interface UseThresholdSimulationReturn {
   lastAttemptResult: NotificationResultType | null;
   history: NotificationHistoryItem[];
   inAppAlertMessage: string | null;
+  // Automatic 10-second spending notification test
+  spendingThreshold: number;
+  simulatedSpending: number;
+  autoTestLifecycle: AutomaticTestLifecycleState;
+  countdownSeconds: number;
+  activeAlertDetail: SpendingAlertDetail | null;
+  setSpendingThreshold: (val: number) => void;
+  setSimulatedSpending: (val: number) => void;
+  startAutomaticNotificationTest: () => Promise<void>;
+  cancelAutomaticTest: () => void;
+  resetAutomaticTest: () => void;
+  dismissAlertDetail: () => void;
   setThreshold: (val: number) => void;
   incrementThreshold: () => void;
   decrementThreshold: () => void;
@@ -41,6 +87,7 @@ export interface UseThresholdSimulationReturn {
 
 export function useThresholdSimulation({
   permission,
+  requestPermission,
   onNotificationClick,
 }: UseThresholdSimulationProps): UseThresholdSimulationReturn {
   // 1. Threshold configuration with localStorage persistence
@@ -58,6 +105,25 @@ export function useThresholdSimulation({
     useState<NotificationResultType | null>(null);
   const [history, setHistory] = useState<NotificationHistoryItem[]>([]);
   const [inAppAlertMessage, setInAppAlertMessage] = useState<string | null>(null);
+
+  // 4. Automatic 10-second spending notification test state
+  const [spendingThreshold, setSpendingThresholdState] = useState<number>(
+    DEFAULT_SPENDING_THRESHOLD
+  );
+  const [simulatedSpending, setSimulatedSpendingState] = useState<number>(
+    DEFAULT_INITIAL_SPENDING
+  );
+  const [autoTestLifecycle, setAutoTestLifecycle] =
+    useState<AutomaticTestLifecycleState>("READY");
+  const [countdownSeconds, setCountdownSeconds] = useState<number>(0);
+  const [activeAlertDetail, setActiveAlertDetail] =
+    useState<SpendingAlertDetail | null>(null);
+
+  const timerIdRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const targetTimestampRef = useRef<number | null>(null);
+  const hasTriggeredRef = useRef<boolean>(false);
+  const initialSpendingAtStartRef = useRef<number>(DEFAULT_INITIAL_SPENDING);
+  const spendingThresholdAtStartRef = useRef<number>(DEFAULT_SPENDING_THRESHOLD);
 
   // Hydrate threshold from localStorage on client mount
   useEffect(() => {
@@ -264,6 +330,290 @@ export function useThresholdSimulation({
     setInAppAlertMessage(null);
   }, []);
 
+  const clearAutoTimer = useCallback(() => {
+    if (timerIdRef.current !== null) {
+      clearInterval(timerIdRef.current);
+      timerIdRef.current = null;
+    }
+    targetTimestampRef.current = null;
+  }, []);
+
+  const setSpendingThreshold = useCallback((val: number) => {
+    const clamped = Math.max(0, Math.round(val));
+    setSpendingThresholdState(clamped);
+    const calc = calculateBreachedSpending(clamped);
+    setSimulatedSpendingState(calc.initialSpending);
+  }, []);
+
+  const setSimulatedSpending = useCallback((val: number) => {
+    const clamped = Math.max(0, Math.round(val));
+    setSimulatedSpendingState(clamped);
+  }, []);
+
+  const handleNotificationActivated = useCallback(
+    (clickedAtIso: string, detailOverride?: SpendingAlertDetail) => {
+      try {
+        if (typeof window !== "undefined") {
+          window.focus();
+        }
+      } catch {
+        // Browser or OS may restrict foreground activation
+      }
+
+      setAutoTestLifecycle("NOTIFICATION_CLICKED");
+      setActiveAlertDetail((prev) => {
+        const base = detailOverride || prev;
+        if (!base) return null;
+        return {
+          ...base,
+          clickTimestamp: clickedAtIso,
+          focusAttempted: true,
+        };
+      });
+
+      setAutoTestLifecycle("APPLICATION_FOCUS_REQUESTED");
+      addHistoryItem(
+        "NOTIFICATION_CLICKED",
+        spendingThresholdAtStartRef.current,
+        calculateBreachedSpending(spendingThresholdAtStartRef.current).breachedSpending,
+        BrowserNotificationService.getPermission(),
+        "NATIVE_SUCCESS",
+        "User clicked Windows notification; requested application focus and opened spending alert details."
+      );
+
+      if (onNotificationClick) {
+        onNotificationClick();
+      }
+    },
+    [addHistoryItem, onNotificationClick]
+  );
+
+  // Listen for Service Worker notificationclick postMessage events
+  useEffect(() => {
+    if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) {
+      return;
+    }
+    const handler = (event: MessageEvent) => {
+      const payload = event.data;
+      if (payload && payload.type === "FINOPS_NOTIFICATION_CLICKED") {
+        const clickedAt =
+          typeof payload.clickedAt === "string"
+            ? payload.clickedAt
+            : new Date().toISOString();
+        const alertData = payload.alertData as SpendingAlertDetail | undefined;
+        handleNotificationActivated(clickedAt, alertData);
+      }
+    };
+    navigator.serviceWorker.addEventListener("message", handler);
+    return () => {
+      navigator.serviceWorker.removeEventListener("message", handler);
+    };
+  }, [handleNotificationActivated]);
+
+  const executeAutomaticBreach = useCallback(async () => {
+    if (hasTriggeredRef.current) return;
+    hasTriggeredRef.current = true;
+    clearAutoTimer();
+    setCountdownSeconds(0);
+
+    const activeThresh = spendingThresholdAtStartRef.current;
+    const calc = calculateBreachedSpending(activeThresh);
+    const breachedSpend = calc.breachedSpending;
+
+    setSimulatedSpendingState(breachedSpend);
+    setAutoTestLifecycle("THRESHOLD_BREACHED");
+
+    const nowIso = new Date().toISOString();
+    const detail: SpendingAlertDetail = {
+      alertId: `alert-${Date.now()}`,
+      title: "Spending Threshold Exceeded",
+      notificationType: "Automatic Test",
+      status: "Threshold Breached",
+      configuredThreshold: activeThresh,
+      initialSimulatedSpending: initialSpendingAtStartRef.current,
+      currentSimulatedSpending: breachedSpend,
+      amountAboveThreshold: calc.amountAbove,
+      percentageAboveThreshold: calc.percentageAbove,
+      triggerTimestamp: nowIso,
+      clickTimestamp: null,
+      isSimulation: true,
+      focusAttempted: false,
+      deliveryChannel: "service_worker",
+    };
+
+    const dispatch = await BrowserNotificationService.sendSpendingThresholdAlert({
+      currentSpending: breachedSpend,
+      threshold: activeThresh,
+      isAutomaticTest: true,
+      alertDetail: detail,
+      onNotificationClick: (clickedAt) => {
+        handleNotificationActivated(clickedAt, detail);
+      },
+    });
+
+    if (dispatch.channel) {
+      detail.deliveryChannel = dispatch.channel;
+    }
+    setActiveAlertDetail(detail);
+    setNotificationCount((prev) => prev + 1);
+
+    const effectivePerm = BrowserNotificationService.getPermission();
+    if (dispatch.nativeDelivered) {
+      setAutoTestLifecycle("NOTIFICATION_REQUESTED");
+      addHistoryItem(
+        "THRESHOLD_EXCEEDED",
+        activeThresh,
+        breachedSpend,
+        effectivePerm,
+        "NATIVE_SUCCESS",
+        `[Automatic 10s Test] ${dispatch.message} ($${breachedSpend} > $${activeThresh})`
+      );
+    } else {
+      setAutoTestLifecycle(
+        dispatch.resultType === "PERMISSION_DENIED"
+          ? "PERMISSION_DENIED"
+          : "NOTIFICATION_FAILED"
+      );
+      addHistoryItem(
+        dispatch.resultType === "PERMISSION_DENIED"
+          ? "NOTIFICATION_BLOCKED"
+          : "NOTIFICATION_REQUEST_FAILED",
+        activeThresh,
+        breachedSpend,
+        effectivePerm,
+        dispatch.resultType,
+        dispatch.message
+      );
+    }
+  }, [clearAutoTimer, handleNotificationActivated, addHistoryItem]);
+
+  const startAutomaticNotificationTest = useCallback(async () => {
+    // Prevent duplicate timers if already running
+    if (timerIdRef.current !== null) {
+      return;
+    }
+
+    if (!BrowserNotificationService.isSupported()) {
+      setAutoTestLifecycle("NOTIFICATION_FAILED");
+      setInAppAlertMessage(
+        "Browser Notification API is not supported in this browser."
+      );
+      return;
+    }
+
+    let currentPerm = BrowserNotificationService.getPermission();
+    if (currentPerm === "default" && requestPermission) {
+      currentPerm = await requestPermission();
+    } else if (currentPerm === "default") {
+      currentPerm = await BrowserNotificationService.requestPermission();
+    }
+
+    if (currentPerm !== "granted") {
+      setAutoTestLifecycle("PERMISSION_DENIED");
+      addHistoryItem(
+        "PERMISSION_DENIED",
+        spendingThreshold,
+        simulatedSpending,
+        currentPerm,
+        "PERMISSION_DENIED",
+        "Automatic 10-second test requires browser notification permission."
+      );
+      return;
+    }
+
+    // Pre-register Service Worker before user switches to Excel
+    await BrowserNotificationService.registerNotificationServiceWorker();
+
+    hasTriggeredRef.current = false;
+    spendingThresholdAtStartRef.current = spendingThreshold;
+    initialSpendingAtStartRef.current = simulatedSpending;
+
+    const targetMs = Date.now() + AUTOMATIC_COUNTDOWN_SECONDS * 1000;
+    targetTimestampRef.current = targetMs;
+    setCountdownSeconds(AUTOMATIC_COUNTDOWN_SECONDS);
+    setAutoTestLifecycle("COUNTDOWN_RUNNING");
+    setActiveAlertDetail(null);
+
+    addHistoryItem(
+      "AUTOMATIC_TEST_STARTED",
+      spendingThreshold,
+      simulatedSpending,
+      currentPerm,
+      "NATIVE_SUCCESS",
+      `Started 10-second automatic notification test (Threshold: $${spendingThreshold}, Initial: $${simulatedSpending}).`
+    );
+
+    const checkTick = () => {
+      if (targetTimestampRef.current === null || hasTriggeredRef.current) return;
+      const remainingMs = targetTimestampRef.current - Date.now();
+      if (remainingMs <= 0) {
+        void executeAutomaticBreach();
+      } else {
+        setCountdownSeconds(Math.ceil(remainingMs / 1000));
+      }
+    };
+
+    timerIdRef.current = setInterval(checkTick, 250);
+  }, [
+    requestPermission,
+    spendingThreshold,
+    simulatedSpending,
+    addHistoryItem,
+    executeAutomaticBreach,
+  ]);
+
+  // Handle background tab visibility changes so countdown never drifts
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const onVisibility = () => {
+      if (
+        targetTimestampRef.current !== null &&
+        !hasTriggeredRef.current &&
+        Date.now() >= targetTimestampRef.current
+      ) {
+        void executeAutomaticBreach();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, [executeAutomaticBreach]);
+
+  // Cleanup on unmount
+  useEffect(() => {
+    return () => {
+      clearAutoTimer();
+    };
+  }, [clearAutoTimer]);
+
+  const cancelAutomaticTest = useCallback(() => {
+    clearAutoTimer();
+    hasTriggeredRef.current = false;
+    setCountdownSeconds(0);
+    setAutoTestLifecycle("TEST_CANCELLED");
+    addHistoryItem(
+      "AUTOMATIC_TEST_CANCELLED",
+      spendingThreshold,
+      simulatedSpending,
+      BrowserNotificationService.getPermission(),
+      "IN_APP_FALLBACK",
+      "10-second automatic notification test was cancelled by user."
+    );
+  }, [clearAutoTimer, addHistoryItem, spendingThreshold, simulatedSpending]);
+
+  const resetAutomaticTest = useCallback(() => {
+    clearAutoTimer();
+    hasTriggeredRef.current = false;
+    setSpendingThresholdState(DEFAULT_SPENDING_THRESHOLD);
+    setSimulatedSpendingState(DEFAULT_INITIAL_SPENDING);
+    setCountdownSeconds(0);
+    setAutoTestLifecycle("READY");
+    setActiveAlertDetail(null);
+  }, [clearAutoTimer]);
+
+  const dismissAlertDetail = useCallback(() => {
+    setActiveAlertDetail(null);
+  }, []);
+
   // Current threshold status
   let thresholdStatus: ThresholdStatus = "NORMAL";
   if (simulatedValue > threshold) {
@@ -282,6 +632,17 @@ export function useThresholdSimulation({
     lastAttemptResult,
     history,
     inAppAlertMessage,
+    spendingThreshold,
+    simulatedSpending,
+    autoTestLifecycle,
+    countdownSeconds,
+    activeAlertDetail,
+    setSpendingThreshold,
+    setSimulatedSpending,
+    startAutomaticNotificationTest,
+    cancelAutomaticTest,
+    resetAutomaticTest,
+    dismissAlertDetail,
     setThreshold,
     incrementThreshold,
     decrementThreshold,

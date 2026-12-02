@@ -10,9 +10,35 @@ import {
   QueryHistoryItem,
   QueryHistoryData,
   SystemTablesExplorerData,
+  DatabricksJobIntelligenceResponse,
+  DatabricksJobInventoryItem,
+  DatabricksSourceIntelligenceResponse,
+  DatabricksSourceRecord,
+  DatabricksSourceFinding,
+  DatabricksComputePerformanceResponse,
+  DatabricksCostAnalysisResponse,
+  DatabricksOptimizationAnalysisResponse,
+  DatabricksOptimizationRoadmapResponse,
 } from "@/types";
 import { DatabricksModuleId, CloudScope, ChildResourceScope } from "@/types/navigation";
-import { getFinOpsSystemTables, getFinOpsQueryHistory } from "@/lib/api";
+import {
+  getFinOpsSystemTables,
+  getFinOpsQueryHistory,
+  getDatabricksJobIntelligence,
+  refreshDatabricksJobIntelligence,
+  getDatabricksSourceIntelligence,
+  refreshDatabricksSourceIntelligence,
+  getDatabricksComputePerformance,
+  refreshDatabricksComputePerformance,
+  getDatabricksCostAnalysis,
+  getDatabricksOptimizationRecommendations,
+  generateDatabricksOptimizationRecommendations,
+  enrichDatabricksOptimizationRecommendations,
+  getDatabricksOptimizationRoadmap,
+} from "@/lib/api";
+import { DatabricksAiOptimizationSection } from "@/components/DatabricksAiOptimizationSection";
+import { DatabricksOptimizationRoadmapSection } from "@/components/DatabricksOptimizationRoadmapSection";
+import { DatabricksJobDetailsModal } from "@/components/DatabricksJobDetailsModal";
 import { dateInputToMs } from "@/lib/finopsProvenance";
 import type { ConnectionView } from "@/lib/connectionState";
 import { formatUpdatedAt } from "@/lib/refreshScheduler";
@@ -111,6 +137,22 @@ export const DatabricksWorkspaceDetailView: React.FC<DatabricksWorkspaceDetailVi
   const [isQueryModalOpen, setIsQueryModalOpen] = useState<boolean>(false);
   const [isCopiedSql, setIsCopiedSql] = useState<boolean>(false);
 
+  // Phase D3: Job Intelligence State
+  const [jobIntelligenceData, setJobIntelligenceData] = useState<DatabricksJobIntelligenceResponse | null>(null);
+  const [isLoadingJobIntelligence, setIsLoadingJobIntelligence] = useState<boolean>(false);
+
+  // Phase D4: Source Code Intelligence State
+  const [sourceIntelligenceData, setSourceIntelligenceData] = useState<DatabricksSourceIntelligenceResponse | null>(null);
+  const [isLoadingSourceIntelligence, setIsLoadingSourceIntelligence] = useState<boolean>(false);
+  const [sourceJobFilter, setSourceJobFilter] = useState<string>("all");
+  const [selectedSourceRecord, setSelectedSourceRecord] = useState<DatabricksSourceRecord | null>(null);
+
+  // Phase D5: Compute Performance & Cost Analysis State
+  const [computePerformanceData, setComputePerformanceData] = useState<DatabricksComputePerformanceResponse | null>(null);
+  const [isLoadingComputePerformance, setIsLoadingComputePerformance] = useState<boolean>(false);
+  const [costAnalysisData, setCostAnalysisData] = useState<DatabricksCostAnalysisResponse | null>(null);
+  const [isLoadingCostAnalysis, setIsLoadingCostAnalysis] = useState<boolean>(false);
+
   // Module-specific search and filter states
   const [clusterSearch, setClusterSearch] = useState<string>("");
   const [clusterStatusFilter, setClusterStatusFilter] = useState<string>("all");
@@ -120,6 +162,7 @@ export const DatabricksWorkspaceDetailView: React.FC<DatabricksWorkspaceDetailVi
 
   const [jobSearch, setJobSearch] = useState<string>("");
   const [jobStatusFilter, setJobStatusFilter] = useState<string>("all");
+  const [modalJob, setModalJob] = useState<DatabricksJobInventoryItem | null>(null);
 
   const [pipelineSearch, setPipelineSearch] = useState<string>("");
   const [pipelineStateFilter, setPipelineStateFilter] = useState<string>("all");
@@ -128,6 +171,20 @@ export const DatabricksWorkspaceDetailView: React.FC<DatabricksWorkspaceDetailVi
 
   const [appSearch, setAppSearch] = useState<string>("");
   const [appStatusFilter, setAppStatusFilter] = useState<string>("all");
+
+  // Phase D6 AI Optimization State
+  const [optimizationData, setOptimizationData] =
+    useState<DatabricksOptimizationAnalysisResponse | null>(null);
+  const [isLoadingOptimization, setIsLoadingOptimization] = useState<boolean>(false);
+  const [isGeneratingOptimization, setIsGeneratingOptimization] = useState<boolean>(false);
+  const [isEnrichingOptimization, setIsEnrichingOptimization] = useState<boolean>(false);
+  const [optimizationError, setOptimizationError] = useState<string | null>(null);
+
+  // Phase D7 Optimization Roadmap State
+  const [roadmapData, setRoadmapData] =
+    useState<DatabricksOptimizationRoadmapResponse | null>(null);
+  const [isLoadingRoadmap, setIsLoadingRoadmap] = useState<boolean>(false);
+  const [roadmapError, setRoadmapError] = useState<string | null>(null);
 
 
   // Unity Catalog Explorer State
@@ -194,6 +251,204 @@ export const DatabricksWorkspaceDetailView: React.FC<DatabricksWorkspaceDetailVi
       loadQueryHistory();
     }
   }, [currentTab, queryStatusFilter, queryPageToken, queryStartDate, queryEndDate, loadQueryHistory]);
+
+  // Fetch Job Intelligence when Jobs or Execution History tabs open (persisted GET)
+  const loadJobIntelligence = useCallback(async () => {
+    setIsLoadingJobIntelligence(true);
+    try {
+      const data = await getDatabricksJobIntelligence(connection.connection_id, 10, false);
+      setJobIntelligenceData(data);
+    } catch (err) {
+      console.warn("Failed to load Databricks Job Intelligence:", err);
+    } finally {
+      setIsLoadingJobIntelligence(false);
+    }
+  }, [connection.connection_id]);
+
+  // Manual live refresh of Job Intelligence -> PostgreSQL
+  const handleRefreshJobIntelligence = useCallback(async () => {
+    setIsLoadingJobIntelligence(true);
+    try {
+      const data = await refreshDatabricksJobIntelligence(connection.connection_id, 10);
+      setJobIntelligenceData(data);
+    } catch (err) {
+      console.warn("Failed to refresh Databricks Job Intelligence:", err);
+    } finally {
+      setIsLoadingJobIntelligence(false);
+    }
+  }, [connection.connection_id]);
+
+  useEffect(() => {
+    if (currentTab === "jobs" && !jobIntelligenceData && !isLoadingJobIntelligence) {
+      loadJobIntelligence();
+    }
+  }, [currentTab, jobIntelligenceData, isLoadingJobIntelligence, loadJobIntelligence]);
+
+  // Fetch persisted Source Code Intelligence (GET never triggers live crawl)
+  const loadSourceIntelligence = useCallback(async () => {
+    setIsLoadingSourceIntelligence(true);
+    try {
+      const data = await getDatabricksSourceIntelligence(connection.connection_id);
+      setSourceIntelligenceData(data);
+    } catch (err) {
+      console.warn("Failed to load Databricks Source Intelligence:", err);
+    } finally {
+      setIsLoadingSourceIntelligence(false);
+    }
+  }, [connection.connection_id]);
+
+  // Manual authorized source retrieval + local deterministic static analysis
+  const handleRefreshSourceIntelligence = useCallback(async () => {
+    setIsLoadingSourceIntelligence(true);
+    try {
+      const data = await refreshDatabricksSourceIntelligence(connection.connection_id, true);
+      setSourceIntelligenceData(data);
+    } catch (err) {
+      console.warn("Failed to refresh Databricks Source Intelligence:", err);
+    } finally {
+      setIsLoadingSourceIntelligence(false);
+    }
+  }, [connection.connection_id]);
+
+  useEffect(() => {
+    if (currentTab === "source_code" && !sourceIntelligenceData && !isLoadingSourceIntelligence) {
+      loadSourceIntelligence();
+    }
+  }, [currentTab, sourceIntelligenceData, isLoadingSourceIntelligence, loadSourceIntelligence]);
+
+  // Phase D5: Compute Performance & Cost Analysis Loaders (persisted GETs)
+  const loadComputePerformance = useCallback(async () => {
+    setIsLoadingComputePerformance(true);
+    try {
+      const data = await getDatabricksComputePerformance(connection.connection_id);
+      setComputePerformanceData(data);
+    } catch (err) {
+      console.warn("Failed to load Compute Performance:", err);
+    } finally {
+      setIsLoadingComputePerformance(false);
+    }
+  }, [connection.connection_id]);
+
+  const handleRefreshComputePerformance = useCallback(async () => {
+    setIsLoadingComputePerformance(true);
+    try {
+      const data = await refreshDatabricksComputePerformance(connection.connection_id);
+      setComputePerformanceData(data);
+    } catch (err) {
+      console.warn("Failed to refresh Compute Performance:", err);
+    } finally {
+      setIsLoadingComputePerformance(false);
+    }
+  }, [connection.connection_id]);
+
+  const loadCostAnalysis = useCallback(async () => {
+    setIsLoadingCostAnalysis(true);
+    try {
+      const data = await getDatabricksCostAnalysis(connection.connection_id);
+      setCostAnalysisData(data);
+    } catch (err) {
+      console.warn("Failed to load Cost Analysis:", err);
+    } finally {
+      setIsLoadingCostAnalysis(false);
+    }
+  }, [connection.connection_id]);
+
+  const loadOptimization = useCallback(async () => {
+    setIsLoadingOptimization(true);
+    setOptimizationError(null);
+    try {
+      const data = await getDatabricksOptimizationRecommendations(connection.connection_id);
+      setOptimizationData(data);
+    } catch (err) {
+      setOptimizationError(
+        err instanceof Error ? err.message : "Failed to load optimization recommendations."
+      );
+    } finally {
+      setIsLoadingOptimization(false);
+    }
+  }, [connection.connection_id]);
+
+  const handleGenerateOptimization = async () => {
+    setIsGeneratingOptimization(true);
+    setOptimizationError(null);
+    try {
+      const data = await generateDatabricksOptimizationRecommendations(connection.connection_id, true);
+      setOptimizationData(data);
+    } catch (err) {
+      setOptimizationError(
+        err instanceof Error ? err.message : "Failed to generate deterministic recommendations."
+      );
+    } finally {
+      setIsGeneratingOptimization(false);
+    }
+  };
+
+  const handleEnrichOptimization = async (opts: {
+    analysis_mode: "metadata_only" | "source_assisted";
+    model: string;
+    human_approved: boolean;
+    approval_note: string;
+  }) => {
+    setIsEnrichingOptimization(true);
+    setOptimizationError(null);
+    try {
+      const data = await enrichDatabricksOptimizationRecommendations(
+        connection.connection_id,
+        opts
+      );
+      setOptimizationData(data);
+    } catch (err) {
+      setOptimizationError(
+        err instanceof Error ? err.message : "Groq AI enrichment failed."
+      );
+    } finally {
+      setIsEnrichingOptimization(false);
+    }
+  };
+
+  const loadOptimizationRoadmap = useCallback(async () => {
+    setIsLoadingRoadmap(true);
+    setRoadmapError(null);
+    try {
+      const data = await getDatabricksOptimizationRoadmap(connection.connection_id);
+      setRoadmapData(data);
+    } catch (err) {
+      setRoadmapError(
+        err instanceof Error ? err.message : "Failed to load optimization roadmap."
+      );
+    } finally {
+      setIsLoadingRoadmap(false);
+    }
+  }, [connection.connection_id]);
+
+  useEffect(() => {
+    if (currentTab === "compute_performance" && !computePerformanceData && !isLoadingComputePerformance) {
+      loadComputePerformance();
+    }
+    if (currentTab === "cost_analysis" && !costAnalysisData && !isLoadingCostAnalysis) {
+      loadCostAnalysis();
+    }
+    if (currentTab === "ai_optimization" && !optimizationData && !isLoadingOptimization) {
+      loadOptimization();
+    }
+    if (currentTab === "optimization_roadmap" && !roadmapData && !isLoadingRoadmap) {
+      loadOptimizationRoadmap();
+    }
+  }, [
+    currentTab,
+    computePerformanceData,
+    isLoadingComputePerformance,
+    loadComputePerformance,
+    costAnalysisData,
+    isLoadingCostAnalysis,
+    loadCostAnalysis,
+    optimizationData,
+    isLoadingOptimization,
+    loadOptimization,
+    roadmapData,
+    isLoadingRoadmap,
+    loadOptimizationRoadmap,
+  ]);
 
   const categories = discovery?.categories || {};
   const resources = discovery?.resources || [];
@@ -845,12 +1100,12 @@ export const DatabricksWorkspaceDetailView: React.FC<DatabricksWorkspaceDetailVi
 
       {/* MODULE 4: JOBS & WORKFLOWS */}
       {currentTab === "jobs" && (
-        <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-2xs space-y-4">
+        <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-2xs space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <h3 className="text-sm font-bold text-navy-900">Multi-Task Jobs &amp; Workflows</h3>
-              <p className="text-xs text-slate-500">
-                Click any workflow to inspect multi-task DAGs and run executions.
+              <h3 className="text-base font-semibold text-slate-900">Jobs &amp; Workflows</h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Monitor job execution, compute efficiency and optimization opportunities.
               </p>
             </div>
             <div className="flex items-center gap-2 flex-wrap">
@@ -861,80 +1116,851 @@ export const DatabricksWorkspaceDetailView: React.FC<DatabricksWorkspaceDetailVi
                   placeholder="Search jobs..."
                   value={jobSearch}
                   onChange={(e) => setJobSearch(e.target.value)}
-                  className="text-xs pl-8 pr-3 py-1.5 border border-slate-200 rounded-lg w-44 focus:outline-brand-500"
+                  className="text-xs pl-8 pr-3 py-1.5 border border-slate-200 rounded-lg w-48 focus:outline-brand-500"
                   aria-label="Search jobs"
                 />
               </div>
               <select
                 value={jobStatusFilter}
                 onChange={(e) => setJobStatusFilter(e.target.value)}
-                className="text-xs border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white font-medium text-navy-900"
+                className="text-xs border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white font-medium text-slate-800"
                 aria-label="Job status filter"
               >
                 <option value="all">All Statuses</option>
-                <option value="SUCCESS">SUCCESS</option>
-                <option value="FAILED">FAILED</option>
-                <option value="RUNNING">RUNNING</option>
+                <option value="SUCCESS">Succeeded</option>
+                <option value="FAILED">Failed</option>
+                <option value="RUNNING">Running</option>
+                <option value="NO_HISTORY">No execution history</option>
               </select>
-              <span className="text-xs text-slate-500 font-medium">
-                Discovered: <span className="font-bold text-navy-900">{filteredJobs.length}</span>
-              </span>
+              <button
+                type="button"
+                onClick={handleRefreshJobIntelligence}
+                disabled={isLoadingJobIntelligence}
+                className="px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${isLoadingJobIntelligence ? "animate-spin" : ""}`} />
+                <span>{isLoadingJobIntelligence ? "Refreshing..." : "Refresh"}</span>
+              </button>
             </div>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b border-slate-200 bg-slate-50 text-[10px] uppercase font-bold text-slate-500">
-                  <th className="py-2.5 px-3">Job Name</th>
-                  <th className="py-2.5 px-3">Job ID</th>
-                  <th className="py-2.5 px-3">Schedule</th>
-                  <th className="py-2.5 px-3">Creator</th>
-                  <th className="py-2.5 px-3">Status</th>
-                  <th className="py-2.5 px-3 text-right">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {filteredJobs.map((j) => (
-                  <tr
-                    key={j.id}
-                    onClick={() => handleOpenResourceDrawer(j)}
-                    className="hover:bg-slate-50 cursor-pointer group transition"
-                  >
-                    <td className="py-2.5 px-3 font-semibold text-navy-900 group-hover:text-brand-600 flex items-center gap-2">
-                      <Workflow className="w-4 h-4 text-emerald-600" />
-                      <span>{j.name}</span>
-                    </td>
-                    <td className="py-2.5 px-3 font-mono text-[11px] text-slate-600">{j.id}</td>
-                    <td className="py-2.5 px-3 text-slate-600">
-                      {(j.metadata?.schedule as string) || "On Demand"}
-                    </td>
-                    <td className="py-2.5 px-3 text-slate-500">{j.creator || "admin"}</td>
-                    <td className="py-2.5 px-3">
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700">
-                        {j.status || "-"}
-                      </span>
-                    </td>
-                    <td className="py-2.5 px-3 text-right">
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleFocusFromDrawer({
-                            resource_type: "job",
-                            resource_id: j.id,
-                            resource_name: j.name,
-                          });
+          {jobIntelligenceData?.jobs && jobIntelligenceData.jobs.length > 0 ? (
+            <div className="space-y-4">
+              {/* Compact Workspace Summary */}
+              <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 rounded-lg border border-slate-200 bg-slate-50/70 text-xs text-slate-600">
+                <div className="flex flex-wrap items-center gap-5">
+                  <span>
+                    Discovered jobs:{" "}
+                    <strong className="text-slate-900">{jobIntelligenceData.total_jobs}</strong>
+                  </span>
+                  <span>
+                    Requiring attention:{" "}
+                    <strong className="text-slate-900">
+                      {
+                        jobIntelligenceData.jobs.filter(
+                          (jb) =>
+                            jb.evidence.failure_frequency_risk ||
+                            jb.evidence.has_all_purpose_cluster ||
+                            jb.evidence.has_fixed_size_cluster ||
+                            jb.evidence.evidence_signals.length > 0
+                        ).length
+                      }
+                    </strong>
+                  </span>
+                  <span>
+                    Last refreshed:{" "}
+                    <strong className="text-slate-900">
+                      {formatDeterministicDateTime(jobIntelligenceData.retrieved_at)}
+                    </strong>
+                  </span>
+                </div>
+                <span
+                  className="text-[11px] text-slate-500"
+                  title={`Read-only metadata inspection; up to ${jobIntelligenceData.observation_window_runs_per_job} recent runs per job`}
+                >
+                  Read-only · {jobIntelligenceData.observation_window_runs_per_job} runs/job window
+                </span>
+              </div>
+
+              {/* Mobile Card List (< md) */}
+              <div className="md:hidden space-y-2.5">
+                {jobIntelligenceData.jobs
+                  .filter((jb: DatabricksJobInventoryItem) => {
+                    if (
+                      jobSearch &&
+                      !jb.job_name.toLowerCase().includes(jobSearch.toLowerCase()) &&
+                      !jb.job_id.includes(jobSearch)
+                    ) {
+                      return false;
+                    }
+                    if (jobStatusFilter === "NO_HISTORY") {
+                      return (
+                        jb.history_status === "HISTORY_UNAVAILABLE" ||
+                        jb.performance_metrics.sample_runs_count === 0
+                      );
+                    }
+                    if (
+                      jobStatusFilter !== "all" &&
+                      jb.performance_metrics.last_run_status !== jobStatusFilter
+                    ) {
+                      return false;
+                    }
+                    return true;
+                  })
+                  .map((jb: DatabricksJobInventoryItem) => {
+                    const workloadMap: Record<string, string> = {
+                      etl_pipeline: "ETL Pipeline",
+                      batch_processing: "Batch Processing",
+                      ml_training: "ML Training",
+                      ml_inference: "ML Inference",
+                      streaming: "Streaming",
+                      other_or_unknown: "General Workflow",
+                    };
+                    const workloadText =
+                      workloadMap[jb.evidence.workload_category] || "General Workflow";
+                    const hasHistory =
+                      jb.history_status !== "HISTORY_UNAVAILABLE" &&
+                      jb.performance_metrics.sample_runs_count > 0;
+                    const execText = hasHistory
+                      ? jb.performance_metrics.last_run_status || "Observed"
+                      : "No execution history";
+                    const optStatusText =
+                      jb.evidence.evidence_signals.length > 0 ||
+                      jb.evidence.has_all_purpose_cluster ||
+                      jb.evidence.has_fixed_size_cluster
+                        ? "Optimization recommended"
+                        : hasHistory
+                          ? "Analysis available"
+                          : "Partial data available";
+
+                    return (
+                      <div
+                        key={`mobile-${jb.job_id}`}
+                        onClick={() => setModalJob(jb)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            setModalJob(jb);
+                          }
                         }}
-                        className="px-2 py-1 rounded bg-slate-100 hover:bg-brand-50 text-slate-600 hover:text-brand-700 text-[10px] font-semibold transition"
+                        role="button"
+                        tabIndex={0}
+                        className="w-full text-left p-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 active:bg-slate-100 transition space-y-2.5"
                       >
-                        Focus Scope
-                      </button>
-                    </td>
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="font-semibold text-sm text-slate-900 break-words">
+                              {jb.job_name}
+                            </div>
+                            <div className="text-[11px] font-mono text-slate-400">
+                              ID: {jb.job_id} &middot; {workloadText}
+                            </div>
+                          </div>
+                          <span
+                            className={`shrink-0 px-2 py-0.5 rounded text-[11px] font-medium ${
+                              !hasHistory
+                                ? "bg-slate-100 text-slate-600"
+                                : execText === "SUCCESS"
+                                  ? "bg-emerald-50 text-emerald-700"
+                                  : "bg-amber-50 text-amber-800"
+                            }`}
+                          >
+                            {execText}
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-3 gap-2 text-xs pt-1 border-t border-slate-100">
+                          <div>
+                            <span className="block text-[10px] text-slate-400 uppercase">Tasks</span>
+                            <span className="font-semibold text-slate-800">{jb.task_count}</span>
+                          </div>
+                          <div>
+                            <span className="block text-[10px] text-slate-400 uppercase">Avg Dur.</span>
+                            <span className="font-mono font-semibold text-slate-800">
+                              {hasHistory && jb.performance_metrics.mean_duration_seconds > 0
+                                ? `${Math.round(jb.performance_metrics.mean_duration_seconds)}s`
+                                : "—"}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="block text-[10px] text-slate-400 uppercase">Status</span>
+                            <span className="font-medium text-slate-700 truncate block">{optStatusText}</span>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setModalJob(jb);
+                          }}
+                          className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-800 text-xs font-semibold transition"
+                        >
+                          View Details &amp; Optimize
+                        </button>
+                      </div>
+                    );
+                  })}
+              </div>
+
+              {/* Desktop Table (>= md) */}
+              <div className="hidden md:block overflow-x-auto border border-slate-200 rounded-lg">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-500">
+                      <th className="py-2.5 px-3.5">Job name</th>
+                      <th className="py-2.5 px-3">Workload type</th>
+                      <th className="py-2.5 px-3">Tasks</th>
+                      <th className="py-2.5 px-3">Last execution status</th>
+                      <th className="py-2.5 px-3">Average duration</th>
+                      <th className="py-2.5 px-3">Complexity</th>
+                      <th className="py-2.5 px-3">Optimization status</th>
+                      <th className="py-2.5 px-3.5 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {jobIntelligenceData.jobs
+                      .filter((jb: DatabricksJobInventoryItem) => {
+                        if (
+                          jobSearch &&
+                          !jb.job_name.toLowerCase().includes(jobSearch.toLowerCase()) &&
+                          !jb.job_id.includes(jobSearch)
+                        ) {
+                          return false;
+                        }
+                        if (jobStatusFilter === "NO_HISTORY") {
+                          return (
+                            jb.history_status === "HISTORY_UNAVAILABLE" ||
+                            jb.performance_metrics.sample_runs_count === 0
+                          );
+                        }
+                        if (
+                          jobStatusFilter !== "all" &&
+                          jb.performance_metrics.last_run_status !== jobStatusFilter
+                        ) {
+                          return false;
+                        }
+                        return true;
+                      })
+                      .map((jb: DatabricksJobInventoryItem) => {
+                        const workloadMap: Record<string, string> = {
+                          etl_pipeline: "ETL Pipeline",
+                          batch_processing: "Batch Processing",
+                          ml_training: "ML Training",
+                          ml_inference: "ML Inference",
+                          streaming: "Streaming",
+                          other_or_unknown: "General Workflow",
+                        };
+                        const workloadText =
+                          workloadMap[jb.evidence.workload_category] || "General Workflow";
+                        const hasHistory =
+                          jb.history_status !== "HISTORY_UNAVAILABLE" &&
+                          jb.performance_metrics.sample_runs_count > 0;
+                        const execText = hasHistory
+                          ? jb.performance_metrics.last_run_status || "Observed"
+                          : "No execution history";
+                        const complexityNorm = String(
+                          jb.evidence.job_complexity || "insufficient_evidence"
+                        )
+                          .toLowerCase()
+                          .replace(/_/g, " ");
+                        const complexityLabel =
+                          complexityNorm === "insufficient evidence"
+                            ? "Insufficient evidence"
+                            : complexityNorm.charAt(0).toUpperCase() + complexityNorm.slice(1);
+                        const optStatusText =
+                          jb.evidence.evidence_signals.length > 0 ||
+                          jb.evidence.has_all_purpose_cluster ||
+                          jb.evidence.has_fixed_size_cluster
+                            ? "Optimization recommended"
+                            : hasHistory
+                              ? "Analysis available"
+                              : "Partial data available";
+
+                        return (
+                          <tr
+                            key={jb.job_id}
+                            onClick={() => setModalJob(jb)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter" || e.key === " ") {
+                                e.preventDefault();
+                                setModalJob(jb);
+                              }
+                            }}
+                            tabIndex={0}
+                            className="hover:bg-slate-50 cursor-pointer transition focus:outline-none focus:bg-slate-50"
+                          >
+                            <td className="py-3 px-3.5">
+                              <div className="font-semibold text-slate-900">{jb.job_name}</div>
+                              <div className="text-[11px] font-mono text-slate-400">{jb.job_id}</div>
+                            </td>
+                            <td className="py-3 px-3 text-slate-700">{workloadText}</td>
+                            <td className="py-3 px-3 text-slate-700">{jb.task_count}</td>
+                            <td className="py-3 px-3">
+                              <span
+                                className={`px-2 py-0.5 rounded text-[11px] font-medium ${
+                                  !hasHistory
+                                    ? "bg-slate-100 text-slate-600"
+                                    : execText === "SUCCESS"
+                                      ? "bg-emerald-50 text-emerald-700"
+                                      : "bg-amber-50 text-amber-800"
+                                }`}
+                              >
+                                {execText}
+                              </span>
+                            </td>
+                            <td className="py-3 px-3 text-slate-700 font-mono">
+                              {hasHistory && jb.performance_metrics.mean_duration_seconds > 0
+                                ? `${Math.round(jb.performance_metrics.mean_duration_seconds)}s`
+                                : "—"}
+                            </td>
+                            <td className="py-3 px-3">
+                              <span className="px-2 py-0.5 rounded text-[11px] font-medium bg-slate-100 text-slate-700">
+                                {complexityLabel}
+                              </span>
+                            </td>
+                            <td className="py-3 px-3 text-slate-700">{optStatusText}</td>
+                            <td className="py-3 px-3.5 text-right">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setModalJob(jb);
+                                }}
+                                className="px-2.5 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold"
+                              >
+                                View Details
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-slate-200 bg-slate-50 text-[10px] uppercase font-bold text-slate-500">
+                    <th className="py-2.5 px-3">Job Name</th>
+                    <th className="py-2.5 px-3">Job ID</th>
+                    <th className="py-2.5 px-3">Schedule</th>
+                    <th className="py-2.5 px-3">Creator</th>
+                    <th className="py-2.5 px-3">Status</th>
+                    <th className="py-2.5 px-3 text-right">Action</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {filteredJobs.map((j) => (
+                    <tr
+                      key={j.id}
+                      onClick={() => handleOpenResourceDrawer(j)}
+                      className="hover:bg-slate-50 cursor-pointer group transition"
+                    >
+                      <td className="py-2.5 px-3 font-semibold text-navy-900 group-hover:text-brand-600 flex items-center gap-2">
+                        <Workflow className="w-4 h-4 text-emerald-600" />
+                        <span>{j.name}</span>
+                      </td>
+                      <td className="py-2.5 px-3 font-mono text-[11px] text-slate-600">{j.id}</td>
+                      <td className="py-2.5 px-3 text-slate-600">
+                        {(j.metadata?.schedule as string) || "On Demand"}
+                      </td>
+                      <td className="py-2.5 px-3 text-slate-500">{j.creator || "admin"}</td>
+                      <td className="py-2.5 px-3">
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700">
+                          {j.status || "-"}
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-3 text-right">
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleFocusFromDrawer({
+                              resource_type: "job",
+                              resource_id: j.id,
+                              resource_name: j.name,
+                            });
+                          }}
+                          className="px-2 py-1 rounded bg-slate-100 hover:bg-brand-50 text-slate-600 hover:text-brand-700 text-[10px] font-semibold transition"
+                        >
+                          Focus Scope
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* MODULE 4B: SOURCE CODE INTELLIGENCE (Phase D4) */}
+      {currentTab === "source_code" && (
+        <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-2xs space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2">
+                <h3 className="text-sm font-bold text-navy-900">Databricks Source Code Intelligence</h3>
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                  Phase D4 Static AST &amp; SQL
+                </span>
+              </div>
+              <p className="text-xs text-slate-500">
+                Non-executing, read-only static analysis of authorized job-associated notebooks, Python scripts, and SQL tasks.
+              </p>
+            </div>
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                onClick={() => handleTabChange("jobs")}
+                className="px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Jobs &amp; Tasks</span>
+              </button>
+              <button
+                onClick={loadSourceIntelligence}
+                disabled={isLoadingSourceIntelligence}
+                className="px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${isLoadingSourceIntelligence ? "animate-spin text-indigo-600" : ""}`} />
+                <span>Load Persisted</span>
+              </button>
+              <button
+                onClick={handleRefreshSourceIntelligence}
+                disabled={isLoadingSourceIntelligence}
+                className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50"
+              >
+                <FileCode className="w-3.5 h-3.5" />
+                <span>{isLoadingSourceIntelligence ? "Analyzing..." : "Retrieve & Analyze Sources"}</span>
+              </button>
+            </div>
           </div>
+
+          {sourceIntelligenceData && (
+            <>
+              {/* Source Overview Metrics */}
+              <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3">
+                <div className="p-3 rounded-xl border border-slate-200 bg-slate-50/70">
+                  <span className="text-[10px] font-semibold text-slate-500 uppercase">Discovered Refs</span>
+                  <p className="text-xl font-bold text-navy-900 mt-1">{sourceIntelligenceData.summary.discovered_source_references}</p>
+                </div>
+                <div className="p-3 rounded-xl border border-emerald-200 bg-emerald-50/40">
+                  <span className="text-[10px] font-semibold text-emerald-700 uppercase">Accessible</span>
+                  <p className="text-xl font-bold text-emerald-800 mt-1">{sourceIntelligenceData.summary.accessible_source_references}</p>
+                </div>
+                <div className="p-3 rounded-xl border border-rose-200 bg-rose-50/40">
+                  <span className="text-[10px] font-semibold text-rose-700 uppercase">Restricted</span>
+                  <p className="text-xl font-bold text-rose-800 mt-1">{sourceIntelligenceData.summary.restricted_source_references}</p>
+                </div>
+                <div className="p-3 rounded-xl border border-amber-200 bg-amber-50/40">
+                  <span className="text-[10px] font-semibold text-amber-700 uppercase">Not Found / Unavail</span>
+                  <p className="text-xl font-bold text-amber-800 mt-1">
+                    {sourceIntelligenceData.summary.not_found_source_references + sourceIntelligenceData.summary.unavailable_source_references + sourceIntelligenceData.summary.unsupported_source_references}
+                  </p>
+                </div>
+                <div className="p-3 rounded-xl border border-indigo-200 bg-indigo-50/40">
+                  <span className="text-[10px] font-semibold text-indigo-700 uppercase">Analyzed</span>
+                  <p className="text-xl font-bold text-indigo-800 mt-1">{sourceIntelligenceData.summary.analyzed_source_references}</p>
+                </div>
+                <div className="p-3 rounded-xl border border-purple-200 bg-purple-50/40">
+                  <span className="text-[10px] font-semibold text-purple-700 uppercase">Findings</span>
+                  <p className="text-xl font-bold text-purple-800 mt-1">{sourceIntelligenceData.summary.total_findings}</p>
+                </div>
+                <div className="p-3 rounded-xl border border-slate-200 bg-slate-50/70">
+                  <span className="text-[10px] font-semibold text-slate-500 uppercase">Coverage</span>
+                  <p className="text-xl font-bold text-navy-900 mt-1">
+                    {sourceIntelligenceData.summary.source_coverage_percent}%
+                  </p>
+                  <span className="text-[10px] text-slate-500">
+                    {sourceIntelligenceData.summary.analyzed_source_references}/{sourceIntelligenceData.summary.coverage_denominator} tasks
+                  </span>
+                </div>
+              </div>
+
+              {/* Limitations & Provenance Banner */}
+              <div className="p-3 rounded-xl border border-slate-200 bg-slate-50 text-xs space-y-1">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold text-navy-900">
+                    Data Source: <span className="font-mono">{sourceIntelligenceData.data_source}</span>
+                    {sourceIntelligenceData.persistence_verified ? " (PostgreSQL Verified)" : ""}
+                  </span>
+                  <span className="text-slate-500">
+                    Last Analysis: {sourceIntelligenceData.summary.last_analysis_timestamp ? new Date(sourceIntelligenceData.summary.last_analysis_timestamp).toLocaleString() : "Not yet run"}
+                  </span>
+                </div>
+                {sourceIntelligenceData.limitations.map((lim, idx) => (
+                  <p key={idx} className="text-[11px] text-amber-800 flex items-center gap-1.5">
+                    <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                    <span>{lim}</span>
+                  </p>
+                ))}
+              </div>
+
+              {/* Job & Task Source Table */}
+              <div className="flex items-center justify-between gap-2">
+                <h4 className="text-xs font-bold text-navy-900">Job &amp; Task Source Inventory</h4>
+                <select
+                  value={sourceJobFilter}
+                  onChange={(e) => setSourceJobFilter(e.target.value)}
+                  className="text-xs border border-slate-200 rounded-lg px-2.5 py-1 bg-white"
+                  aria-label="Filter source records by job"
+                >
+                  <option value="all">All Jobs ({sourceIntelligenceData.records.length} tasks)</option>
+                  {Array.from(new Set(sourceIntelligenceData.records.map((r) => r.job_id))).map((jid) => (
+                    <option key={jid} value={jid}>
+                      {sourceIntelligenceData.records.find((r) => r.job_id === jid)?.job_name || jid}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-200 bg-slate-50 text-[10px] uppercase font-bold text-slate-500">
+                      <th className="py-2 px-3">Job / Task</th>
+                      <th className="py-2 px-3">Source Type &amp; Path</th>
+                      <th className="py-2 px-3">Language</th>
+                      <th className="py-2 px-3">Hash / Rev</th>
+                      <th className="py-2 px-3">Accessibility</th>
+                      <th className="py-2 px-3">Findings</th>
+                      <th className="py-2 px-3 text-right">Detail</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {sourceIntelligenceData.records
+                      .filter((r) => sourceJobFilter === "all" || r.job_id === sourceJobFilter)
+                      .map((r) => (
+                        <tr
+                          key={`${r.job_id}-${r.task_key}`}
+                          onClick={() => setSelectedSourceRecord(selectedSourceRecord?.task_key === r.task_key && selectedSourceRecord?.job_id === r.job_id ? null : r)}
+                          className="hover:bg-slate-50 cursor-pointer transition"
+                        >
+                          <td className="py-2 px-3">
+                            <div className="font-semibold text-navy-900">{r.job_name || r.job_id}</div>
+                            <div className="font-mono text-[10px] text-slate-500">Task: {r.task_key}</div>
+                          </td>
+                          <td className="py-2 px-3">
+                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 mr-1.5">{r.source_type}</span>
+                            <span className="font-mono text-[10px] text-slate-600 break-all">{r.original_path || "-"}</span>
+                          </td>
+                          <td className="py-2 px-3 text-slate-600 uppercase text-[10px] font-bold">{r.source_language || "-"}</td>
+                          <td className="py-2 px-3 font-mono text-[10px] text-slate-500">{r.source_revision || "-"}</td>
+                          <td className="py-2 px-3">
+                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                              r.accessibility_status === "SOURCE_ACCESSIBLE" ? "bg-emerald-50 text-emerald-700 border border-emerald-200" :
+                              r.accessibility_status === "SOURCE_RESTRICTED" ? "bg-rose-50 text-rose-700 border border-rose-200" :
+                              "bg-amber-50 text-amber-800 border border-amber-200"
+                            }`}>
+                              {r.accessibility_status}
+                            </span>
+                          </td>
+                          <td className="py-2 px-3 font-bold text-navy-900">{r.finding_count}</td>
+                          <td className="py-2 px-3 text-right">
+                            <button className="px-2 py-1 rounded bg-indigo-50 text-indigo-700 text-[10px] font-semibold">
+                              Inspect
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Selected Source Record & Finding Detail Drawer */}
+              {selectedSourceRecord && (
+                <div className="p-4 rounded-xl border border-indigo-200 bg-indigo-50/20 space-y-4">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h4 className="text-xs font-bold text-navy-900">
+                        {selectedSourceRecord.job_name || selectedSourceRecord.job_id} / {selectedSourceRecord.task_key}
+                      </h4>
+                      <p className="text-[11px] text-slate-600 font-mono">{selectedSourceRecord.normalized_path || selectedSourceRecord.original_path}</p>
+                    </div>
+                    <button onClick={() => setSelectedSourceRecord(null)} className="text-xs text-slate-500 hover:text-slate-800">Close</button>
+                  </div>
+                  {selectedSourceRecord.error_detail && (
+                    <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-900">
+                      <strong>Access Limitation:</strong> {selectedSourceRecord.error_detail}
+                    </div>
+                  )}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+                    <div className="p-2 rounded bg-white border border-slate-200">
+                      <span className="text-slate-500 block">Lines / Cells</span>
+                      <span className="font-bold text-navy-900">{selectedSourceRecord.complexity_metrics.source_lines} lines / {selectedSourceRecord.complexity_metrics.notebook_cell_count} cells</span>
+                    </div>
+                    <div className="p-2 rounded bg-white border border-slate-200">
+                      <span className="text-slate-500 block">Spark Ops</span>
+                      <span className="font-bold text-navy-900">{selectedSourceRecord.complexity_metrics.spark_transformation_count} transforms / {selectedSourceRecord.complexity_metrics.spark_action_count} actions</span>
+                    </div>
+                    <div className="p-2 rounded bg-white border border-slate-200">
+                      <span className="text-slate-500 block">SQL / Joins</span>
+                      <span className="font-bold text-navy-900">{selectedSourceRecord.complexity_metrics.sql_statement_count} SQL / {selectedSourceRecord.complexity_metrics.join_count} joins</span>
+                    </div>
+                    <div className="p-2 rounded bg-white border border-slate-200">
+                      <span className="text-slate-500 block">SHA-256</span>
+                      <span className="font-mono text-[10px] text-slate-700 truncate block">{selectedSourceRecord.sha256_content_hash || "N/A"}</span>
+                    </div>
+                  </div>
+                  {selectedSourceRecord.findings.length > 0 && (
+                    <div className="space-y-2">
+                      <h5 className="text-xs font-bold text-navy-900">Static Analysis Findings ({selectedSourceRecord.findings.length})</h5>
+                      {selectedSourceRecord.findings.map((f: DatabricksSourceFinding) => (
+                        <div key={f.finding_id} className="p-3 rounded-lg border border-slate-200 bg-white space-y-1.5 text-xs">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-bold text-navy-900">[{f.rule_id}] {f.observed_pattern}</span>
+                            <div className="flex items-center gap-1.5">
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700">{f.source_location}</span>
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800">{f.severity}</span>
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700">conf: {f.confidence}</span>
+                            </div>
+                          </div>
+                          <p className="text-[11px] text-slate-700"><strong>Impact:</strong> {f.potential_impact}</p>
+                          <p className="text-[11px] text-emerald-800"><strong>Improvement:</strong> {f.proposed_improvement}</p>
+                          <p className="text-[10px] text-slate-500"><strong>Confidence Rationale:</strong> {f.confidence_rationale} | <strong>Missing Evidence:</strong> {f.missing_evidence || "None"}</p>
+                          <div className="p-2 rounded bg-slate-900 text-slate-100 font-mono text-[10px] overflow-x-auto">{f.sanitized_evidence}</div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Explicitly Labeled Standalone Validation Sample */}
+              {sourceIntelligenceData.standalone_validation_sample && (
+                <div className="p-4 rounded-xl border border-sky-200 bg-sky-50/40 space-y-2 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-sky-950">
+                      Standalone Authorized Validation Sample (Unassociated with Discovered Jobs)
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                      {sourceIntelligenceData.standalone_validation_sample.accessibility_status}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-sky-900 font-mono">
+                    Path: {sourceIntelligenceData.standalone_validation_sample.normalized_path} | Size: {sourceIntelligenceData.standalone_validation_sample.source_size_bytes} bytes | Findings: {sourceIntelligenceData.standalone_validation_sample.finding_count}
+                  </p>
+                  <p className="text-[10px] text-sky-800">{sourceIntelligenceData.standalone_validation_sample.source_association_evidence}</p>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      )}
+
+      {/* MODULE 4C: COMPUTE PERFORMANCE (Phase D5) */}
+      {currentTab === "compute_performance" && (
+        <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-2xs space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2">
+                <h3 className="text-sm font-bold text-navy-900">Databricks Compute Performance &amp; Inventory</h3>
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-50 text-sky-700 border border-sky-200">
+                  Phase D5
+                </span>
+              </div>
+              <p className="text-xs text-slate-500">
+                Serverless vs classic compute configurations, Spot policies, and node-level utilization coverage.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => handleTabChange("jobs")}
+                className="px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Jobs &amp; Tasks</span>
+              </button>
+              <button
+                onClick={handleRefreshComputePerformance}
+                disabled={isLoadingComputePerformance}
+                className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${isLoadingComputePerformance ? "animate-spin" : ""}`} />
+                <span>{isLoadingComputePerformance ? "Refreshing..." : "Refresh Compute Metadata"}</span>
+              </button>
+            </div>
+          </div>
+
+          {computePerformanceData && (
+            <>
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                <div className="p-3 rounded-xl border border-slate-200 bg-slate-50">
+                  <span className="text-[10px] font-semibold text-slate-500 uppercase">Total Compute</span>
+                  <p className="text-xl font-bold text-navy-900 mt-1">{computePerformanceData.total_compute_snapshots}</p>
+                </div>
+                <div className="p-3 rounded-xl border border-indigo-200 bg-indigo-50/40">
+                  <span className="text-[10px] font-semibold text-indigo-700 uppercase">Serverless</span>
+                  <p className="text-xl font-bold text-indigo-800 mt-1">{computePerformanceData.serverless_count}</p>
+                </div>
+                <div className="p-3 rounded-xl border border-emerald-200 bg-emerald-50/40">
+                  <span className="text-[10px] font-semibold text-emerald-700 uppercase">Automated Job</span>
+                  <p className="text-xl font-bold text-emerald-800 mt-1">{computePerformanceData.automated_job_compute_count}</p>
+                </div>
+                <div className="p-3 rounded-xl border border-amber-200 bg-amber-50/40">
+                  <span className="text-[10px] font-semibold text-amber-700 uppercase">All-Purpose</span>
+                  <p className="text-xl font-bold text-amber-800 mt-1">{computePerformanceData.all_purpose_count}</p>
+                </div>
+                <div className="p-3 rounded-xl border border-slate-200 bg-slate-50">
+                  <span className="text-[10px] font-semibold text-slate-500 uppercase">SQL Warehouses</span>
+                  <p className="text-xl font-bold text-navy-900 mt-1">{computePerformanceData.sql_warehouse_count}</p>
+                </div>
+              </div>
+
+              <div className="p-3 rounded-xl border border-amber-200 bg-amber-50/60 text-xs text-amber-900 flex items-start gap-2">
+                <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                <div>
+                  <strong className="block">Telemetry Coverage: {computePerformanceData.telemetry_coverage}</strong>
+                  <span className="text-[11px]">{computePerformanceData.telemetry_note}</span>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-200 bg-slate-50 text-[10px] uppercase font-bold text-slate-500">
+                      <th className="py-2 px-3">Job / Resource</th>
+                      <th className="py-2 px-3">Compute Type</th>
+                      <th className="py-2 px-3">Node Type / Size</th>
+                      <th className="py-2 px-3">Workers</th>
+                      <th className="py-2 px-3">Spot Policy</th>
+                      <th className="py-2 px-3">Runtime / State</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {computePerformanceData.snapshots.map((s, idx) => (
+                      <tr key={idx} className="hover:bg-slate-50">
+                        <td className="py-2 px-3">
+                          <div className="font-semibold text-navy-900">{s.job_name || s.compute_name || s.cluster_id || "-"}</div>
+                          {s.task_key && <div className="font-mono text-[10px] text-slate-500">Task: {s.task_key}</div>}
+                        </td>
+                        <td className="py-2 px-3">
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700">{s.compute_type}</span>
+                        </td>
+                        <td className="py-2 px-3 font-mono text-[11px] text-slate-600">{s.worker_node_type || "-"}</td>
+                        <td className="py-2 px-3 text-slate-700">
+                          {s.fixed_worker_count ?? (s.autoscale_min_workers !== null && s.autoscale_min_workers !== undefined ? `${s.autoscale_min_workers}-${s.autoscale_max_workers}` : "-")}
+                        </td>
+                        <td className="py-2 px-3">
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                            s.spot_policy === "SPOT_WITH_FALLBACK" ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600"
+                          }`}>
+                            {s.spot_policy}
+                          </span>
+                        </td>
+                        <td className="py-2 px-3 font-mono text-[10px] text-slate-600">{s.runtime_version || s.performance_target || "-"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {/* MODULE 4F: OPTIMIZATION ROADMAP (Phase D7/D8) */}
+      {currentTab === "optimization_roadmap" && (
+        <DatabricksOptimizationRoadmapSection
+          data={roadmapData}
+          isLoading={isLoadingRoadmap}
+          errorMessage={roadmapError}
+          onRefresh={loadOptimizationRoadmap}
+        />
+      )}
+
+      {/* UNIFIED JOB DETAILS MODAL */}
+      <DatabricksJobDetailsModal
+        isOpen={modalJob !== null}
+        connectionId={connection.connection_id}
+        workspaceName={connection.workspace_name}
+        workspaceId={connection.workspace_id}
+        job={modalJob}
+        onClose={() => setModalJob(null)}
+        onOptimizationUpdated={() => {
+          loadJobIntelligence();
+        }}
+      />
+
+      {/* MODULE 4E: AI OPTIMIZATION (Phase D6) */}
+      {currentTab === "ai_optimization" && (
+        <DatabricksAiOptimizationSection
+          data={optimizationData}
+          isLoading={isLoadingOptimization}
+          isGenerating={isGeneratingOptimization}
+          isEnriching={isEnrichingOptimization}
+          errorMessage={optimizationError}
+          onGenerateDeterministic={handleGenerateOptimization}
+          onEnrichWithGroq={handleEnrichOptimization}
+        />
+      )}
+
+      {/* MODULE 4D: COST ANALYSIS (Phase D5) */}
+      {currentTab === "cost_analysis" && (
+        <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-2xs space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2">
+                <h3 className="text-sm font-bold text-navy-900">Databricks Cost Analysis &amp; DBU Attribution</h3>
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                  Phase D5
+                </span>
+              </div>
+              <p className="text-xs text-slate-500">
+                Actual DBU consumption, catalog-estimated cost, and 4-tier job/task attribution (no fabricated numbers).
+              </p>
+            </div>
+            <button
+              onClick={loadCostAnalysis}
+              disabled={isLoadingCostAnalysis}
+              className="px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isLoadingCostAnalysis ? "animate-spin" : ""}`} />
+              <span>Reload Persisted Cost</span>
+            </button>
+          </div>
+
+          {costAnalysisData && (
+            <>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div className="p-3 rounded-xl border border-slate-200 bg-slate-50">
+                  <span className="text-[10px] font-semibold text-slate-500 uppercase">Billing Coverage</span>
+                  <p className="text-xs font-bold text-amber-800 mt-1.5">{costAnalysisData.billing_coverage}</p>
+                </div>
+                <div className="p-3 rounded-xl border border-slate-200 bg-slate-50">
+                  <span className="text-[10px] font-semibold text-slate-500 uppercase">Recorded DBUs</span>
+                  <p className="text-lg font-bold text-navy-900 font-mono mt-1">
+                    {costAnalysisData.total_dbu_quantity !== null && costAnalysisData.total_dbu_quantity !== undefined ? costAnalysisData.total_dbu_quantity : "Unavailable"}
+                  </p>
+                </div>
+                <div className="p-3 rounded-xl border border-slate-200 bg-slate-50">
+                  <span className="text-[10px] font-semibold text-slate-500 uppercase">Catalog Est. Cost</span>
+                  <p className="text-lg font-bold text-navy-900 font-mono mt-1">
+                    {costAnalysisData.total_catalog_estimated_cost_usd !== null && costAnalysisData.total_catalog_estimated_cost_usd !== undefined ? `$${costAnalysisData.total_catalog_estimated_cost_usd}` : "Unavailable"}
+                  </p>
+                </div>
+                <div className="p-3 rounded-xl border border-slate-200 bg-slate-50">
+                  <span className="text-[10px] font-semibold text-slate-500 uppercase">SQL Warehouse</span>
+                  <p className="text-xs font-bold text-slate-700 mt-1.5">
+                    {costAnalysisData.warehouse_id || "None"} ({costAnalysisData.warehouse_state || "STOPPED"})
+                  </p>
+                </div>
+              </div>
+
+              {costAnalysisData.limitations.length > 0 && (
+                <div className="p-3.5 rounded-xl border border-amber-200 bg-amber-50/70 space-y-1 text-xs text-amber-950">
+                  <div className="font-bold flex items-center gap-1.5">
+                    <ShieldAlert className="w-4 h-4 text-amber-600" />
+                    <span>Live Billing SQL Approval &amp; Permission Gate Active</span>
+                  </div>
+                  {costAnalysisData.limitations.map((lim, idx) => (
+                    <p key={idx} className="text-[11px] text-amber-900">&bull; {lim}</p>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
         </div>
       )}
 

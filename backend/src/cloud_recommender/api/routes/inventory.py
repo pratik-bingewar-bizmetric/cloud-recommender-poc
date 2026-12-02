@@ -17,6 +17,7 @@ from cloud_recommender.schemas.inventory import (
     SubscriptionOrProjectAnalysis,
 )
 from cloud_recommender.services.azure.discovery_service import AzureDiscoveryService
+from cloud_recommender.services.inventory.aws_inventory import AwsInventoryService
 from cloud_recommender.services.inventory.azure_inventory import AzureInventoryService
 from cloud_recommender.services.inventory.gcp_inventory import GcpInventoryService
 from cloud_recommender.services.inventory.multi_cloud_comparator import (
@@ -38,6 +39,12 @@ def get_gcp_inventory_service(
     settings: Settings = Depends(get_settings),
 ) -> GcpInventoryService:
     return GcpInventoryService(settings=settings)
+
+
+def get_aws_inventory_service(
+    settings: Settings = Depends(get_settings),
+) -> AwsInventoryService:
+    return AwsInventoryService(settings=settings)
 
 
 def get_comparator_service(
@@ -153,6 +160,37 @@ async def analyze_gcp_project(
         assumptions=request.workload_assumptions,
         buffer_percentage=request.safety_buffer_percentage,
         metric_window_days=request.metric_window_days,
+    )
+
+
+@router.get(
+    "/aws/accounts",
+    response_model=list[CloudScopeSummary],
+    status_code=status.HTTP_200_OK,
+    summary="List accessible AWS accounts",
+)
+async def list_aws_accounts(
+    aws_service: AwsInventoryService = Depends(get_aws_inventory_service),
+) -> list[CloudScopeSummary]:
+    """Return accessible AWS accounts or verified benchmark account."""
+    return await aws_service.list_accounts()
+
+
+@router.post(
+    "/aws/analyze",
+    response_model=SubscriptionOrProjectAnalysis,
+    status_code=status.HTTP_200_OK,
+    summary="Analyze AWS Account hierarchy, inventory, and SKU costs",
+)
+async def analyze_aws_account(
+    request: ScopeAnalysisRequest,
+    aws_service: AwsInventoryService = Depends(get_aws_inventory_service),
+) -> SubscriptionOrProjectAnalysis:
+    """Analyze AWS account resources, regional groups, and deterministic pricing costs."""
+    return await aws_service.analyze_account(
+        account_id=request.scope_id or "435305479688",
+        assumptions=request.workload_assumptions,
+        metric_window_days=request.metric_window_days or 30,
     )
 
 

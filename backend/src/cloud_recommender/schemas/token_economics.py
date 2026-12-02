@@ -25,6 +25,7 @@ class TokenUsageRecord(BaseModel):
     provider: CloudProvider = Field(..., description="Cloud provider hosting the model.")
     subscription_id: str | None = Field(default=None, description="Azure subscription ID or None.")
     project_id: str | None = Field(default=None, description="GCP project ID or None.")
+    account_id: str | None = Field(default=None, description="AWS account ID or None.")
     resource_id: str = Field(..., description="ARM ID or GCP resource name of the AI service.")
     resource_name: str = Field(..., description="Resource display name.")
     resource_group: str = Field(
@@ -184,17 +185,24 @@ class TokenEconomicsSummary(BaseModel):
         description="Status of token telemetry (live_telemetry, instrumentation_required, etc.).",
     )
     status_message: str = Field(..., description="Truthful explanatory status.")
-    total_tokens: int = Field(default=0, description="Total tokens consumed in observation window.")
-    prompt_tokens: int = Field(default=0, description="Prompt / input tokens.")
-    completion_tokens: int = Field(default=0, description="Completion / output tokens.")
-    prompt_cost_usd: Annotated[Decimal, Field(max_digits=12, decimal_places=4)] = Field(
-        default=Decimal("0.0000"), description="Prompt token portion of estimated cost."
+    total_tokens: int | None = Field(
+        default=None,
+        description="Total tokens consumed in observation window, or null if uninstrumented.",
     )
-    completion_cost_usd: Annotated[Decimal, Field(max_digits=12, decimal_places=4)] = Field(
-        default=Decimal("0.0000"), description="Completion token portion of estimated cost."
+    prompt_tokens: int | None = Field(
+        default=None, description="Prompt / input tokens, or null if uninstrumented."
     )
-    estimated_cost_usd: Annotated[Decimal, Field(max_digits=12, decimal_places=4)] = Field(
-        default=Decimal("0.0000"), description="Total estimated cost in USD."
+    completion_tokens: int | None = Field(
+        default=None, description="Completion / output tokens, or null if uninstrumented."
+    )
+    prompt_cost_usd: Annotated[Decimal, Field(max_digits=12, decimal_places=4)] | None = Field(
+        default=None, description="Prompt token portion of estimated cost."
+    )
+    completion_cost_usd: Annotated[Decimal, Field(max_digits=12, decimal_places=4)] | None = Field(
+        default=None, description="Completion token portion of estimated cost."
+    )
+    estimated_cost_usd: Annotated[Decimal, Field(max_digits=12, decimal_places=4)] | None = Field(
+        default=None, description="Total estimated cost in USD, or null if uninstrumented."
     )
     unattributed_tokens: int = Field(
         default=0, description="Tokens not attributed to a specific resource group or workload."

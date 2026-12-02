@@ -4,7 +4,10 @@ export type CloudScopeType =
   | "databricks_workspace"
   | "databricks_resource"
   | "multi_scope"
-  | "all";
+  | "all"
+  | "account"
+  | "project"
+  | "subscription";
 
 export type ChildResourceType =
   | "cluster"
@@ -25,6 +28,7 @@ export interface ChildResourceScope {
 export interface CloudScope {
   provider: "azure" | "databricks" | "aws" | "gcp" | "mixed";
   scope_type: CloudScopeType;
+  scope_id?: string;
   account_id?: string;
   tenant_id?: string;
   subscription_id?: string;
@@ -63,6 +67,11 @@ export type DatabricksModuleId =
   | "clusters"
   | "warehouses"
   | "jobs"
+  | "source_code"
+  | "compute_performance"
+  | "cost_analysis"
+  | "ai_optimization"
+  | "optimization_roadmap"
   | "pipelines"
   | "serving"
   | "catalog"

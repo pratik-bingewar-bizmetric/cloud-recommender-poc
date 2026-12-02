@@ -42,11 +42,11 @@ export const TopNav: React.FC<TopNavProps> = ({
   return (
     <header className="topbar-surface sticky top-0 z-30 h-14 px-4 sm:px-6 flex items-center justify-between gap-3">
       {/* Left: Mobile Menu & Search Input */}
-      <div className="flex items-center gap-3 flex-1 max-w-md">
+      <div className="flex items-center gap-2 sm:gap-3 flex-1 min-w-0 max-w-md">
         <button
           type="button"
           onClick={onOpenMobileMenu}
-          className="p-1.5 rounded-lg text-slate-500 hover:text-navy-900 hover:bg-slate-100 sm:hidden transition"
+          className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg text-slate-600 hover:text-navy-900 hover:bg-slate-100 sm:hidden transition shrink-0"
           aria-label="Open mobile navigation menu"
         >
           <Menu className="w-5 h-5" />

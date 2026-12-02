@@ -160,9 +160,9 @@ export const FinancialKpiDrawer: React.FC<FinancialKpiDrawerProps> = ({
       aria-labelledby="financial-drawer-title"
       className="fixed inset-0 z-50 overflow-hidden bg-slate-900/40 backdrop-blur-xs flex justify-end animate-in fade-in duration-200"
     >
-      <div className="w-full max-w-2xl bg-white h-full shadow-2xl flex flex-col animate-in slide-in-from-right duration-300">
+      <div className="w-full sm:max-w-2xl bg-white h-[100dvh] pb-safe shadow-2xl flex flex-col animate-in slide-in-from-right duration-300">
         {/* 1. Header Bar */}
-        <div className="p-5 border-b border-slate-200 flex items-center justify-between bg-slate-50/80">
+        <div className="p-4 sm:p-5 border-b border-slate-200 flex items-center justify-between gap-2 bg-slate-50/80">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-brand-50 border border-brand-200 text-brand-700 flex items-center justify-center shrink-0">
               {kpiType === "spend" || kpiType === "category" ? (

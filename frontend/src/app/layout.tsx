@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
 
@@ -14,15 +14,32 @@ const geistMono = localFont({
 });
 
 export const metadata: Metadata = {
-  title: "FinOps & Infrastructure Intelligence Platform",
+  title: "FinOps Platform — Infrastructure & Cost Intelligence",
   description:
     "Understand your infrastructure. Optimize your costs. Engineer what comes next. AI-powered cloud architecture generation, live resource hierarchy discovery, and deterministic multi-cloud cost intelligence.",
+  manifest: "/manifest.webmanifest",
+  appleWebApp: {
+    capable: true,
+    title: "FinOps",
+    statusBarStyle: "default",
+  },
+  icons: {
+    icon: "/icons/icon-192.png",
+    apple: "/icons/apple-touch-icon.png",
+  },
   openGraph: {
-    title: "FinOps & Infrastructure Intelligence Platform",
+    title: "FinOps Platform",
     description:
       "Understand your infrastructure. Optimize your costs. Engineer what comes next.",
     type: "website",
   },
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: "#0F172A",
 };
 
 export default function RootLayout({
