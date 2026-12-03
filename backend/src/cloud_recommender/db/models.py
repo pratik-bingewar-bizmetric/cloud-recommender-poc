@@ -2587,6 +2587,7 @@ class AwsAiBillingSnapshotModel(Base):
     query_end: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     source_complete: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     raw_unblended_cost: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    raw_usage_quantity: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
 
 class AwsAiRecommendationSetModel(Base):
@@ -2631,3 +2632,85 @@ class AwsAiRecommendationSetModel(Base):
     calculation_provenance: Mapped[str] = mapped_column(Text, nullable=False, default="")
     usage_json: Mapped[dict[str, object] | None] = mapped_column(JSONType, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+class AwsAiBillingQueryPeriodModel(Base):
+    """Ledger of provider periods actually queried (including those that returned no AI billing rows).
+
+    Lets the application tell "queried, provider returned no AI billing" apart from "never queried".
+    """
+
+    __tablename__ = "aws_ai_billing_query_periods"
+    __table_args__ = (
+        UniqueConstraint(
+            "owner_key",
+            "connection_id",
+            "granularity",
+            "period_start",
+            "period_end",
+            name="uq_aws_ai_bill_query_period",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
+    owner_key: Mapped[str] = mapped_column(String(140), nullable=False, index=True)
+    connection_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    granularity: Mapped[str] = mapped_column(String(16), nullable=False)
+    period_start: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    period_end: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    rows_returned: Mapped[int] = mapped_column(Integer, nullable=False)
+    is_estimated: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    source_complete: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    sync_run_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    retrieved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+class AwsAiMetricQueryModel(Base):
+    """Ledger of approved CloudWatch GetMetricData windows (so empty results persist as 'queried, no datapoints')."""
+
+    __tablename__ = "aws_ai_metric_queries"
+    __table_args__ = (
+        UniqueConstraint(
+            "owner_key", "connection_id", "region", "namespace", "window_start", "window_end", "period_seconds",
+            name="uq_aws_ai_metric_query",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
+    owner_key: Mapped[str] = mapped_column(String(140), nullable=False, index=True)
+    connection_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    region: Mapped[str] = mapped_column(String(32), nullable=False)
+    namespace: Mapped[str] = mapped_column(String(48), nullable=False)
+    window_start: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    window_end: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    period_seconds: Mapped[int] = mapped_column(Integer, nullable=False)
+    state: Mapped[str] = mapped_column(String(32), nullable=False)
+    datapoint_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    pages: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    evidence: Mapped[str] = mapped_column(String(300), nullable=False, default="")
+    sync_run_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    retrieved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+class AwsAiMetricDatapointModel(Base):
+    """Actual CloudWatch datapoints retrieved under approval (never synthesized)."""
+
+    __tablename__ = "aws_ai_metric_datapoints"
+    __table_args__ = (
+        UniqueConstraint(
+            "owner_key", "connection_id", "region", "namespace", "metric_name", "statistic", "period_seconds", "ts",
+            name="uq_aws_ai_metric_datapoint",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
+    owner_key: Mapped[str] = mapped_column(String(140), nullable=False, index=True)
+    connection_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    region: Mapped[str] = mapped_column(String(32), nullable=False)
+    namespace: Mapped[str] = mapped_column(String(48), nullable=False)
+    metric_name: Mapped[str] = mapped_column(String(64), nullable=False)
+    statistic: Mapped[str] = mapped_column(String(16), nullable=False)
+    period_seconds: Mapped[int] = mapped_column(Integer, nullable=False)
+    ts: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    value: Mapped[Decimal] = mapped_column(Numeric(24, 6), nullable=False)
+    sync_run_id: Mapped[str] = mapped_column(String(64), nullable=False)

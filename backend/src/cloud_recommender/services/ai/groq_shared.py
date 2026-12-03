@@ -138,6 +138,7 @@ class SharedGroqClient:
         messages: list[dict[str, str]],
         schema_name: str,
         schema: dict[str, Any],
+        max_retries: int = MAX_RETRIES,
     ) -> tuple[dict[str, Any], str]:
         key = self._api_key()
         body: dict[str, Any] = {
@@ -154,7 +155,7 @@ class SharedGroqClient:
         headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
         timeout = float(self.settings.groq_timeout_seconds)
         last: Exception | None = None
-        for attempt in range(MAX_RETRIES + 1):
+        for attempt in range(max_retries + 1):
             try:
                 kwargs: dict[str, Any] = {"timeout": timeout}
                 if self._transport is not None:
@@ -170,7 +171,7 @@ class SharedGroqClient:
                     last = cls(
                         f"Groq transient error ({resp.status_code}): {redact_secrets(resp.text[:200], (key,))}"
                     )
-                    if attempt < MAX_RETRIES:
+                    if attempt < max_retries:
                         await asyncio.sleep(0.5 * (2**attempt))
                         continue
                     raise last
@@ -181,12 +182,12 @@ class SharedGroqClient:
                 return resp.json(), model
             except httpx.TimeoutException as exc:
                 last = GroqTimeoutError(f"Groq request timed out after {timeout}s")
-                if attempt < MAX_RETRIES:
+                if attempt < max_retries:
                     continue
                 raise last from exc
             except httpx.RequestError as exc:
                 last = GroqResponseError(f"Groq network error: {redact_secrets(str(exc), (key,))}")
-                if attempt < MAX_RETRIES:
+                if attempt < max_retries:
                     continue
                 raise last from exc
         raise last or GroqResponseError("Groq request failed without a response.")
@@ -199,6 +200,7 @@ class SharedGroqClient:
         tag: str,
         output_model: type[T],
         schema_name: str,
+        single_attempt: bool = False,
     ) -> SharedGroqResult:
         """One bounded structured completion: primary model, then at most one fallback model."""
         base = self._assert_ready()
@@ -206,7 +208,7 @@ class SharedGroqClient:
         messages = self.build_messages(system_prompt=system_prompt, evidence=evidence, tag=tag)
         models = [self.settings.groq_model]
         fb = self.settings.groq_fallback_model
-        if fb and fb != models[0] and fb in ALLOWED_GROQ_MODELS:
+        if not single_attempt and fb and fb != models[0] and fb in ALLOWED_GROQ_MODELS:
             models.append(fb)
         start = time.monotonic()
         last_exc: GroqProviderError | None = None
@@ -217,6 +219,7 @@ class SharedGroqClient:
                     model=model,
                     messages=messages,
                     schema_name=schema_name,
+                    max_retries=0 if single_attempt else MAX_RETRIES,
                     schema=schema,
                 )
                 content = raw["choices"][0]["message"]["content"]

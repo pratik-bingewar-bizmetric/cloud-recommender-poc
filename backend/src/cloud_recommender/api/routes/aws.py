@@ -31,9 +31,17 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from cloud_recommender.api.connection_deps import get_connection_manager
-from cloud_recommender.core.auth import AuthenticatedUser, get_current_user, owner_key_for
+from cloud_recommender.core.auth import (
+    ROLE_FINOPS_ADMIN,
+    AuthenticatedUser,
+    get_current_user,
+    owner_key_for,
+    require_roles,
+)
 from cloud_recommender.db.session import get_db_session
 from cloud_recommender.schemas.ai_token_finops import (
+    AwsAiBillingRecoveryRequest,
+    AwsAiBillingRecoveryResponse,
     AwsAiBillingSyncRequest,
     AwsAiBillingSyncResponse,
     AwsAiTokenEconomicsResponse,
@@ -132,6 +140,8 @@ logger = structlog.get_logger(__name__)
 router = APIRouter(prefix="/aws", tags=["Amazon Web Services (AWS) Integration"])
 
 CurrentUser = Annotated[AuthenticatedUser, Depends(get_current_user)]
+# Chargeable / external operations require the FinOpsAdmin application role, enforced server-side.
+AdminUser = Annotated[AuthenticatedUser, Depends(require_roles(ROLE_FINOPS_ADMIN))]
 Manager = Annotated[ConnectionManager, Depends(get_connection_manager)]
 
 
@@ -1313,7 +1323,7 @@ async def get_aws_ai_token_economics(
 )
 async def sync_aws_ai_billing(
     req: AwsAiBillingSyncRequest,
-    user: CurrentUser,
+    user: AdminUser,
     manager: Manager,
     db: Annotated[AsyncSession, Depends(get_db_session)],
     token_svc: Annotated[AwsAiTokenFinOpsService, Depends(get_ai_token_finops_service)],
@@ -1338,6 +1348,41 @@ async def sync_aws_ai_billing(
         granularity=req.granularity,
         approved=req.approved,
         max_pages=req.max_pages,
+    )
+
+
+@router.post(
+    "/ai/billing/recover",
+    response_model=AwsAiBillingRecoveryResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Execute the approved bounded 12-month + 90-day Cost Explorer recovery under one shared budget",
+)
+async def recover_aws_ai_billing(
+    req: AwsAiBillingRecoveryRequest,
+    user: AdminUser,
+    manager: Manager,
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+    token_svc: Annotated[AwsAiTokenFinOpsService, Depends(get_ai_token_finops_service)],
+    auth_service: Annotated[Any, Depends(get_connectivity_service)],
+) -> AwsAiBillingRecoveryResponse:
+    if not req.approved:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Explicit human approval (approved=true) is required before executing Cost Explorer recovery.",
+        )
+    record, sec_dict = await manager.decrypt_aws_secret(owner_key_for(user), req.connection_id)
+    creds = _build_aws_credentials_from_record(record, sec_dict, auth_service.auth_service)
+    logger.info("aws_ai_billing_recovery_requested", connection_id=req.connection_id, max_requests=req.max_requests)
+    return await token_svc.recover_historical_ai_billing(
+        db,
+        creds,
+        owner_key=owner_key_for(user),
+        tenant_id=user.tid or "default",
+        connection_id=req.connection_id,
+        account_id=record.scope_id,
+        approved=req.approved,
+        max_requests=req.max_requests,
+        max_charge_usd=req.max_charge_usd,
     )
 
 
@@ -1424,8 +1469,9 @@ async def get_aws_ai_metrics_plan(
 )
 async def retrieve_aws_ai_metrics(
     req: AwsMetricRetrievalRequest,
-    user: CurrentUser,
+    user: AdminUser,
     manager: Manager,
+    db: Annotated[AsyncSession, Depends(get_db_session)],
     token_svc: Annotated[AwsAiTokenFinOpsService, Depends(get_ai_token_finops_service)],
     auth_service: Annotated[Any, Depends(get_connectivity_service)],
 ) -> AwsMetricRetrievalResponse:
@@ -1439,6 +1485,8 @@ async def retrieve_aws_ai_metrics(
     try:
         return await token_svc.retrieve_approved_metrics(
             creds,
+            db=db,
+            owner_key=owner_key_for(user),
             connection_id=req.connection_id,
             regions=req.regions,
             start_date=req.start_date,
@@ -1491,7 +1539,7 @@ async def get_aws_ai_recommendations(
 )
 async def generate_aws_ai_recommendations(
     req: AwsAiRecommendationGenerateRequest,
-    user: CurrentUser,
+    user: AdminUser,
     manager: Manager,
     db: Annotated[AsyncSession, Depends(get_db_session)],
     rec_svc: Annotated[AwsAiRecommendationService, Depends(get_ai_recommendation_service)],
@@ -1513,6 +1561,7 @@ async def generate_aws_ai_recommendations(
             end=req.end_date,
             approved=req.approved,
             force=req.force,
+            single_attempt=req.single_attempt,
         )
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc

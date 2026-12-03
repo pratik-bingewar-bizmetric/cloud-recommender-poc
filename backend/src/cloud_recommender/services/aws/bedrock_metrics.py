@@ -30,6 +30,7 @@ import httpx
 
 from cloud_recommender.services.aws.auth_service import AwsCredentials
 from cloud_recommender.services.aws.sigv4 import sign_aws_request
+from cloud_recommender.services.aws.sync_approval_service import AwsBudgetGuard
 
 MetricSourceState = Literal[
     "not_queried",
@@ -326,6 +327,7 @@ async def retrieve_datapoints(
     plan: MetricRetrievalPlan,
     *,
     approved: bool,
+    guard: AwsBudgetGuard | None = None,
 ) -> MetricRetrieval:
     """Execute the bounded GetMetricData retrieval for one region/namespace. Requires explicit approval."""
     if not approved:
@@ -339,6 +341,20 @@ async def retrieve_datapoints(
         page = dict(params)
         if token:
             page["NextToken"] = token
+        if guard is not None:
+            try:
+                await guard.check_and_reserve(
+                    request_type="cloudwatch",
+                    count=1,
+                    metric_queries=len(labels),
+                    estimated_cost=GET_METRIC_DATA_USD_PER_METRIC * len(labels),
+                )
+            except PermissionError as exc:
+                out.state = "partial_data" if out.pages else "not_queried"
+                out.evidence = (
+                    f"Budget/request limit reached; no further requests sent ({str(exc)[:120]})"
+                )
+                break
         try:
             resp = await _monitoring_post(client, creds, region, page)
         except Exception as exc:  # noqa: BLE001
@@ -358,6 +374,8 @@ async def retrieve_datapoints(
         if not token:
             break
     out.datapoint_count = sum(len(v) for v in out.series.values())
+    if out.evidence.startswith("Budget/request limit"):
+        return out
     if out.datapoint_count == 0:
         out.state = "no_datapoints"
         out.evidence = "Query succeeded; no datapoints in the selected interval (not a proof of zero consumption)."

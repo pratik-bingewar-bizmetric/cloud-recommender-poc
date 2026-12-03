@@ -56,6 +56,32 @@ from cloud_recommender.services.aws.token_pricing_savings import (
 logger = structlog.get_logger(__name__)
 
 PROMPT_VERSION = "2026-12-t13d-aws-groq-v1"
+# Conservative published Groq rates (USD per 1M tokens): the higher of two figures shown in Groq docs
+# (console.groq.com/docs/model/openai/gpt-oss-120b lists 0.33/0.71; an older snapshot lists 0.15/0.60).
+# Used only for an estimate; the provider-reported token counts are the source of truth.
+GROQ_RATES_PER_MILLION: dict[str, tuple[Decimal, Decimal]] = {
+    "openai/gpt-oss-120b": (Decimal("0.33"), Decimal("0.71")),
+    "openai/gpt-oss-20b": (Decimal("0.10"), Decimal("0.50")),
+}
+MAX_INPUT_TOKENS_DEFAULT = 8192
+
+
+def estimate_input_tokens(system_prompt: str, evidence: dict[str, Any]) -> int:
+    """Conservative token estimate (3 characters per token) used to enforce the input cap before any call."""
+    return -(-(len(system_prompt) + len(json.dumps(evidence, default=str))) // 3)
+
+
+def estimate_groq_cost(
+    model: str, prompt_tokens: int | None, completion_tokens: int | None
+) -> Decimal | None:
+    rates = GROQ_RATES_PER_MILLION.get(model)
+    if rates is None or prompt_tokens is None or completion_tokens is None:
+        return None
+    return (Decimal(prompt_tokens) * rates[0] + Decimal(completion_tokens) * rates[1]) / Decimal(
+        1_000_000
+    )
+
+
 SCHEMA_VERSION = "aws-ai-rec-v1"
 DETERMINISTIC_VERSION = "deterministic_engine_v1"
 _GENERATION_SEMAPHORE = asyncio.Semaphore(2)  # concurrency limit for external generations
@@ -728,6 +754,8 @@ class AwsAiRecommendationService:
         end: str | None = None,
         approved: bool,
         force: bool = False,
+        single_attempt: bool = False,
+        max_input_tokens: int = MAX_INPUT_TOKENS_DEFAULT,
     ) -> AwsAiRecommendationSet:
         """Explicitly approved generation: cache -> rate limit -> bounded Groq call -> validate -> persist."""
         if not approved:
@@ -767,6 +795,11 @@ class AwsAiRecommendationService:
         remaining = await self._generations_remaining(db, owner_key, connection_id)
         if remaining <= 0:
             raise RuntimeError("Hourly Groq generation limit reached for this connection.")
+        est_in = estimate_input_tokens(SYSTEM_PROMPT, ctx.payload)
+        if est_in > max_input_tokens:
+            raise ValueError(
+                f"Estimated input ({est_in} tokens) exceeds the authorized cap of {max_input_tokens}; nothing was sent."
+            )
         async with _GENERATION_SEMAPHORE:
             result = await self.groq.complete(
                 system_prompt=SYSTEM_PROMPT,
@@ -774,6 +807,7 @@ class AwsAiRecommendationService:
                 tag="untrusted_aws_evidence",
                 output_model=GroqNarrativeSet,
                 schema_name="aws_token_recommendation_narratives",
+                single_attempt=single_attempt,
             )
         narrative = result.payload
         assert isinstance(narrative, GroqNarrativeSet)
@@ -814,6 +848,10 @@ class AwsAiRecommendationService:
                     total_tokens=result.total_tokens,
                     latency_ms=result.latency_ms,
                     used_fallback_model=result.used_fallback_model,
+                    estimated_cost_usd=estimate_groq_cost(
+                        result.model, result.prompt_tokens, result.completion_tokens
+                    ),
+                    pricing_note="Estimate from conservative published rates; provider token counts are authoritative.",
                 ).model_dump_json()
             ),
         )

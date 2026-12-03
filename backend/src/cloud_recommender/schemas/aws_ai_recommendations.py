@@ -106,6 +106,8 @@ class GroqUsage(BaseModel):
     total_tokens: int | None = None
     latency_ms: int | None = None
     used_fallback_model: bool = False
+    estimated_cost_usd: Decimal | None = None
+    pricing_note: str = ""
 
 
 class GroqReadiness(BaseModel):
@@ -163,4 +165,8 @@ class AwsAiRecommendationGenerateRequest(BaseModel):
     )
     force: bool = Field(
         default=False, description="Regenerate even if a cached set exists for this evidence."
+    )
+    single_attempt: bool = Field(
+        default=False,
+        description="One provider attempt only: no retry and no fallback model.",
     )

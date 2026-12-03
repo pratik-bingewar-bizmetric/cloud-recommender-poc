@@ -317,6 +317,7 @@ class AwsCostExplorerService:
         start_date: str | None = None,
         end_date: str | None = None,
         search_string: str | None = None,
+        raise_errors: bool = False,
     ) -> list[str]:
         """Fetch available dimension values (e.g. all billed services or linked accounts)."""
         now = datetime.now(UTC)
@@ -337,6 +338,8 @@ class AwsCostExplorerService:
             return [d.get("Value", "") for d in dimension_values if d.get("Value")]
         except Exception as exc:
             logger.warning("aws_get_dimension_values_failed", dimension=dimension, error=str(exc))
+            if raise_errors:
+                raise
             return []
 
     async def get_tags(

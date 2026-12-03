@@ -208,6 +208,59 @@ class AwsBillingPeriodAvailability(BaseModel):
     is_complete: bool = True
 
 
+class AwsMonthlyTrendPoint(BaseModel):
+    """One calendar month from persisted provider rows. Never prorated; partial months say so."""
+
+    month_start: datetime
+    month_end: datetime
+    spend_usd: Decimal
+    verified_tokens: int | None = None
+    source: Literal["MONTHLY_AGGREGATE", "DAILY_SUM", "CLIPPED_AGGREGATE", "PARTIAL_DAILY", "QUERIED_NO_AI_BILLING"]
+    coverage: Literal["complete", "partial"]
+    covered_days: int
+    days_in_month: int
+    is_estimated: bool = False
+    daily_sum_usd: Decimal | None = None
+    aggregate_vs_daily_diff_usd: Decimal | None = None
+    note: str = ""
+
+
+class AwsDailyTrendPoint(BaseModel):
+    date: str
+    spend_usd: Decimal
+    verified_tokens: int | None = None
+    tokens_by_category: dict[str, int] = Field(default_factory=dict)
+    is_estimated: bool = False
+
+
+class AwsAnomalyFinding(BaseModel):
+    period: str
+    observed_usd: Decimal
+    baseline_mean_usd: Decimal
+    baseline_stdev_usd: Decimal
+    threshold_upper_usd: Decimal
+    threshold_lower_usd: Decimal
+    deviation_pct: Decimal | None = None
+    direction: Literal["spike", "drop"]
+    baseline_periods: int
+
+
+class AwsCostAnomalyResult(BaseModel):
+    status: Literal["available", "unavailable"]
+    reason: str
+    method: str
+    comparable_complete_periods: int = 0
+    evaluated_period: str | None = None
+    findings: list[AwsAnomalyFinding] = Field(default_factory=list)
+    not_evaluated: list[str] = Field(default_factory=list)
+
+
+class AwsBillingTrends(BaseModel):
+    monthly: list[AwsMonthlyTrendPoint] = Field(default_factory=list)
+    daily: list[AwsDailyTrendPoint] = Field(default_factory=list)
+    anomaly: AwsCostAnomalyResult
+
+
 class AwsBillingCoverage(BaseModel):
     """Requested interval versus persisted coverage. Monthly spend is never prorated into the interval."""
 
@@ -230,6 +283,7 @@ class AwsBillingCoverage(BaseModel):
     excluded_partial_period_count: int = 0
     deduplicated_row_count: int = 0
     available_periods: list[AwsBillingPeriodAvailability] = Field(default_factory=list)
+    trends: AwsBillingTrends | None = None
     earliest_available: datetime | None = None
     latest_available: datetime | None = None
     latest_complete_period_start: datetime | None = None
@@ -412,6 +466,7 @@ class AwsMetricSourceResult(BaseModel):
     datapoint_count: int = 0
     pages: int = 0
     evidence: str = ""
+    persisted: bool = False
     totals: dict[str, Decimal] = Field(default_factory=dict)
 
 
@@ -419,6 +474,10 @@ class AwsMetricRetrievalResponse(BaseModel):
     connection_id: str
     plan: AwsMetricRetrievalPlanOut
     results: list[AwsMetricSourceResult] = Field(default_factory=list)
+    requests_used: int = 0
+    billable_metric_queries: int = 0
+    estimated_charge_usd: Decimal = Decimal("0")
+    stop_reason: str | None = None
     status_message: str
 
 
@@ -444,6 +503,90 @@ class AwsAiBillingSyncResponse(BaseModel):
     pages_retrieved: int = 0
     is_partial: bool = False
     status_message: str
+    provider_requests_used: int = 0
+    estimated_charge_usd: Decimal = Decimal("0")
+    truncation_reason: str | None = None
+    provider_error: str | None = None
+    raw_provider_total_usd: Decimal | None = None
+    persisted_total_usd: Decimal | None = None
+
+
+class AwsAiBillingRecoveryRequest(BaseModel):
+    connection_id: str
+    approved: bool = False
+    max_requests: int = Field(default=10, ge=1, le=10)
+    max_charge_usd: Decimal = Field(default=Decimal("0.10"), gt=0, le=Decimal("0.10"))
+
+
+class AwsAiBillingRecoveryPhase(BaseModel):
+    name: str
+    granularity: str
+    start_date: str
+    end_date: str
+    requests_used: int = 0
+    pages_retrieved: int = 0
+    is_partial: bool = False
+    response_complete: bool = False
+    truncation_reason: str | None = None
+    provider_error: str | None = None
+    rows_persisted: int = 0
+    rows_skipped: int = 0
+    raw_provider_total_usd: Decimal | None = None
+    persisted_total_usd: Decimal | None = None
+    rounding_difference_usd: Decimal | None = None
+
+
+class AwsAiBillingRecoveryResponse(BaseModel):
+    connection_id: str
+    account_id: str
+    requests_used: int
+    max_requests: int
+    estimated_charge_usd: Decimal
+    max_charge_usd: Decimal
+    automatic_retries: int = 0
+    stop_reason: str | None = None
+    partial_coverage: bool = False
+    additional_approval_required: str | None = None
+    discovered_ai_services: list[str] = Field(default_factory=list)
+    phases: list[AwsAiBillingRecoveryPhase] = Field(default_factory=list)
+    monthly_coverage: list[AwsMonthlyTrendPoint] = Field(default_factory=list)
+    total_spend_usd: Decimal | None = None
+    total_verified_tokens: int | None = None
+    status_message: str
+
+
+class AwsOperationalSourceSummary(BaseModel):
+    """Persisted CloudWatch evidence for one region/namespace, scoped to the selected interval."""
+
+    region: str
+    namespace: str
+    state: str
+    window_start: datetime | None = None
+    window_end: datetime | None = None
+    retrieved_at: datetime | None = None
+    datapoint_count: int = 0
+    totals: dict[str, Decimal] = Field(default_factory=dict)
+    average_latency_ms: Decimal | None = None
+    note: str = ""
+
+
+class AwsOperationalDailyPoint(BaseModel):
+    date: str
+    region: str
+    namespace: str
+    invocations: Decimal | None = None
+    input_tokens: Decimal | None = None
+    output_tokens: Decimal | None = None
+    cache_read_tokens: Decimal | None = None
+    cache_write_tokens: Decimal | None = None
+
+
+class AwsOperationalMetricsSummary(BaseModel):
+    sources: list[AwsOperationalSourceSummary] = Field(default_factory=list)
+    daily: list[AwsOperationalDailyPoint] = Field(default_factory=list)
+    note: str = (
+        "Operational CloudWatch metrics are separate from billed tokens. Absence of datapoints is not proof of zero use."
+    )
 
 
 class AwsAiTokenEconomicsResponse(BaseModel):
@@ -458,6 +601,7 @@ class AwsAiTokenEconomicsResponse(BaseModel):
     status_message: str
     billing_summary: AwsAiHistoricalBillingSummary = Field(default_factory=AwsAiHistoricalBillingSummary)
     billing_coverage: AwsBillingCoverage | None = None
+    operational_metrics: AwsOperationalMetricsSummary | None = None
     effective_pricing: AwsEffectivePricingSummary | None = None
     savings_scenarios: list[AwsSavingsScenario] = Field(default_factory=list)
     source_state_details: dict[str, AwsSourceStateDetail] = Field(default_factory=dict)

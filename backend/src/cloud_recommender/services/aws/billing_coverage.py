@@ -2,8 +2,9 @@
 
 Billing snapshots are period aggregates (monthly or daily). A snapshot is only ever counted
 when its whole period lies inside the requested interval: expenditure is never prorated, and
-a monthly aggregate is never presented as daily usage. Overlapping monthly/daily snapshots
-for the same billing key are de-duplicated so spend cannot be counted twice.
+a monthly aggregate is never presented as daily usage. Where a contained provider aggregate and daily
+snapshots overlap for the same billing key, the aggregate is authoritative and the dailies are dropped
+so spend cannot be counted twice.
 """
 
 from __future__ import annotations
@@ -145,42 +146,25 @@ def select_snapshots(rows: Sequence[SnapshotLike], interval: ResolvedInterval) -
             sel.excluded_partial.append(r)
 
     dailies: dict[tuple[str, str, str], list[Any]] = {}
-    monthlies: list[Any] = []
-    others: list[Any] = []
+    aggregates: list[Any] = []  # monthly or clipped/other multi-day provider aggregates
     for r in contained:
-        g = infer_granularity(r.billing_period_start, r.billing_period_end)
-        if g == "DAILY":
+        if infer_granularity(r.billing_period_start, r.billing_period_end) == "DAILY":
             dailies.setdefault(_key(r), []).append(r)
-        elif g == "MONTHLY":
-            monthlies.append(r)
         else:
-            others.append(r)
+            aggregates.append(r)
 
+    # A wholly-contained provider aggregate is authoritative for its period: the daily rows that fall
+    # inside it are dropped so spend is never counted twice. Daily rows are used only where no
+    # contained aggregate covers them (e.g. intervals smaller than a month, or uncovered days).
     kept_daily_ids: set[int] = {id(d) for ds in dailies.values() for d in ds}
-    kept_monthly: list[Any] = []
-    for m in monthlies:
-        ds = [
-            d
-            for d in dailies.get(_key(m), [])
-            if _utc(m.billing_period_start)
-            <= _utc(d.billing_period_start)
-            < _utc(m.billing_period_end)
-        ]
-        if not ds:
-            kept_monthly.append(m)
-        elif _covers(ds, m.billing_period_start, m.billing_period_end):
-            sel.dropped_overlap.append(m)  # daily rows fully cover the month: prefer finer grain
-        else:
-            kept_monthly.append(m)  # monthly aggregate is authoritative; drop its partial dailies
-            for d in ds:
-                kept_daily_ids.discard(id(d))
-                sel.dropped_overlap.append(d)
+    for agg in aggregates:
+        for d in dailies.get(_key(agg), []):
+            if _utc(agg.billing_period_start) <= _utc(d.billing_period_start) < _utc(agg.billing_period_end):
+                if id(d) in kept_daily_ids:
+                    kept_daily_ids.discard(id(d))
+                    sel.dropped_overlap.append(d)
 
-    selected = (
-        [r for ds in dailies.values() for r in ds if id(r) in kept_daily_ids]
-        + kept_monthly
-        + others
-    )
+    selected = [r for ds in dailies.values() for r in ds if id(r) in kept_daily_ids] + aggregates
     sel.selected = selected
     sel.granularities = sorted(
         {infer_granularity(r.billing_period_start, r.billing_period_end) for r in selected}

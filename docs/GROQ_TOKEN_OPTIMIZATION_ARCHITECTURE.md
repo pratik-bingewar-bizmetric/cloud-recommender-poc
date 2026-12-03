@@ -43,3 +43,12 @@ Stores owner, connection, evidence period, `evidence_fingerprint`, generation so
 
 ## Model verification
 Groq documentation lists both `openai/gpt-oss-120b` and `openai/gpt-oss-20b` as supporting strict structured outputs (https://console.groq.com/docs/structured-outputs); that page is not fully consistent about `strict` for these models and was **not** live-verified. Confirm on the first approved call; a schema mismatch fails closed (validation error → fallback model → 502).
+
+## Live acceptance (executed 2026-12-04) — ONE generation, no retry, no fallback
+- **Authorization:** explicit user approval; request `approved=true`, `single_attempt=true` via `POST /api/v1/aws/ai/recommendations/generate` (FinOpsAdmin role enforced server-side).
+- **Availability (live):** Groq `GET /models` (key only, no data) listed `openai/gpt-oss-120b` and `openai/gpt-oss-20b` as `active`, context 131,072.
+- **Pre-flight:** evidence payload 5,295 chars ≈ 2,112 estimated input tokens (cap 8,192); payload scanned clean of account id, connection id, owner/tenant ids, key patterns. Evidence period: 2026-09-01 → 2026-10-01 (aggregates only).
+- **Result:** HTTP 200 · model `openai/gpt-oss-120b` (no fallback) · provider-reported **input 2,426 / output 2,519 / total 4,945 tokens** · latency 3,750 ms · estimated cost **$0.00259** (conservative published rates $0.33 in / $0.71 out per 1M; Groq docs also show an older $0.15/$0.60 pair, so the true cost is ≤ this estimate) · schema valid · **4 recommendations accepted, 0 rejected** (financial-evidence validation passed).
+- **Recommendations:** output-token limits (savings 2.46671835 on 16.444789), uncached-input reduction (0.07431765 on 0.495451), cache-read economics (4.87637130 on 32.509142), cache-write overhead (2.77610445 on 18.507363). Every value was **copied from the deterministic engine** via `scenario_ref`; all are flagged `is_hypothesis`, not realized savings.
+- **Persistence/cache:** stored in `aws_ai_recommendation_sets` (1 set); repeated GETs return it (`stale=false`, 2 generations left this hour) with **no further Groq call**. A second POST was deliberately not issued to honour the one-attempt limit; cache-hit-without-call behaviour is covered by mock tests.
+- **Usage accounting:** Groq tokens/cost are stored in `usage_json` and shown as "Groq tokens" in the UI, never mixed with AWS Bedrock spend.

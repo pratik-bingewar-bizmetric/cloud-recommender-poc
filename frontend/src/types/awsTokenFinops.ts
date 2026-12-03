@@ -127,6 +127,7 @@ export interface AwsBillingCoverage {
   excluded_partial_period_count: number;
   deduplicated_row_count: number;
   available_periods: AwsBillingPeriodAvailability[];
+  trends?: AwsBillingTrends | null;
   earliest_available?: string | null;
   latest_available?: string | null;
   latest_complete_period_start?: string | null;
@@ -243,6 +244,7 @@ export interface AwsAiTokenEconomicsResponse {
   source_states?: Record<string, string>;
   source_state_details?: Record<string, AwsSourceStateDetail>;
   billing_coverage?: AwsBillingCoverage | null;
+  operational_metrics?: AwsOperationalMetricsSummary | null;
   effective_pricing?: AwsEffectivePricingSummary | null;
   savings_scenarios?: AwsSavingsScenario[];
   historical_recovery_plans?: AwsBoundedCostApprovalPlan[];
@@ -342,4 +344,85 @@ export interface AwsAiRecommendationsResponse {
   groq_stale: boolean;
   groq_readiness: GroqReadiness;
   status_message: string;
+}
+
+export interface AwsMonthlyTrendPoint {
+  month_start: string;
+  month_end: string;
+  spend_usd: string;
+  verified_tokens?: number | null;
+  source: "MONTHLY_AGGREGATE" | "DAILY_SUM" | "CLIPPED_AGGREGATE" | "PARTIAL_DAILY" | "QUERIED_NO_AI_BILLING";
+  coverage: "complete" | "partial";
+  covered_days: number;
+  days_in_month: number;
+  is_estimated: boolean;
+  daily_sum_usd?: string | null;
+  aggregate_vs_daily_diff_usd?: string | null;
+  note: string;
+}
+
+export interface AwsDailyTrendPoint {
+  date: string;
+  spend_usd: string;
+  verified_tokens?: number | null;
+  tokens_by_category: Record<string, number>;
+  is_estimated: boolean;
+}
+
+export interface AwsAnomalyFinding {
+  period: string;
+  observed_usd: string;
+  baseline_mean_usd: string;
+  baseline_stdev_usd: string;
+  threshold_upper_usd: string;
+  threshold_lower_usd: string;
+  deviation_pct?: string | null;
+  direction: "spike" | "drop";
+  baseline_periods: number;
+}
+
+export interface AwsCostAnomalyResult {
+  status: "available" | "unavailable";
+  reason: string;
+  method: string;
+  comparable_complete_periods: number;
+  evaluated_period?: string | null;
+  findings: AwsAnomalyFinding[];
+  not_evaluated: string[];
+}
+
+export interface AwsBillingTrends {
+  monthly: AwsMonthlyTrendPoint[];
+  daily: AwsDailyTrendPoint[];
+  anomaly: AwsCostAnomalyResult;
+}
+
+export interface AwsOperationalSourceSummary {
+  region: string;
+  namespace: string;
+  state: string;
+  window_start?: string | null;
+  window_end?: string | null;
+  retrieved_at?: string | null;
+  datapoint_count: number;
+  totals: Record<string, string>;
+  average_latency_ms?: string | null;
+  note: string;
+}
+
+export interface AwsOperationalDailyPoint {
+  date: string;
+  region: string;
+  namespace: string;
+  invocations?: string | null;
+  input_tokens?: string | null;
+  output_tokens?: string | null;
+  cache_read_tokens?: string | null;
+  cache_write_tokens?: string | null;
+}
+
+export interface AwsOperationalMetricsSummary {
+  sources: AwsOperationalSourceSummary[];
+  daily: AwsOperationalDailyPoint[];
+  note: string;
 }

@@ -27,10 +27,10 @@ const problems = { pageErrors: [], http5xx: [], forbiddenCalls: [] };
 
 async function openTokenEconomics(page, mobile = false) {
   await page.goto(BASE, { waitUntil: "networkidle", timeout: 180000 });
-  await page.getByRole("button", { name: /Amazon Web Services/ }).first().click();
-  await page.getByRole("button", { name: /Select Account/ }).first().click();
+  await page.getByRole("button", { name: /Amazon Web Services/ }).first().click({ timeout: 90000 });
+  await page.getByRole("button", { name: /Select Account/ }).first().click({ timeout: 90000 });
   if (mobile) await page.getByLabel("Open mobile navigation menu").click();
-  await page.getByRole("button", { name: "Token Economics" }).filter({ visible: true }).last().click();
+  await page.getByRole("button", { name: "Token Economics" }).filter({ visible: true }).last().click({ timeout: 120000 });
   await page.waitForSelector('[data-testid="aws-token-historical"]', { timeout: 120000 });
 }
 
@@ -72,7 +72,7 @@ try {
   check("no Azure setup guidance in AWS view", !/Diagnostic Settings|Azure Monitor|Log Analytics/i.test(rootText));
   check("no hardcoded 100% reconciled claim", !/100% reconciled/i.test(rootText));
   const attribution = await page.locator('[data-testid="aws-token-attribution"]').innerText();
-  check("attribution measured, reconciliation honestly unavailable", /Model attribution: \d/.test(attribution) && /Reconciliation: unavailable/i.test(attribution), attribution.split("\n").slice(1, 3).join(" / "));
+  check("attribution measured; reconciliation computed from stored raw provider amounts", /Model attribution: \d/.test(attribution) && /Reconciliation: reconciled/i.test(attribution) && /Reconciliation evidence: 100\.0% of rows/.test(attribution), attribution.split("\n").slice(1, 3).join(" / "));
   check("recovery plans shown as not executed", /nothing has been executed/i.test(await page.locator('[data-testid="aws-token-recovery-plans"]').innerText()));
   await page.screenshot({ path: path.join(OUT, "t13_historical_default_desktop.png"), fullPage: true });
 
@@ -87,6 +87,21 @@ try {
   await page.waitForFunction(() => /67\.9567/.test(document.querySelector('[data-testid="aws-token-spend"]')?.textContent || ""), null, { timeout: 60000 });
   check("View Latest Available Billing Data restores September data", true);
 
+  // 2b. Recovered historical coverage: twelve-month trend, daily trend, anomaly
+  const monthly = page.locator('[data-testid="aws-token-monthly-trend"]');
+  await monthly.scrollIntoViewIfNeeded();
+  const monthlyText = await monthly.innerText();
+  check("twelve-month trend lists every queried month", (await page.locator('[data-testid="aws-token-month-row"]').count()) >= 12, `${await page.locator('[data-testid="aws-token-month-row"]').count()} months`);
+  check("trend shows September spend and queried-no-billing months distinctly", /2026-09[\s\S]*\$67\.9567/.test(monthlyText) && /queried: no AI billing returned/.test(monthlyText));
+  check("partial current month is labelled partial, not complete", /2026-12 \(partial 2\/31 days/.test(monthlyText));
+  await monthly.screenshot({ path: path.join(OUT, "t13_twelve_month_trend_desktop.png") });
+  const dailyEl = page.locator('[data-testid="aws-token-daily-trend"]');
+  const dailyText = await dailyEl.innerText();
+  check("daily trend shows only actual daily rows (Sep 18 and 19)", (await page.locator('[data-testid="aws-token-day-row"]').count()) === 2 && /2026-09-18/.test(dailyText) && /2026-09-19/.test(dailyText) && /48,751,824|6,867,995/.test(dailyText));
+  await dailyEl.screenshot({ path: path.join(OUT, "t13_daily_token_trend_desktop.png") });
+  check("anomaly detection reports method and baseline (3 comparable complete months)", /3 comparable complete months/.test(await page.locator('[data-testid="aws-token-anomaly"]').innerText()));
+  await page.locator('[data-testid="aws-token-model-portfolio"]').screenshot({ path: path.join(OUT, "t13_model_portfolio_desktop.png") });
+
   // 3. Effective pricing
   const eff = page.locator('[data-testid="aws-token-effective-pricing"]');
   await eff.scrollIntoViewIfNeeded();
@@ -98,7 +113,12 @@ try {
   await page.getByRole("button", { name: /Live Operational Telemetry/ }).click();
   await page.waitForSelector('[data-testid="aws-token-live"]');
   const live = await page.locator('[data-testid="aws-token-live"]').innerText();
-  check("operational values are Unavailable, not zero", (live.match(/Unavailable/g) || []).length >= 5);
+  const ops = page.locator('[data-testid="aws-token-ops-persisted"]');
+  const opsText = await ops.innerText();
+  check("persisted CloudWatch evidence shown (us-east-1 Bedrock: 46 datapoints)", /AWS\/Bedrock . us-east-1[\s\S]*available \(46 datapoints\)/.test(opsText) && /90,070/.test(opsText) && /520,694/.test(opsText));
+  check("no-datapoint sources are not shown as zero", (await page.locator('[data-testid="aws-token-ops-source"]').filter({ hasText: "no_datapoints" }).count()) === 3);
+  check("no live operational acceptance claimed", /no controlled inference has been run/i.test(opsText));
+  check("missing live aggregate cards say Unavailable, not zero", (live.match(/Unavailable/g) || []).length >= 5);
   check("logging state not asserted when not collected", /not collected in this read/i.test(live));
   check("privacy note separates metadata-only from AWS payload logging", /metadata only/i.test(live) && /prompt and response payloads/i.test(live));
   await page.screenshot({ path: path.join(OUT, "t13_operational_states_desktop.png"), fullPage: true });
@@ -111,6 +131,10 @@ try {
   await page.waitForSelector('[data-testid="aws-token-groq-panel"]');
   const gen = page.locator('[data-testid="aws-generate-ai-recs"]');
   check("Generate AI Recommendations disabled until user authorizes", await gen.isDisabled());
+  await page.waitForSelector('[data-testid="aws-token-groq-panel"] [data-testid="aws-token-rec-card"]', { timeout: 60000 });
+  const groqText = await page.locator('[data-testid="aws-token-groq-panel"]').innerText();
+  check("persisted Groq recommendations rendered (model, source, 4 cards, hypothesis labels)", /groq_structured_v1/.test(groqText) && /gpt-oss-120b/.test(groqText) && (await page.locator('[data-testid="aws-token-groq-panel"] [data-testid="aws-token-rec-card"]').count()) === 4 && /hypothesis to validate/.test(groqText) && /2\.466718/.test(groqText));
+  check("Groq set is not stale and tokens tracked separately", !/STALE/.test(groqText) && /Groq tokens: 4945/.test(groqText));
   await page.waitForSelector('[data-testid="aws-token-deterministic-recs"]');
   await page.locator('[data-testid="aws-token-quantified-scenarios"]').screenshot({ path: path.join(OUT, "t13_scenarios_quantified_desktop.png") });
   await page.locator('[data-testid="aws-token-recommendations"]').screenshot({ path: path.join(OUT, "t13_groq_recommendation_ui_desktop.png") });

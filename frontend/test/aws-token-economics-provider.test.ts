@@ -41,3 +41,13 @@ test("Generic Azure/GCP dashboard keeps its provider-specific guidance", () => {
   assert.ok(/Diagnostic Settings/.test(section), "Azure guidance preserved in the generic dashboard");
   assert.ok(section.includes("const GenericTokenEconomics"));
 });
+
+test("Recovered-history sections never present empty data as confirmed zero", () => {
+  assert.ok(panel.includes("aws-token-monthly-trend"));
+  assert.ok(panel.includes("aws-token-daily-trend"));
+  assert.ok(panel.includes("aws-token-anomaly"));
+  // queried months with no billing are labelled as such, never rendered as a numeric $0 bar
+  assert.ok(panel.includes("queried: no AI billing returned"));
+  assert.ok(panel.includes("aws-token-ops-persisted"));
+  assert.ok(!/Math\.random|fabricat|synthetic data/i.test(panel.replace(/never.{0,40}fabricat\w*/gi, "")));
+});

@@ -1,6 +1,6 @@
 {
-  "base": "http://localhost:3100",
-  "ranAt": "2026-12-03T22:33:14.968Z",
+  "base": "http://localhost:3000",
+  "ranAt": "2026-12-03T23:50:42.845Z",
   "results": [
     {
       "name": "default view auto-selects latest available billing period",
@@ -53,7 +53,7 @@
       "detail": ""
     },
     {
-      "name": "attribution measured, reconciliation honestly unavailable",
+      "name": "attribution measured; reconciliation computed from stored raw provider amounts",
       "ok": true,
       "detail": "Model attribution: 100.0% / Region attribution: 100.0%"
     },
@@ -78,12 +78,52 @@
       "detail": ""
     },
     {
+      "name": "twelve-month trend lists every queried month",
+      "ok": true,
+      "detail": "13 months"
+    },
+    {
+      "name": "trend shows September spend and queried-no-billing months distinctly",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "partial current month is labelled partial, not complete",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "daily trend shows only actual daily rows (Sep 18 and 19)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "anomaly detection reports method and baseline (3 comparable complete months)",
+      "ok": true,
+      "detail": ""
+    },
+    {
       "name": "effective pricing shown with separate official coverage",
       "ok": true,
       "detail": ""
     },
     {
-      "name": "operational values are Unavailable, not zero",
+      "name": "persisted CloudWatch evidence shown (us-east-1 Bedrock: 46 datapoints)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "no-datapoint sources are not shown as zero",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "no live operational acceptance claimed",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "missing live aggregate cards say Unavailable, not zero",
       "ok": true,
       "detail": ""
     },
@@ -104,6 +144,16 @@
     },
     {
       "name": "Generate AI Recommendations disabled until user authorizes",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "persisted Groq recommendations rendered (model, source, 4 cards, hypothesis labels)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Groq set is not stale and tokens tracked separately",
       "ok": true,
       "detail": ""
     },

@@ -615,6 +615,90 @@ export const AwsAiTokenFinopsPanel: React.FC<AwsAiTokenFinopsPanelProps> = ({ co
                     </div>
                   </div>
 
+                  {cov?.trends && cov.trends.monthly.length > 0 && (
+                    <div className="p-3.5 rounded-xl border border-slate-200 bg-white text-xs space-y-1.5" data-testid="aws-token-monthly-trend">
+                      <div className="font-bold text-navy-900">Monthly AI expenditure (all queried months)</div>
+                      {cov.trends.monthly.map((m) => {
+                        const label = m.month_start.slice(0, 7);
+                        const max = Math.max(...cov.trends!.monthly.map((x) => Number(x.spend_usd)), 0.000001);
+                        const noBilling = m.source === "QUERIED_NO_AI_BILLING";
+                        return (
+                          <div key={label} className="space-y-0.5" data-testid="aws-token-month-row">
+                            <div className="flex justify-between font-mono text-[11px] gap-2">
+                              <span className="text-slate-700">
+                                {label}
+                                {m.coverage === "partial" ? ` (partial ${m.covered_days}/${m.days_in_month} days${m.is_estimated ? ", estimated" : ""})` : ""}
+                              </span>
+                              <span className="font-semibold text-navy-900">
+                                {noBilling
+                                  ? "queried: no AI billing returned"
+                                  : `${fmtUsd(m.spend_usd)}${m.verified_tokens != null ? ` • ${m.verified_tokens.toLocaleString()} tok` : ""}`}
+                              </span>
+                            </div>
+                            {!noBilling && (
+                              <div className="h-1.5 rounded bg-slate-100">
+                                <div className="h-1.5 rounded bg-brand-600" style={{ width: `${Math.max(2, (Number(m.spend_usd) / max) * 100)}%` }} />
+                              </div>
+                            )}
+                            {m.aggregate_vs_daily_diff_usd != null && (
+                              <div className="text-[10px] text-slate-500">Daily rows reconcile to monthly aggregate: difference {m.aggregate_vs_daily_diff_usd} USD</div>
+                            )}
+                          </div>
+                        );
+                      })}
+                      <p className="text-[11px] text-slate-500">
+                        Months show the provider monthly aggregate. &quot;Queried: no AI billing returned&quot; means Cost Explorer was
+                        queried and returned no AI billing rows for that month; months never queried are not shown.
+                      </p>
+                    </div>
+                  )}
+
+                  {cov?.trends && cov.trends.daily.length > 0 && (
+                    <div className="p-3.5 rounded-xl border border-slate-200 bg-white text-xs space-y-1.5" data-testid="aws-token-daily-trend">
+                      <div className="font-bold text-navy-900">Daily billed tokens (actual daily provider rows)</div>
+                      {cov.trends.daily.map((d) => {
+                        const max = Math.max(...cov.trends!.daily.map((x) => x.verified_tokens ?? 0), 1);
+                        return (
+                          <div key={d.date} className="space-y-0.5" data-testid="aws-token-day-row">
+                            <div className="flex justify-between font-mono text-[11px] gap-2">
+                              <span className="text-slate-700">{d.date}</span>
+                              <span className="font-semibold text-navy-900">
+                                {d.verified_tokens != null ? `${d.verified_tokens.toLocaleString()} tok` : "tokens n/a"} &bull; {fmtUsd(d.spend_usd)}
+                              </span>
+                            </div>
+                            <div className="h-1.5 rounded bg-slate-100">
+                              <div className="h-1.5 rounded bg-indigo-500" style={{ width: `${Math.max(2, ((d.verified_tokens ?? 0) / max) * 100)}%` }} />
+                            </div>
+                            <div className="text-[10px] text-slate-500">
+                              {Object.entries(d.tokens_by_category).map(([c, v]) => `${c}: ${v.toLocaleString()}`).join(" • ")}
+                            </div>
+                          </div>
+                        );
+                      })}
+                      <p className="text-[11px] text-slate-500">
+                        Only days with billed AI rows appear. Other days in the queried 90-day window returned no AI billing rows.
+                      </p>
+                    </div>
+                  )}
+
+                  {cov?.trends?.anomaly && (
+                    <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/40 text-xs space-y-1" data-testid="aws-token-anomaly">
+                      <div className="font-bold text-navy-900">Cost anomaly detection</div>
+                      <div className="text-slate-700">
+                        {cov.trends.anomaly.status === "available" ? "Available" : "Unavailable"}: {cov.trends.anomaly.reason}
+                      </div>
+                      <div className="text-[11px] text-slate-500">{cov.trends.anomaly.method}</div>
+                      {cov.trends.anomaly.not_evaluated.length > 0 && (
+                        <div className="text-[11px] text-slate-500">Not evaluated (incomplete): {cov.trends.anomaly.not_evaluated.join("; ")}</div>
+                      )}
+                      {cov.trends.anomaly.findings.map((f) => (
+                        <div key={f.period} className="font-mono text-[11px] text-rose-700">
+                          {f.period} {f.direction}: observed ${f.observed_usd} vs baseline mean ${f.baseline_mean_usd} (band ${f.threshold_lower_usd} to ${f.threshold_upper_usd}, {f.deviation_pct}%)
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
                   {data.effective_pricing && (
                     <div className="p-3.5 rounded-xl border border-slate-200 bg-white text-xs space-y-1.5" data-testid="aws-token-effective-pricing">
                       <div className="font-bold text-navy-900">
@@ -696,6 +780,41 @@ export const AwsAiTokenFinopsPanel: React.FC<AwsAiTokenFinopsPanelProps> = ({ co
                 AWS/BedrockMantle: {data.source_states?.bedrock_mantle_metrics === "not_queried" ? "Not queried" : data.mantle_metrics_count}.
                 Descriptors alone do not prove the absence or presence of datapoints.
               </div>
+              {data.operational_metrics && data.operational_metrics.sources.length > 0 && (
+                <div className="p-3.5 rounded-xl border border-emerald-200 bg-emerald-50/30 text-xs space-y-2" data-testid="aws-token-ops-persisted">
+                  <div className="font-bold text-navy-900">Persisted CloudWatch evidence (operational metrics &mdash; separate from billed tokens)</div>
+                  {data.operational_metrics.sources.map((src) => (
+                    <div key={`${src.region}-${src.namespace}`} className="space-y-0.5 font-mono text-[11px]" data-testid="aws-token-ops-source">
+                      <div className="flex justify-between gap-2">
+                        <span className="text-slate-800">{src.namespace} &bull; {src.region}</span>
+                        <span className="font-semibold">{src.state} ({src.datapoint_count} datapoints)</span>
+                      </div>
+                      {Object.keys(src.totals).length > 0 && (
+                        <div className="text-slate-600">
+                          {Object.entries(src.totals).map(([k, v]) => `${k}: ${Number(v).toLocaleString()}`).join(" • ")}
+                          {src.average_latency_ms != null && ` • avg latency ${Number(src.average_latency_ms).toFixed(0)} ms`}
+                        </div>
+                      )}
+                      <div className="text-slate-500">
+                        Query window {src.window_start?.slice(0, 10)} &rarr; {src.window_end?.slice(0, 10)} &bull; retrieved {src.retrieved_at ? new Date(src.retrieved_at).toLocaleString() : "n/a"}
+                        {src.note ? ` — ${src.note}` : ""}
+                      </div>
+                    </div>
+                  ))}
+                  {data.operational_metrics.daily.length > 0 && (
+                    <div className="space-y-0.5" data-testid="aws-token-ops-daily">
+                      <div className="font-semibold text-slate-700">Operational daily totals (UTC, from hourly datapoints)</div>
+                      {data.operational_metrics.daily.map((d) => (
+                        <div key={`${d.date}-${d.region}-${d.namespace}`} className="font-mono text-[11px] text-slate-600">
+                          {d.date} {d.region}: {d.invocations != null ? `${Number(d.invocations).toLocaleString()} inv` : "inv n/a"} &bull; in {d.input_tokens != null ? Number(d.input_tokens).toLocaleString() : "n/a"} &bull; out {d.output_tokens != null ? Number(d.output_tokens).toLocaleString() : "n/a"} &bull; cache-read {d.cache_read_tokens != null ? Number(d.cache_read_tokens).toLocaleString() : "n/a"}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  <p className="text-[11px] text-slate-500">{data.operational_metrics.note} Live workload acceptance is not claimed: no controlled inference has been run.</p>
+                </div>
+              )}
+
               <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
                 {[
                   ["Input Tokens", hasOperationalEvidence ? data.total_input_tokens.toLocaleString() : null],

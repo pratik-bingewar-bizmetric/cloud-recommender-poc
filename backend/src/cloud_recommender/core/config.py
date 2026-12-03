@@ -5,6 +5,7 @@ import os
 import re
 import sys
 from collections.abc import Mapping
+from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Any, Literal
@@ -308,6 +309,18 @@ class Settings(BaseSettings):
     )
     groq_max_completion_tokens: int = Field(
         default=2048, ge=256, le=8192, description="Maximum completion tokens per shared Groq recommendation request."
+    )
+    aws_ai_recovery_max_requests: int = Field(
+        default=10, ge=1, le=10, description="Hard server-side ceiling on Cost Explorer requests per recovery operation."
+    )
+    aws_ai_recovery_max_charge_usd: Decimal = Field(
+        default=Decimal("0.10"), gt=0, le=Decimal("0.10"), description="Hard server-side ceiling on estimated Cost Explorer charge per recovery operation."
+    )
+    aws_cloudwatch_retrieval_max_requests: int = Field(
+        default=12, ge=1, le=12, description="Hard server-side ceiling on CloudWatch GetMetricData requests per operation."
+    )
+    aws_cloudwatch_retrieval_max_charge_usd: Decimal = Field(
+        default=Decimal("0.05"), gt=0, le=Decimal("0.05"), description="Hard server-side ceiling on estimated CloudWatch charge per operation."
     )
     groq_max_generations_per_hour: int = Field(
         default=3, ge=1, le=60, description="Per owner and connection cap on external Groq recommendation generations per hour."
