@@ -2176,12 +2176,64 @@ export async function getAwsAiTokenEconomics(
   const qs = new URLSearchParams({
     connection_id: connectionId,
     refresh: String(Boolean(opts?.refresh)),
-    date_range: opts?.dateRange || "7d",
+    date_range: opts?.dateRange || "auto",
   });
   if (opts?.regions) qs.append("regions", opts.regions);
   if (opts?.startDate) qs.append("start_date", opts.startDate);
   if (opts?.endDate) qs.append("end_date", opts.endDate);
   const res = await appFetch(`${API_BASE_URL}/aws/ai/token-economics?${qs.toString()}`);
+  return handleResponse(res);
+}
+
+export async function getAwsAiWhatIf(
+  connectionId: string,
+  opts: {
+    dateRange?: string;
+    startDate?: string;
+    endDate?: string;
+    reductionPct: number;
+    sourceModel?: string;
+    targetModel?: string;
+  }
+): Promise<import("@/types/awsTokenFinops").AwsSavingsScenario[]> {
+  const qs = new URLSearchParams({
+    connection_id: connectionId,
+    date_range: opts.dateRange || "auto",
+    reduction_pct: String(opts.reductionPct),
+  });
+  if (opts.startDate) qs.append("start_date", opts.startDate);
+  if (opts.endDate) qs.append("end_date", opts.endDate);
+  if (opts.sourceModel) qs.append("source_model", opts.sourceModel);
+  if (opts.targetModel) qs.append("target_model", opts.targetModel);
+  const res = await appFetch(`${API_BASE_URL}/aws/ai/optimization/what-if?${qs.toString()}`);
+  return handleResponse(res);
+}
+
+export async function getAwsAiRecommendations(
+  connectionId: string,
+  opts: { dateRange?: string; startDate?: string; endDate?: string }
+): Promise<import("@/types/awsTokenFinops").AwsAiRecommendationsResponse> {
+  const qs = new URLSearchParams({ connection_id: connectionId, date_range: opts.dateRange || "auto" });
+  if (opts.startDate) qs.append("start_date", opts.startDate);
+  if (opts.endDate) qs.append("end_date", opts.endDate);
+  const res = await appFetch(`${API_BASE_URL}/aws/ai/recommendations?${qs.toString()}`);
+  return handleResponse(res);
+}
+
+/** Explicit, user-authorized generation. Never called automatically on load or date change. */
+export async function generateAwsAiRecommendations(body: {
+  connection_id: string;
+  date_range: string;
+  start_date?: string;
+  end_date?: string;
+  approved: boolean;
+  force?: boolean;
+}): Promise<import("@/types/awsTokenFinops").AwsAiRecommendationSet> {
+  const res = await appFetch(`${API_BASE_URL}/aws/ai/recommendations/generate`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
   return handleResponse(res);
 }
 

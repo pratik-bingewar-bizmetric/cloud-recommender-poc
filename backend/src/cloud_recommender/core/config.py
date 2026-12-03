@@ -293,6 +293,25 @@ class Settings(BaseSettings):
         default="medium",
         description="Reasoning effort parameter for Groq structured output models.",
     )
+    # Phase T1.3D: shared (non-Databricks) Groq controls. Additive and independent of DATABRICKS_LLM_* flags;
+    # the API key, primary model, base URL and reasoning effort above are shared by both consumers.
+    groq_enabled: bool = Field(
+        default=False,
+        description="Master flag for Groq recommendation generation outside Databricks (AWS and future clouds). Off by default.",
+    )
+    groq_fallback_model: str = Field(
+        default="openai/gpt-oss-20b",
+        description="Single fallback Groq model used once after a rate-limit or server failure on the primary model.",
+    )
+    groq_timeout_seconds: int = Field(
+        default=30, ge=5, le=180, description="HTTP timeout in seconds for shared Groq recommendation requests."
+    )
+    groq_max_completion_tokens: int = Field(
+        default=2048, ge=256, le=8192, description="Maximum completion tokens per shared Groq recommendation request."
+    )
+    groq_max_generations_per_hour: int = Field(
+        default=3, ge=1, le=60, description="Per owner and connection cap on external Groq recommendation generations per hour."
+    )
     databricks_llm_enabled: bool = Field(
         default=False,
         description="Master feature flag enabling live Databricks AI enrichment (disabled by default).",

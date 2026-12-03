@@ -2549,6 +2549,7 @@ class AwsAiBillingSnapshotModel(Base):
             "owner_key",
             "connection_id",
             "billing_period_start",
+            "billing_period_end",
             "service_name",
             "usage_type",
             "region",
@@ -2578,3 +2579,55 @@ class AwsAiBillingSnapshotModel(Base):
     collected_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
+    # Phase T1.3A additive provenance (nullable: legacy rows predate these columns).
+    source_granularity: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    billing_source: Mapped[str | None] = mapped_column(String(48), nullable=True)
+    sync_run_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    query_start: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    query_end: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    source_complete: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    raw_unblended_cost: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+
+class AwsAiRecommendationSetModel(Base):
+    """Validated AWS AI token-optimization recommendation set (Phase T1.3D).
+
+    The unique key doubles as the cache key: owner, connection, evidence period, evidence
+    fingerprint, generation source, model and prompt version. Staleness is derived on read by
+    comparing ``evidence_fingerprint`` with the fingerprint of the current evidence.
+    """
+
+    __tablename__ = "aws_ai_recommendation_sets"
+    __table_args__ = (
+        UniqueConstraint(
+            "owner_key",
+            "connection_id",
+            "evidence_period_start",
+            "evidence_period_end",
+            "evidence_fingerprint",
+            "generation_source",
+            "model",
+            "prompt_version",
+            name="uq_aws_ai_rec_set",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    owner_key: Mapped[str] = mapped_column(String(140), nullable=False, index=True)
+    connection_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    evidence_period_start: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    evidence_period_end: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    evidence_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    generation_source: Mapped[str] = mapped_column(String(32), nullable=False)
+    provider: Mapped[str] = mapped_column(String(32), nullable=False)
+    model: Mapped[str] = mapped_column(String(96), nullable=False)
+    prompt_version: Mapped[str] = mapped_column(String(48), nullable=False)
+    schema_version: Mapped[str] = mapped_column(String(32), nullable=False)
+    recommendations_json: Mapped[list[dict[str, object]]] = mapped_column(JSONType, nullable=False, default=list)
+    rejected_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    rejection_reasons_json: Mapped[list[str]] = mapped_column(JSONType, nullable=False, default=list)
+    financial_assumptions_json: Mapped[list[str]] = mapped_column(JSONType, nullable=False, default=list)
+    calculation_provenance: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    usage_json: Mapped[dict[str, object] | None] = mapped_column(JSONType, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())

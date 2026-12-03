@@ -1,7 +1,7 @@
 # Multicloud Implementation Status Map (MULTICLOUD_IMPLEMENTATION_STATUS.md)
 
 > **Document Status:** Active Living Implementation Map  
-> **Last Verified Date:** 2026-11-30  
+> **Last Verified Date:** 2026-12-04 (T1.3 rows only; other provider rows last verified 2026-11-30)  
 > **Repository:** `cloud-recommender-poc`  
 > **Branch:** `feature/unified-multicloud-platform`  
 > **Baseline Commit:** `3460fda` (`AWS integration done`)  
@@ -54,6 +54,7 @@ Every tracked capability is evaluated against the following strict status defini
 | **Phase D7/D8 Financial Roadmap & Unified Job Modal UI** | **WORKING** (Multi-cloud contract readiness) | **IMPLEMENTED** (Live parity pending) | **WORKING** (Multi-cloud contract readiness) | **PARTIALLY WORKING** (`Jobs & Workflows` + `DatabricksJobDetailsModal` 6-tab UX, job-scoped APIs, compute count reconciliation, frontend build/typecheck/lint passed; Chrome DevTools capture pending `DevToolsActivePort`) |
 | **Phase N1 Cross-Platform Web Push Notifications** | **IMPLEMENTED** (Shared PWA/Outbox/VAPID) | **IMPLEMENTED** (Shared PWA/Outbox/VAPID) | **IMPLEMENTED** (Shared PWA/Outbox/VAPID) | **IMPLEMENTED** (`pywebpush` + VAPID, migration `0009`, `NotificationDeliveryWorker`, `sw-notifications.js` + `manifest.webmanifest`, `NotificationSettingsPanel` with 10s server test, 7/7 tests passed; mobile physical-device delivery pending approved HTTPS origin) |
 | **Phase T1, T1.1, T1.1A, T1.2 & T1.2A AWS AI Token Economics & Marketplace Billing** | **WORKING** (Azure OpenAI preserved) | **WORKING** (Databricks token economics preserved) | **WORKING** (GCP preserved) | **PARTIALLY WORKING** (Sept 2026 Live CE Sync **VERIFIED**: `2` calls, `$0.01`, `26` rows, `7` Marketplace models, `$67.95674245` raw / `$67.956745` persisted, `55,619,819` tokens, post-restart `persisted_cache` verified; **Playwright Browser UI Acceptance PASSED** via permitted system Chrome [`0` errors, desktop + mobile]; `48/48` backend + `19/19` frontend passed; Controlled inference unapproved/deferred) |
+| **Phase T1.3 AWS Complete Token Economics (T1.3A-E)** | **WORKING** (Azure OpenAI preserved) | **WORKING** (Databricks Groq provider untouched; shared client reuses its helpers) | **WORKING** (GCP preserved) | **PARTIALLY WORKING** (VERIFIED on real data + browser: auto latest-period default, wholly-contained date windows with no proration, mixed-grain de-dup, measured attribution, reconciliation honestly `unavailable`, billing-derived effective pricing 100% of cost vs official 0/7, deterministic scenarios [15% output = `2.46671835` USD], one AWS Token Economics UI, 25/25 Playwright checks on system Chrome; additive migrations `0018`/`0019`. IMPLEMENTED / NOT LIVE: CloudWatch `GetMetricData` adapters + bounded plans, Cost Explorer recovery plans ($<=0.10), Groq recommendations [mock-transport tests only]. BLOCKED: operational telemetry acceptance [separate workload identity]) |
 | **Live Runtime Status** | **PARTIALLY WORKING** | **WORKING** (CLI) / **DIAGNOSED** (SP collision resolved) | **WORKING** (Auth, 7 Services & Discovery Live; Compute DEFERRED) | **WORKING** (HTTP 201 Connection Created, 11/11 Probes Verified Live, Durable PostgreSQL Persistence, Shared Monitoring Active) |
 
 ---

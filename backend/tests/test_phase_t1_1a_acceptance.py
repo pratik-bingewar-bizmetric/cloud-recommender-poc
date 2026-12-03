@@ -148,7 +148,9 @@ async def test_t11a_september_vs_previous_month_idempotency_isolation_and_scenar
             refresh=False,
         )
         assert prev_res.billing_summary.has_billing_data is False
-        assert prev_res.source_states["historical_billing"] == "approval_required"
+        assert prev_res.source_states["historical_billing"] == "no_data_observed"
+        assert prev_res.billing_coverage is not None
+        assert prev_res.billing_coverage.data_state == "no_records_in_interval"
 
         # 2. Custom September range returns exact reconciled rows & billing-based scenarios
         sep_res = await svc.get_token_economics(

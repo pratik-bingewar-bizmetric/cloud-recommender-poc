@@ -52,7 +52,7 @@ interface SectionTokenEconomicsProps {
 
 type KpiType = "total" | "prompt" | "completion" | "cost" | "unattributed";
 
-export const SectionTokenEconomics: React.FC<SectionTokenEconomicsProps> = ({
+const GenericTokenEconomics: React.FC<SectionTokenEconomicsProps> = ({
   provider,
   scopeId,
   scopeName,
@@ -1034,11 +1034,6 @@ export const SectionTokenEconomics: React.FC<SectionTokenEconomicsProps> = ({
           </button>
         </div>
       </div>
-
-      {/* AWS AI Token FinOps (Bedrock Runtime, Mantle, Pricing & Optimization) */}
-      {provider === "aws" && Boolean(awsConnId) && (
-        <AwsAiTokenFinopsPanel connectionId={awsConnId} />
-      )}
 
       {/* 2. Benchmark Preview Warning Notice (When Active) */}
       {(showBenchmarkPreview || isSimulationBenchmark) && (
@@ -2079,4 +2074,34 @@ export const SectionTokenEconomics: React.FC<SectionTokenEconomicsProps> = ({
       )}
     </div>
   );
+};
+
+/**
+ * Provider router. AWS renders one dedicated Token Economics experience (billing-first, with explicit
+ * operational-telemetry states); the generic Azure/GCP dashboard (which carries Azure Monitor setup
+ * guidance and catalog-reconciliation claims) is never mounted for AWS.
+ * `connectionId` (application connection UUID) stays separate from `scopeId` (cloud account id).
+ */
+export const SectionTokenEconomics: React.FC<SectionTokenEconomicsProps> = (props) => {
+  if (props.provider === "aws") {
+    const awsConnId =
+      props.connectionId || (/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(props.scopeId) ? props.scopeId : "");
+    if (!awsConnId) {
+      return (
+        <div
+          data-testid="aws-token-missing-connection"
+          className="p-4 rounded-xl border border-amber-200 bg-amber-50 text-sm text-amber-900"
+        >
+          AWS Token Economics needs an authorized AWS connection. Select a connected AWS account
+          ({props.scopeName || props.scopeId}) to view historical billing intelligence.
+        </div>
+      );
+    }
+    return (
+      <div data-testid="aws-token-economics-root">
+        <AwsAiTokenFinopsPanel connectionId={awsConnId} accountId={props.scopeId} accountName={props.scopeName} />
+      </div>
+    );
+  }
+  return <GenericTokenEconomics {...props} />;
 };

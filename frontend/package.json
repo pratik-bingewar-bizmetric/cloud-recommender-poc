@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
-    "test": "node test/run-all-tests.js"
+    "test": "node test/run-all-tests.js",
+    "test:e2e:aws": "node e2e/aws-token-economics.acceptance.mjs"
   },
   "dependencies": {
     "@swc/helpers": "^0.5.23",

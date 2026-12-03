@@ -164,3 +164,6 @@ backend/.local-secrets/
 frontend/.next_verify/
 frontend/.next/
 
+
+# T1.3 browser acceptance screenshots (regenerable; results JSON is tracked)
+frontend/e2e/artifacts/*.png

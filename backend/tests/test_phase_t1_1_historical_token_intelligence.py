@@ -115,10 +115,11 @@ async def test_billing_only_intelligence_and_tenant_isolation(
             connection_id=conn_a,
             account_id="435305479688",
             regions=["us-east-1", "eu-north-1"],
-            date_range_preset="custom",
+            date_range_preset="auto",  # latest available complete period (custom now requires explicit dates)
             refresh=False,
         )
         assert res_a.billing_summary.has_billing_data is True
+        assert res_a.billing_coverage is not None and res_a.billing_coverage.auto_selected is True
         assert res_a.observed_billed_spend_usd == Decimal("48.420000")
         assert res_a.billing_telemetry_banner == "Billing data available; operational token telemetry unavailable"
         assert res_a.total_requests == 0

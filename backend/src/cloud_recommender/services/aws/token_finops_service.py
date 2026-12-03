@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import os
 import uuid
-import xml.etree.ElementTree as ET
 from datetime import UTC, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any, Literal
@@ -26,10 +25,18 @@ from cloud_recommender.schemas.ai_token_finops import (
     AwsAiCatalogSummary,
     AwsAiHistoricalBillingSummary,
     AwsAiTokenEconomicsResponse,
+    AwsAttributionCoverage,
     AwsBedrockInvocationMetadataItem,
     AwsBedrockModelPricingRate,
+    AwsBillingCoverage,
+    AwsBillingPeriodAvailability,
     AwsBoundedCostApprovalPlan,
     AwsControlledInferenceAcceptancePlan,
+    AwsMetricRetrievalPlanOut,
+    AwsMetricRetrievalResponse,
+    AwsMetricSourceResult,
+    AwsSavingsScenario,
+    AwsSourceStateDetail,
     AwsTokenOptimizationRecommendation,
     AwsTokenReconciliationSummary,
     MultiCloudTokenUsageItem,
@@ -37,9 +44,30 @@ from cloud_recommender.schemas.ai_token_finops import (
 )
 from cloud_recommender.schemas.aws import AwsCostGranularity
 from cloud_recommender.services.aws.auth_service import AwsCredentials
+from cloud_recommender.services.aws.bedrock_metrics import (
+    MANTLE_ADAPTER,
+    RUNTIME_ADAPTER,
+    MetricDiscovery,
+    MetricRetrievalPlan,
+    build_retrieval_plan,
+    discover_metrics,
+    retrieve_datapoints,
+)
+from cloud_recommender.services.aws.billing_coverage import (
+    ResolvedInterval,
+    infer_granularity,
+    resolve_interval,
+    select_snapshots,
+)
 from cloud_recommender.services.aws.cost_explorer_service import AwsCostExplorerService
 from cloud_recommender.services.aws.sigv4 import sign_aws_request
 from cloud_recommender.services.aws.sync_approval_service import AwsBudgetGuard
+from cloud_recommender.services.aws.token_pricing_savings import (
+    build_default_scenarios,
+    compute_effective_pricing,
+    model_substitution,
+    proportional_reduction,
+)
 
 logger = structlog.get_logger(__name__)
 
@@ -426,6 +454,53 @@ def calculate_cache_hit_ratio(input_tokens: int, cache_read_tokens: int) -> floa
     return round(cache_read_tokens / denom, 4)
 
 
+def build_historical_recovery_plans(
+    account_id: str, persisted_period_count: int, *, now: datetime | None = None
+) -> list[AwsBoundedCostApprovalPlan]:
+    """Exact bounded Cost Explorer recovery plans for the approved sync endpoint (nothing is executed).
+
+    One monthly request spanning 12 months already covers Oct/Nov/current month, so no separate
+    per-month calls are planned. Each sync call = 1 GetDimensionValues + up to ``max_pages``
+    GetCostAndUsage pages, budgeted conservatively at USD 0.01 per request with a single attempt.
+    """
+    now = now or datetime.now(UTC)
+    today = now.astimezone(UTC).date()
+    first_month = (today.replace(day=1).replace(year=today.year - 1)).isoformat()
+    ninety_start = (today - timedelta(days=90)).isoformat()
+    end = today.isoformat()
+    monthly_pages, daily_pages = 3, 5
+    return [
+        AwsBoundedCostApprovalPlan(
+            plan_id="t13-hist-monthly-12m",
+            title=f"Monthly AI billing, {first_month} to {end} (covers Oct, Nov and current month)",
+            api_operations=["ce:GetDimensionValues(SERVICE)", "ce:GetCostAndUsage(MONTHLY, SERVICE+USAGE_TYPE)"],
+            max_requests=1 + monthly_pages,
+            max_pages=monthly_pages,
+            retry_limit=0,
+            estimated_cost_usd=f"${0.01 * (1 + monthly_pages):.2f}",
+            scope_note=(
+                f"POST /api/v1/aws/ai/billing/sync start_date={first_month} end_date={end} granularity=MONTHLY "
+                f"max_pages={monthly_pages} approved=true. Account {account_id} only. Idempotent upsert; existing "
+                f"{persisted_period_count} persisted period(s) are re-confirmed, not duplicated. Not executed."
+            ),
+        ),
+        AwsBoundedCostApprovalPlan(
+            plan_id="t13-hist-daily-90d",
+            title=f"Daily AI billing, last 90 days ({ninety_start} to {end})",
+            api_operations=["ce:GetDimensionValues(SERVICE)", "ce:GetCostAndUsage(DAILY, SERVICE+USAGE_TYPE)"],
+            max_requests=1 + daily_pages,
+            max_pages=daily_pages,
+            retry_limit=0,
+            estimated_cost_usd=f"${0.01 * (1 + daily_pages):.2f}",
+            scope_note=(
+                f"POST /api/v1/aws/ai/billing/sync start_date={ninety_start} end_date={end} granularity=DAILY "
+                f"max_pages={daily_pages} approved=true. Up to ~90 days x service/usage-type groups; if pages are "
+                "exhausted the result is marked partial (never presented as complete). Not executed."
+            ),
+        ),
+    ]
+
+
 def build_approval_plans(account_id: str, regions: list[str]) -> list[AwsBoundedCostApprovalPlan]:
     reg_str = ", ".join(regions)
     return [
@@ -531,37 +606,6 @@ class AwsAiTokenFinOpsService:
             raise RuntimeError(f"{service}.{target} HTTP {resp.status_code}")
         return dict(resp.json())
 
-    async def _list_cw_metrics_count(
-        self,
-        client: httpx.AsyncClient,
-        creds: AwsCredentials,
-        *,
-        region: str,
-        namespace: str,
-    ) -> int:
-        endpoint = f"https://monitoring.{region}.amazonaws.com/"
-        body = f"Action=ListMetrics&Version=2010-08-01&Namespace={namespace}"
-        headers = {"Content-Type": "application/x-www-form-urlencoded; charset=utf-8"}
-        signed = sign_aws_request(
-            method="POST",
-            url=endpoint,
-            headers=headers,
-            body=body,
-            access_key_id=creds.access_key_id,
-            secret_access_key=creds.secret_access_key,
-            region=region,
-            service="monitoring",
-            session_token=creds.session_token,
-        )
-        try:
-            resp = await client.post(endpoint, headers=signed, content=body)
-            if resp.status_code != 200:
-                return 0
-            root = ET.fromstring(resp.text)
-            return sum(1 for el in root.iter() if _strip_ns(el.tag) == "MetricName" and el.text)
-        except Exception:
-            return 0
-
     # ------------------------------------------------------------------
     # Public Entry Point
     # ------------------------------------------------------------------
@@ -576,13 +620,13 @@ class AwsAiTokenFinOpsService:
         connection_id: str,
         account_id: str,
         regions: list[str] | None = None,
-        date_range_preset: str = "7d",
+        date_range_preset: str = "auto",
         start_date: str | None = None,
         end_date: str | None = None,
         refresh: bool = False,
     ) -> AwsAiTokenEconomicsResponse:
         target_regions = [r for r in (regions or list(VERIFIED_AI_REGIONS)) if r]
-        billing_summary = await self._load_billing_summary(
+        billing_summary, billing_coverage, interval = await self._load_billing_view(
             db,
             owner_key=owner_key,
             connection_id=connection_id,
@@ -600,6 +644,8 @@ class AwsAiTokenFinOpsService:
                 regions=target_regions,
                 date_range_preset=date_range_preset,
                 billing_summary=billing_summary,
+                billing_coverage=billing_coverage,
+                interval=interval,
             )
             if cached is not None:
                 return cached
@@ -612,13 +658,14 @@ class AwsAiTokenFinOpsService:
                 date_range_preset=date_range_preset,
                 data_source="persisted_cache",
                 availability_state="AUTHENTICATION_EXPIRED",
+                billing_coverage=billing_coverage,
                 billing_telemetry_banner=(
                     "Billing data available; operational token telemetry unavailable"
                     if billing_summary.has_billing_data
                     else "Operational token telemetry unavailable"
                 ),
                 source_states={
-                    "historical_billing": "available" if billing_summary.has_billing_data else "approval_required",
+                    "historical_billing": self._billing_state(billing_summary, billing_coverage),
                     "bedrock_runtime_metrics": "not_queried",
                     "bedrock_mantle_metrics": "not_queried",
                     "invocation_logging_config": "not_queried",
@@ -629,6 +676,9 @@ class AwsAiTokenFinOpsService:
                 status_message="AWS credentials unavailable or expired; refresh requires active read-only credentials.",
                 billing_summary=billing_summary,
                 approval_plans=build_approval_plans(account_id, target_regions),
+                historical_recovery_plans=build_historical_recovery_plans(
+                    account_id, len(billing_coverage.available_periods)
+                ),
                 reconciliation=AwsTokenReconciliationSummary(
                     reconciliation_note="Credentials unavailable; no live reconciliation performed."
                 ),
@@ -642,6 +692,7 @@ class AwsAiTokenFinOpsService:
         invocations: list[AwsBedrockInvocationMetadataItem] = []
         runtime_cnt = 0
         mantle_cnt = 0
+        cw_discovery: dict[str, list[MetricDiscovery]] = {RUNTIME_ADAPTER.key: [], MANTLE_ADAPTER.key: []}
         restrictions: list[str] = []
 
         async with httpx.AsyncClient(**self._client_kwargs()) as client:
@@ -723,8 +774,15 @@ class AwsAiTokenFinOpsService:
                 except Exception:
                     pass
 
-                runtime_cnt += await self._list_cw_metrics_count(client, creds, region=reg, namespace="AWS/Bedrock")
-                mantle_cnt += await self._list_cw_metrics_count(client, creds, region=reg, namespace="AWS/BedrockMantle")
+                for adapter in (RUNTIME_ADAPTER, MANTLE_ADAPTER):
+                    disc = await discover_metrics(client, creds, reg, adapter)
+                    cw_discovery[adapter.key].append(disc)
+                    if adapter is RUNTIME_ADAPTER:
+                        runtime_cnt += disc.descriptor_count or 0
+                    else:
+                        mantle_cnt += disc.descriptor_count or 0
+                    if disc.state in ('access_denied', 'network_failure', 'provider_error'):
+                        restrictions.append(f'cloudwatch.ListMetrics({adapter.namespace}) in {reg}: {disc.state} ({disc.evidence})')
 
                 if log_cfg and log_group:
                     try:
@@ -769,8 +827,11 @@ class AwsAiTokenFinOpsService:
             invocations=invocations,
             synced_at=now,
         )
+        # Persist everything collected, but scope displayed operational totals to the selected interval.
+        invocations = [i for i in invocations if interval.start <= i.timestamp < interval.end]
 
         return self._assemble_response(
+            billing_coverage=billing_coverage,
             tenant_id=tenant_id,
             connection_id=connection_id,
             account_id=account_id,
@@ -781,10 +842,68 @@ class AwsAiTokenFinOpsService:
             invocations=invocations,
             runtime_cnt=runtime_cnt,
             mantle_cnt=mantle_cnt,
+            cw_discovery=cw_discovery,
             billing_summary=billing_summary,
             restrictions=restrictions,
             synced_at=now,
         )
+
+    @staticmethod
+    def _cw_state(cw: dict[str, list[MetricDiscovery]] | None, key: str) -> str:
+        """Aggregate per-region discovery into one honest state; descriptors never imply datapoints."""
+        if not cw or not cw.get(key):
+            return "not_queried"
+        results = cw[key]
+        for failure in ("access_denied", "network_failure", "provider_error"):
+            if any(r.state == failure for r in results):
+                return failure
+        if all(r.state == "no_descriptors" for r in results):
+            return "no_descriptors"
+        # Descriptors exist but datapoints are only fetched through the approved GetMetricData plan.
+        return "partial_data"
+
+    @staticmethod
+    def _billing_state(summary: AwsAiHistoricalBillingSummary, cov: AwsBillingCoverage | None) -> str:
+        if cov is None:
+            return "available" if summary.has_billing_data else "approval_required"
+        return {
+            "available": "available",
+            "incomplete_coverage": "partial_data",
+            "estimated_only": "partial_data",
+            "no_records_in_interval": "no_data_observed",
+            "approval_required": "approval_required",
+        }[cov.data_state]
+
+    @staticmethod
+    def _state_details(
+        source_states: dict[str, str],
+        data_source: str,
+        billing_summary: AwsAiHistoricalBillingSummary,
+        synced_at: datetime | None,
+    ) -> dict[str, AwsSourceStateDetail]:
+        """Distinguish live-observed, persisted-historical and never-collected source states."""
+        live = data_source == "live_aws_sdk"
+        details: dict[str, AwsSourceStateDetail] = {}
+        for key, state in source_states.items():
+            if key in ("historical_billing", "optimization_evidence", "pricing"):
+                details[key] = AwsSourceStateDetail(
+                    state=state,
+                    origin="persisted_historical",
+                    observed_at=billing_summary.last_sync_at,
+                    note="Derived from persisted billing snapshots and the static pricing catalog.",
+                )
+            elif state == "not_queried":
+                details[key] = AwsSourceStateDetail(
+                    state=state,
+                    origin="not_collected",
+                    note="Not collected in this read. No claim is made about the provider-side state; "
+                    "run an approved refresh to observe it.",
+                )
+            else:
+                details[key] = AwsSourceStateDetail(
+                    state=state, origin="live" if live else "persisted_historical", observed_at=synced_at
+                )
+        return details
 
     def _assemble_response(
         self,
@@ -802,6 +921,8 @@ class AwsAiTokenFinOpsService:
         billing_summary: AwsAiHistoricalBillingSummary,
         restrictions: list[str],
         synced_at: datetime | None,
+        billing_coverage: AwsBillingCoverage | None = None,
+        cw_discovery: dict[str, list[MetricDiscovery]] | None = None,
     ) -> AwsAiTokenEconomicsResponse:
         in_sum = sum(i.input_tokens for i in invocations)
         out_sum = sum(i.output_tokens for i in invocations)
@@ -839,11 +960,15 @@ class AwsAiTokenFinOpsService:
             else ("partial_data" if logged_regions > 0 else ("not_configured" if catalog else "not_queried"))
         )
         source_states = {
-            "historical_billing": "available" if billing_summary.has_billing_data else "approval_required",
-            "bedrock_runtime_metrics": "available" if runtime_cnt > 0 else ("no_data_observed" if data_source == "live_aws_sdk" else "not_queried"),
-            "bedrock_mantle_metrics": "available" if mantle_cnt > 0 else ("no_data_observed" if data_source == "live_aws_sdk" else "not_queried"),
+            "historical_billing": self._billing_state(billing_summary, billing_coverage),
+            "bedrock_runtime_metrics": self._cw_state(cw_discovery, RUNTIME_ADAPTER.key),
+            "bedrock_mantle_metrics": self._cw_state(cw_discovery, MANTLE_ADAPTER.key),
             "invocation_logging_config": logging_cfg_state,
-            "invocation_log_delivery": "available" if invocations else ("no_data_observed" if logged_regions > 0 else "not_configured"),
+            "invocation_log_delivery": (
+                "available"
+                if invocations
+                else ("no_data_observed" if logged_regions > 0 else ("not_configured" if catalog else "not_queried"))
+            ),
             "pricing": "available" if (invocations and all(i.pricing_status == "PRICED" for i in invocations)) else "partial_data",
             "optimization_evidence": "available" if (invocations or billing_summary.has_billing_data) else "no_data_observed",
         }
@@ -889,10 +1014,27 @@ class AwsAiTokenFinOpsService:
             data_source=data_source,
             availability_state=state,
             source_states=source_states,
+            source_state_details=self._state_details(source_states, data_source, billing_summary, synced_at),
+            billing_coverage=billing_coverage,
+            effective_pricing=(
+                compute_effective_pricing(
+                    billing_summary.items, {p.model_name.lower() for p in AWS_BEDROCK_PRICING_CATALOG}
+                )
+                if billing_summary.has_billing_data
+                else None
+            ),
+            savings_scenarios=(
+                build_default_scenarios(billing_summary.by_token_category, billing_summary.observed_billed_spend_usd)
+                if billing_summary.has_billing_data
+                else []
+            ),
             billing_telemetry_banner=banner,
             status_message=msg,
             billing_summary=billing_summary,
             approval_plans=build_approval_plans(account_id, regions),
+            historical_recovery_plans=build_historical_recovery_plans(
+                account_id, len(billing_coverage.available_periods) if billing_coverage else 0
+            ),
             catalog_by_region=catalog,
             runtime_metrics_count=runtime_cnt,
             mantle_metrics_count=mantle_cnt,
@@ -1207,6 +1349,10 @@ class AwsAiTokenFinOpsService:
         persisted = 0
         skipped = 0
         reconciled_total = Decimal("0")
+        sync_run_id = f"awsai-{uuid.uuid4().hex[:16]}"
+        q_start = datetime.fromisoformat(f"{start_date}T00:00:00+00:00")
+        q_end = datetime.fromisoformat(f"{end_date}T00:00:00+00:00")
+        source_complete = not bool(ce_res.get("is_partial", False))
         for rbt in ce_res.get("ResultsByTime", []):
             tp = rbt.get("TimePeriod") or {}
             p_start = datetime.fromisoformat(f"{tp.get('Start', start_date)}T00:00:00+00:00")
@@ -1254,6 +1400,7 @@ class AwsAiTokenFinOpsService:
                             AwsAiBillingSnapshotModel.connection_id == connection_id,
                             AwsAiBillingSnapshotModel.service_name == svc_name,
                             AwsAiBillingSnapshotModel.usage_type == usage_type,
+                            AwsAiBillingSnapshotModel.region == region,
                             AwsAiBillingSnapshotModel.billing_period_start == p_start,
                             AwsAiBillingSnapshotModel.billing_period_end == p_end,
                         )
@@ -1281,6 +1428,13 @@ class AwsAiTokenFinOpsService:
                             currency=currency,
                             is_estimated=is_est,
                             cost_category=cost_cat,
+                            source_granularity=granularity,
+                            billing_source="aws_cost_explorer",
+                            sync_run_id=sync_run_id,
+                            query_start=q_start,
+                            query_end=q_end,
+                            source_complete=source_complete,
+                            raw_unblended_cost=str(unblended_raw),
                         )
                     )
                 else:
@@ -1290,6 +1444,13 @@ class AwsAiTokenFinOpsService:
                     existing.blended_cost_usd = blended
                     existing.is_estimated = is_est
                     existing.cost_category = cost_cat
+                    existing.source_granularity = granularity
+                    existing.billing_source = "aws_cost_explorer"
+                    existing.sync_run_id = sync_run_id
+                    existing.query_start = q_start
+                    existing.query_end = q_end
+                    existing.source_complete = source_complete
+                    existing.raw_unblended_cost = str(unblended_raw)
                 persisted += 1
         await db.commit()
         return AwsAiBillingSyncResponse(
@@ -1307,49 +1468,103 @@ class AwsAiTokenFinOpsService:
             status_message=f"Persisted {persisted} AI billing row(s) across {len(ai_services)} discovered service(s).",
         )
 
-    async def _load_billing_summary(
+    async def _load_billing_view(
         self,
         db: AsyncSession,
         *,
         owner_key: str,
         connection_id: str,
-        date_range_preset: str = "7d",
+        date_range_preset: str = "auto",
         start_date: str | None = None,
         end_date: str | None = None,
-    ) -> AwsAiHistoricalBillingSummary:
-        stmt = select(AwsAiBillingSnapshotModel).where(
-            AwsAiBillingSnapshotModel.owner_key == owner_key,
-            AwsAiBillingSnapshotModel.connection_id == connection_id,
+        now: datetime | None = None,
+    ) -> tuple[AwsAiHistoricalBillingSummary, AwsBillingCoverage, ResolvedInterval]:
+        """Resolve the interval, select wholly-contained snapshots and build summary + coverage.
+
+        Raises ValueError for an unsupported preset or an empty/inverted custom interval.
+        """
+        now = now or datetime.now(UTC)
+        all_rows = (
+            await db.execute(
+                select(AwsAiBillingSnapshotModel).where(
+                    AwsAiBillingSnapshotModel.owner_key == owner_key,
+                    AwsAiBillingSnapshotModel.connection_id == connection_id,
+                )
+            )
+        ).scalars().all()
+
+        grouped: dict[tuple[datetime, datetime], list[AwsAiBillingSnapshotModel]] = {}
+        for r in all_rows:
+            grouped.setdefault((r.billing_period_start, r.billing_period_end), []).append(r)
+        today = now.astimezone(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+        periods = [
+            AwsBillingPeriodAvailability(
+                start=k[0],
+                end=k[1],
+                granularity=infer_granularity(k[0], k[1]),
+                rows=len(v),
+                spend_usd=sum((Decimal(str(x.unblended_cost_usd)) for x in v), Decimal("0")),
+                is_estimated=any(x.is_estimated for x in v),
+                is_complete=k[1].astimezone(UTC) <= today and not any(x.is_estimated for x in v),
+            )
+            for k, v in sorted(grouped.items())
+        ]
+        complete = [p for p in periods if p.is_complete and p.granularity == "MONTHLY"]
+        latest = max(complete, key=lambda p: p.end) if complete else None
+        interval = resolve_interval(
+            date_range_preset,
+            start_date,
+            end_date,
+            now=now,
+            latest_available=(latest.start, latest.end) if latest else None,
         )
-        now = datetime.now(UTC)
-        range_start: datetime | None = None
-        range_end: datetime | None = None
-        if start_date and end_date:
-            range_start = datetime.fromisoformat(f"{start_date}T00:00:00+00:00")
-            range_end = datetime.fromisoformat(f"{end_date}T00:00:00+00:00")
-        elif date_range_preset == "24h":
-            range_start = now - timedelta(hours=24)
-        elif date_range_preset == "7d":
-            range_start = now - timedelta(days=7)
-        elif date_range_preset == "30d":
-            range_start = now - timedelta(days=30)
-        elif date_range_preset == "90d":
-            range_start = now - timedelta(days=90)
-        elif date_range_preset == "current_month":
-            range_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-        elif date_range_preset == "previous_month":
-            first_this = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-            range_end = first_this
-            range_start = (first_this - timedelta(days=1)).replace(day=1)
+        sel = select_snapshots(all_rows, interval)
+        rows = sel.selected
 
-        if range_start is not None:
-            stmt = stmt.where(AwsAiBillingSnapshotModel.billing_period_end > range_start)
-        if range_end is not None:
-            stmt = stmt.where(AwsAiBillingSnapshotModel.billing_period_start < range_end)
-
-        rows = (await db.execute(stmt)).scalars().all()
+        coverage = AwsBillingCoverage(
+            requested_preset=date_range_preset,
+            requested_start=interval.start,
+            requested_end=interval.end,
+            requested_label=interval.label,
+            auto_selected=interval.preset == "auto" and latest is not None,
+            coverage_status=sel.coverage_status,
+            covered_days=sel.covered_days,
+            requested_days=sel.requested_days,
+            granularities=sel.granularities,
+            excluded_partial_period_count=len(sel.excluded_partial),
+            deduplicated_row_count=len(sel.dropped_overlap),
+            available_periods=periods,
+            earliest_available=periods[0].start if periods else None,
+            latest_available=max((p.end for p in periods), default=None),
+            latest_complete_period_start=latest.start if latest else None,
+            latest_complete_period_end=latest.end if latest else None,
+        )
         if not rows:
-            return AwsAiHistoricalBillingSummary()
+            coverage.data_state = "approval_required" if not all_rows else "no_records_in_interval"
+            coverage.note = (
+                "No persisted AI billing exists for this connection; an approved bounded Cost Explorer sync is required."
+                if not all_rows
+                else "No persisted billing period lies wholly inside the selected interval. "
+                "Monthly aggregates are never prorated into smaller ranges."
+            )
+            return AwsAiHistoricalBillingSummary(), coverage, interval
+        if all(r.is_estimated for r in rows):
+            coverage.data_state = "estimated_only"
+        elif sel.coverage_status != "complete":
+            coverage.data_state = "incomplete_coverage"
+        else:
+            coverage.data_state = "available"
+        return self._summarize_rows(rows, sel.granularities), coverage, interval
+
+    @staticmethod
+    def _pct(part: Decimal, total: Decimal) -> Decimal | None:
+        if total <= 0:
+            return None
+        return (part / total * Decimal("100")).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
+
+    def _summarize_rows(
+        self, rows: list[AwsAiBillingSnapshotModel], granularities: list[str]
+    ) -> AwsAiHistoricalBillingSummary:
         items: list[AwsAiBillingItem] = []
         by_model: dict[str, Decimal] = {}
         by_region: dict[str, Decimal] = {}
@@ -1361,13 +1576,17 @@ class AwsAiTokenFinOpsService:
         billed_tokens_sum = 0
         has_verified_tokens = False
         unverified_unit_rows = 0
-        distinct_verified_units: set[str] = set()
-        priced_models = 0
+        attributed_model = attributed_region = attributed_tokcat = verified_unit_cost = Decimal("0")
+        raw_total = Decimal("0")
+        rows_with_raw = 0
+        catalog_names = {p.model_name.lower() for p in AWS_BEDROCK_PRICING_CATALOG}
+        official_cost = Decimal("0")
         for r in rows:
             cost = Decimal(str(r.unblended_cost_usd))
             total += cost
             discovered_svcs.add(r.service_name)
-            m_key = r.model_alias or extract_model_alias_from_service_name(r.service_name) or "Unattributed"
+            alias = r.model_alias or extract_model_alias_from_service_name(r.service_name)
+            m_key = alias or "Unattributed"
             by_model[m_key] = by_model.get(m_key, Decimal("0")) + cost
             by_region[r.region] = by_region.get(r.region, Decimal("0")) + cost
             by_cat[r.cost_category] = by_cat.get(r.cost_category, Decimal("0")) + cost
@@ -1378,12 +1597,25 @@ class AwsAiTokenFinOpsService:
             by_streaming[s_label] = by_streaming.get(s_label, Decimal("0")) + cost
             unit_status = verify_billing_unit(r.unit)
             if unit_status == "VERIFIED":
-                distinct_verified_units.add(r.unit.strip().lower())
+                verified_unit_cost += cost
                 if r.normalized_tokens is not None:
                     billed_tokens_sum += r.normalized_tokens
                     has_verified_tokens = True
             else:
                 unverified_unit_rows += 1
+            if alias:
+                attributed_model += cost
+                if alias.lower() in catalog_names:
+                    official_cost += cost
+            if r.region != "global-or-unspecified":
+                attributed_region += cost
+            if tok_cat not in ("unknown", "other_token"):
+                attributed_tokcat += cost
+            if r.raw_unblended_cost is not None:
+                parsed = parse_billing_decimal(r.raw_unblended_cost)
+                if parsed is not None:
+                    raw_total += parsed
+                    rows_with_raw += 1
             items.append(
                 AwsAiBillingItem(
                     service_name=r.service_name,
@@ -1406,15 +1638,51 @@ class AwsAiTokenFinOpsService:
                     row_grain="usage_type_record",
                 )
             )
-        catalog_names = {p.model_name.lower() for p in AWS_BEDROCK_PRICING_CATALOG}
-        for m_name in by_model:
-            if m_name.lower() in catalog_names:
-                priced_models += 1
+        priced_models = sum(1 for m in by_model if m.lower() in catalog_names)
         cov_status = (
             f"{priced_models}/{len(by_model)} billed model(s) matched to official catalog pricing"
             if priced_models > 0
             else f"0/{len(by_model)} billed model(s) in static catalog (newer/Marketplace models kept unpriced)"
         )
+
+        # Reconciliation requires the raw provider amounts captured at sync time (legacy rows lack them).
+        recon_diff: Decimal | None = None
+        recon_status: Literal["reconciled", "mismatch", "unavailable"] = "unavailable"
+        recon_note = (
+            "Raw provider amounts were not captured for these rows; reconciliation against provider totals "
+            "is unavailable (not zero)."
+        )
+        if rows_with_raw == len(rows):
+            recon_diff = raw_total - total
+            tolerance = Decimal("0.0000005") * len(rows)
+            recon_status = "reconciled" if abs(recon_diff) <= tolerance else "mismatch"
+            recon_note = (
+                f"Persisted total compared with raw provider amounts; difference {recon_diff} USD "
+                f"(6-decimal rounding tolerance {tolerance})."
+            )
+        attribution = AwsAttributionCoverage(
+            model_attribution_pct=self._pct(attributed_model, total),
+            region_attribution_pct=self._pct(attributed_region, total),
+            token_category_attribution_pct=self._pct(attributed_tokcat, total),
+            verified_unit_pct=self._pct(verified_unit_cost, total),
+            official_pricing_cost_pct=self._pct(official_cost, total),
+            reconciliation_completeness_pct=(
+                (Decimal(rows_with_raw) / Decimal(len(rows)) * Decimal("100")).quantize(Decimal("0.1"))
+                if rows
+                else None
+            ),
+        )
+        shares = [
+            attribution.model_attribution_pct,
+            attribution.region_attribution_pct,
+            attribution.token_category_attribution_pct,
+            attribution.verified_unit_pct,
+        ]
+        if any(x is None for x in shares):
+            confidence: Literal["high", "medium", "low", "unavailable"] = "unavailable"
+        else:
+            weakest = min(x for x in shares if x is not None)
+            confidence = "high" if weakest >= 95 else ("medium" if weakest >= 70 else "low")
         min_d = min(r.billing_period_start for r in rows).strftime("%Y-%m-%d")
         max_d = max(r.billing_period_end for r in rows).strftime("%Y-%m-%d")
         return AwsAiHistoricalBillingSummary(
@@ -1422,7 +1690,8 @@ class AwsAiTokenFinOpsService:
             billing_period_label=f"{min_d} to {max_d}",
             observed_billed_spend_usd=total,
             reconciled_total_unblended_usd=total,
-            reconciliation_difference_usd=Decimal("0"),
+            reconciliation_difference_usd=recon_diff,
+            reconciliation_status=recon_status,
             total_billed_tokens=billed_tokens_sum if has_verified_tokens else None,
             unverified_unit_rows_count=unverified_unit_rows,
             incompatible_units_detected=unverified_unit_rows > 0,
@@ -1433,9 +1702,34 @@ class AwsAiTokenFinOpsService:
             by_token_category=by_token_cat,
             by_streaming_mode=by_streaming,
             pricing_coverage_status=cov_status,
-            attribution_confidence="high" if len(by_model) > 0 else "low",
+            attribution_confidence=confidence,
+            attribution_coverage=attribution,
+            is_estimated=any(r.is_estimated for r in rows),
+            last_sync_at=max((r.collected_at for r in rows if r.collected_at), default=None),
+            source_granularities=granularities,
             items=items,
+            reconciliation_note=recon_note,
         )
+
+    async def _load_billing_summary(
+        self,
+        db: AsyncSession,
+        *,
+        owner_key: str,
+        connection_id: str,
+        date_range_preset: str = "auto",
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> AwsAiHistoricalBillingSummary:
+        summary, _cov, _iv = await self._load_billing_view(
+            db,
+            owner_key=owner_key,
+            connection_id=connection_id,
+            date_range_preset=date_range_preset,
+            start_date=start_date,
+            end_date=end_date,
+        )
+        return summary
 
     async def _load_persisted(
         self,
@@ -1446,20 +1740,25 @@ class AwsAiTokenFinOpsService:
         connection_id: str,
         account_id: str,
         regions: list[str],
-        date_range_preset: str = "7d",
+        date_range_preset: str = "auto",
         billing_summary: AwsAiHistoricalBillingSummary | None = None,
+        billing_coverage: AwsBillingCoverage | None = None,
+        interval: ResolvedInterval | None = None,
     ) -> AwsAiTokenEconomicsResponse | None:
         bsum = billing_summary or AwsAiHistoricalBillingSummary()
-        rows = (
-            await db.execute(
-                select(AwsBedrockInvocationRecordModel).where(
-                    AwsBedrockInvocationRecordModel.owner_key == owner_key,
-                    AwsBedrockInvocationRecordModel.connection_id == connection_id,
-                    AwsBedrockInvocationRecordModel.region.in_(regions),
-                )
+        stmt = select(AwsBedrockInvocationRecordModel).where(
+            AwsBedrockInvocationRecordModel.owner_key == owner_key,
+            AwsBedrockInvocationRecordModel.connection_id == connection_id,
+            AwsBedrockInvocationRecordModel.account_id == account_id,
+            AwsBedrockInvocationRecordModel.region.in_(regions),
+        )
+        if interval is not None:
+            stmt = stmt.where(
+                AwsBedrockInvocationRecordModel.event_timestamp >= interval.start,
+                AwsBedrockInvocationRecordModel.event_timestamp < interval.end,
             )
-        ).scalars().all()
-        if not rows and not bsum.has_billing_data:
+        rows = (await db.execute(stmt)).scalars().all()
+        if not rows and not bsum.has_billing_data and billing_coverage is None:
             return None
         invs = [
             AwsBedrockInvocationMetadataItem(
@@ -1490,6 +1789,114 @@ class AwsAiTokenFinOpsService:
             runtime_cnt=0,
             mantle_cnt=0,
             billing_summary=bsum,
+            billing_coverage=billing_coverage,
             restrictions=[],
             synced_at=max((r.last_synced_at for r in rows), default=None),
+        )
+
+    async def get_what_if(
+        self,
+        db: AsyncSession,
+        *,
+        owner_key: str,
+        connection_id: str,
+        date_range_preset: str = "auto",
+        start_date: str | None = None,
+        end_date: str | None = None,
+        reduction_pct: Decimal = Decimal("15"),
+        source_model: str | None = None,
+        target_model: str | None = None,
+    ) -> list[AwsSavingsScenario]:
+        """Deterministic what-if scenarios from persisted billing only. Performs no AWS or LLM calls."""
+        summary, _cov, _iv = await self._load_billing_view(
+            db,
+            owner_key=owner_key,
+            connection_id=connection_id,
+            date_range_preset=date_range_preset,
+            start_date=start_date,
+            end_date=end_date,
+        )
+        if not summary.has_billing_data:
+            return []
+        scenarios = [
+            proportional_reduction(k, summary.by_token_category, summary.observed_billed_spend_usd, reduction_pct)
+            for k in ("output_token_reduction", "input_token_reduction", "cache_read_reduction", "cache_write_reduction")
+        ]
+        if source_model and target_model:
+            eff = compute_effective_pricing(summary.items, {p.model_name.lower() for p in AWS_BEDROCK_PRICING_CATALOG})
+            scenarios.append(model_substitution(summary.items, source_model, target_model, eff))
+        return scenarios
+
+    @staticmethod
+    def plan_metric_retrieval(
+        regions: list[str] | None, start_date: str, end_date: str, *, now: datetime | None = None
+    ) -> MetricRetrievalPlan:
+        """Bounded plan for approved GetMetricData retrieval. Free to compute; makes no AWS call."""
+        s = datetime.fromisoformat(f"{start_date}T00:00:00+00:00")
+        e = datetime.fromisoformat(f"{end_date}T00:00:00+00:00")
+        now = now or datetime.now(UTC)
+        if e > now + timedelta(days=1):
+            raise ValueError("end_date cannot be in the future.")
+        if (e - s) > timedelta(days=455):
+            raise ValueError("Window exceeds CloudWatch 455-day maximum retention; split the request.")
+        target = [r for r in (regions or list(VERIFIED_AI_REGIONS)) if r]
+        unknown = [r for r in target if r not in VERIFIED_AI_REGIONS]
+        if unknown:
+            raise ValueError(f"Regions not in the verified Bedrock scan set: {', '.join(unknown)}")
+        return build_retrieval_plan(target, s, e, now=now)
+
+    async def retrieve_approved_metrics(
+        self,
+        creds: AwsCredentials,
+        *,
+        connection_id: str,
+        regions: list[str] | None,
+        start_date: str,
+        end_date: str,
+        approved: bool,
+    ) -> AwsMetricRetrievalResponse:
+        """Execute the bounded plan (chargeable). Never persists or fabricates; reports per-source states."""
+        plan = self.plan_metric_retrieval(regions, start_date, end_date)
+        out = AwsMetricRetrievalPlanOut(
+            plan_id=plan.plan_id,
+            regions=list(plan.regions),
+            namespaces=list(plan.namespaces),
+            start=plan.start,
+            end=plan.end,
+            period_seconds=plan.period_seconds,
+            metrics_requested=plan.metrics_requested,
+            max_requests=plan.max_requests,
+            max_pages_per_request=plan.max_pages_per_request,
+            retry_limit=plan.retry_limit,
+            estimated_max_cost_usd=plan.estimated_max_cost_usd,
+            retention_note=plan.retention_note,
+        )
+        if not approved:
+            raise PermissionError("Explicit human approval (approved=true) is required before GetMetricData.")
+        results: list[AwsMetricSourceResult] = []
+        async with httpx.AsyncClient(**self._client_kwargs()) as client:
+            for region in plan.regions:
+                for adapter in (RUNTIME_ADAPTER, MANTLE_ADAPTER):
+                    r = await retrieve_datapoints(client, creds, region, adapter, plan, approved=True)
+                    totals = {
+                        label.split("|")[0]: sum((v for _t, v in pts), Decimal("0"))
+                        for label, pts in r.series.items()
+                        if label.endswith("|ALL") and not label.startswith("InvocationLatency")
+                    }
+                    results.append(
+                        AwsMetricSourceResult(
+                            region=region,
+                            namespace=adapter.namespace,
+                            state=r.state,
+                            datapoint_count=r.datapoint_count,
+                            pages=r.pages,
+                            evidence=r.evidence,
+                            totals=totals,
+                        )
+                    )
+        return AwsMetricRetrievalResponse(
+            connection_id=connection_id,
+            plan=out,
+            results=results,
+            status_message="Retrieved datapoints are reported per source; empty results are not proof of zero consumption.",
         )

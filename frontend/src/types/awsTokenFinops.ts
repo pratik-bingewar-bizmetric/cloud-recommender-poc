@@ -96,6 +96,107 @@ export interface AwsAiBillingItem {
   row_grain?: string;
 }
 
+export interface AwsBillingPeriodAvailability {
+  start: string;
+  end: string;
+  granularity: "DAILY" | "MONTHLY" | "OTHER";
+  rows: number;
+  spend_usd: string;
+  is_estimated: boolean;
+  is_complete: boolean;
+}
+
+export type AwsBillingDataState =
+  | "available"
+  | "incomplete_coverage"
+  | "estimated_only"
+  | "no_records_in_interval"
+  | "approval_required";
+
+export interface AwsBillingCoverage {
+  requested_preset: string;
+  requested_start: string;
+  requested_end: string;
+  requested_label: string;
+  auto_selected: boolean;
+  coverage_status: "complete" | "partial" | "none";
+  data_state: AwsBillingDataState;
+  covered_days: number;
+  requested_days: number;
+  granularities: string[];
+  excluded_partial_period_count: number;
+  deduplicated_row_count: number;
+  available_periods: AwsBillingPeriodAvailability[];
+  earliest_available?: string | null;
+  latest_available?: string | null;
+  latest_complete_period_start?: string | null;
+  latest_complete_period_end?: string | null;
+  note: string;
+}
+
+export interface AwsAttributionCoverage {
+  model_attribution_pct?: string | null;
+  region_attribution_pct?: string | null;
+  token_category_attribution_pct?: string | null;
+  verified_unit_pct?: string | null;
+  official_pricing_cost_pct?: string | null;
+  reconciliation_completeness_pct?: string | null;
+}
+
+export interface AwsSourceStateDetail {
+  state: string;
+  origin: "live" | "persisted_historical" | "not_collected";
+  observed_at?: string | null;
+  note: string;
+}
+
+export type AwsPricingSource =
+  | "official_catalog"
+  | "historical_effective_rate"
+  | "user_defined"
+  | "unavailable";
+
+export interface AwsEffectivePriceRow {
+  model_alias: string;
+  token_category: string;
+  region: string;
+  currency: string;
+  interval_start: string;
+  interval_end: string;
+  observed_cost_usd: string;
+  verified_billed_tokens: number;
+  price_per_million_tokens_usd?: string | null;
+  pricing_source: AwsPricingSource;
+  note: string;
+}
+
+export interface AwsEffectivePricingSummary {
+  rows: AwsEffectivePriceRow[];
+  by_model_blended_per_million_usd: Record<string, string | null>;
+  effective_coverage_pct_of_cost?: string | null;
+  official_catalog_coverage_pct_of_cost?: string | null;
+  note: string;
+}
+
+export interface AwsSavingsScenario {
+  scenario_id: string;
+  kind: string;
+  title: string;
+  hypothetical: boolean;
+  status: "quantified" | "unavailable";
+  baseline_cost_usd?: string | null;
+  projected_cost_usd?: string | null;
+  estimated_savings_usd?: string | null;
+  estimated_savings_percent_of_baseline?: string | null;
+  percent_of_total_spend?: string | null;
+  reduction_pct_assumed?: string | null;
+  assumptions: string[];
+  confidence: "high" | "medium" | "low";
+  evidence_gaps: string[];
+  calculation: string;
+  generation_source: string;
+}
+
 export interface AwsAiHistoricalBillingSummary {
   has_billing_data: boolean;
   billing_period_label: string;
@@ -111,6 +212,11 @@ export interface AwsAiHistoricalBillingSummary {
   by_streaming_mode?: Record<string, string>;
   pricing_coverage_status?: string;
   attribution_confidence?: "high" | "medium" | "low" | "unavailable";
+  attribution_coverage?: AwsAttributionCoverage;
+  reconciliation_status?: "reconciled" | "mismatch" | "unavailable";
+  is_estimated?: boolean;
+  last_sync_at?: string | null;
+  source_granularities?: string[];
   items: AwsAiBillingItem[];
   reconciliation_note: string;
 }
@@ -135,6 +241,11 @@ export interface AwsAiTokenEconomicsResponse {
   data_source: "live_aws_sdk" | "persisted_cache";
   availability_state: TokenDataAvailabilityState;
   source_states?: Record<string, string>;
+  source_state_details?: Record<string, AwsSourceStateDetail>;
+  billing_coverage?: AwsBillingCoverage | null;
+  effective_pricing?: AwsEffectivePricingSummary | null;
+  savings_scenarios?: AwsSavingsScenario[];
+  historical_recovery_plans?: AwsBoundedCostApprovalPlan[];
   billing_telemetry_banner?: string;
   status_message: string;
   billing_summary?: AwsAiHistoricalBillingSummary;
@@ -156,3 +267,79 @@ export interface AwsAiTokenEconomicsResponse {
   last_synced_at?: string | null;
 }
 
+
+export interface AwsAiRecommendation {
+  recommendation_id: string;
+  provider: "aws";
+  category: string;
+  title: string;
+  executive_summary: string;
+  priority: "high" | "medium" | "low";
+  observed_problem: string;
+  supporting_evidence_ids: string[];
+  affected_models: string[];
+  baseline_cost_usd?: string | null;
+  projected_cost_usd?: string | null;
+  estimated_savings_usd?: string | null;
+  estimated_savings_percent?: string | null;
+  assumptions: string[];
+  confidence: "high" | "medium" | "low";
+  implementation_steps: string[];
+  business_impact: string;
+  technical_risks: string[];
+  validation_steps: string[];
+  rollback_guidance: string;
+  required_additional_evidence: string[];
+  evidence_period: string;
+  generation_source: "deterministic_engine_v1" | "groq_structured_v1";
+  recommendation_status: "proposed" | "stale";
+  is_hypothesis: boolean;
+  scenario_ref?: string | null;
+}
+
+export interface GroqUsage {
+  model: string;
+  prompt_tokens?: number | null;
+  completion_tokens?: number | null;
+  total_tokens?: number | null;
+  latency_ms?: number | null;
+  used_fallback_model: boolean;
+}
+
+export interface AwsAiRecommendationSet {
+  set_id: string;
+  evidence_period_start: string;
+  evidence_period_end: string;
+  evidence_fingerprint: string;
+  generation_source: "deterministic_engine_v1" | "groq_structured_v1";
+  provider: string;
+  model: string;
+  prompt_version: string;
+  status: "proposed" | "stale";
+  created_at: string;
+  recommendations: AwsAiRecommendation[];
+  rejected_recommendation_count: number;
+  rejection_reasons: string[];
+  usage?: GroqUsage | null;
+}
+
+export interface GroqReadiness {
+  enabled: boolean;
+  key_configured: boolean;
+  model: string;
+  fallback_model: string;
+  ready: boolean;
+  blocking_reasons: string[];
+  generations_remaining_this_hour?: number | null;
+}
+
+export interface AwsAiRecommendationsResponse {
+  connection_id: string;
+  evidence_period_label: string;
+  evidence_fingerprint?: string | null;
+  deterministic?: AwsAiRecommendationSet | null;
+  groq?: AwsAiRecommendationSet | null;
+  groq_stale: boolean;
+  groq_readiness: GroqReadiness;
+  status_message: string;
+}

@@ -208,7 +208,9 @@ async def test_september_reference_reconciliation_and_unpriced_newer_models(
         )
         assert summary.has_billing_data is True
         assert summary.reconciled_total_unblended_usd == Decimal("67.9568")
-        assert summary.reconciliation_difference_usd == Decimal("0")
+        # Raw provider amounts are not stored for these fixtures: reconciliation is unavailable, never a fabricated zero.
+        assert summary.reconciliation_difference_usd is None
+        assert summary.reconciliation_status == "unavailable"
         assert summary.by_model["Claude Opus 5"] == Decimal("48.4163")
         assert summary.by_model["OpenAI GPT-6 Astra"] == Decimal("19.5390")
         assert summary.by_token_category["cache_read"] == Decimal("32.5091")

@@ -196,6 +196,65 @@ class AwsAiBillingItem(BaseModel):
     ] = "usage_type_record"
 
 
+class AwsBillingPeriodAvailability(BaseModel):
+    """One persisted billing period (grouped by exact start/end) available without any AWS call."""
+
+    start: datetime
+    end: datetime
+    granularity: Literal["DAILY", "MONTHLY", "OTHER"]
+    rows: int
+    spend_usd: Decimal
+    is_estimated: bool = False
+    is_complete: bool = True
+
+
+class AwsBillingCoverage(BaseModel):
+    """Requested interval versus persisted coverage. Monthly spend is never prorated into the interval."""
+
+    requested_preset: str
+    requested_start: datetime
+    requested_end: datetime
+    requested_label: str
+    auto_selected: bool = False
+    coverage_status: Literal["complete", "partial", "none"] = "none"
+    data_state: Literal[
+        "available",
+        "incomplete_coverage",
+        "estimated_only",
+        "no_records_in_interval",
+        "approval_required",
+    ] = "approval_required"
+    covered_days: int = 0
+    requested_days: int = 0
+    granularities: list[str] = Field(default_factory=list)
+    excluded_partial_period_count: int = 0
+    deduplicated_row_count: int = 0
+    available_periods: list[AwsBillingPeriodAvailability] = Field(default_factory=list)
+    earliest_available: datetime | None = None
+    latest_available: datetime | None = None
+    latest_complete_period_start: datetime | None = None
+    latest_complete_period_end: datetime | None = None
+    note: str = ""
+
+
+class AwsAttributionCoverage(BaseModel):
+    """Evidence-based attribution shares (percent of billed cost). None when no cost is observed."""
+
+    model_attribution_pct: Decimal | None = None
+    region_attribution_pct: Decimal | None = None
+    token_category_attribution_pct: Decimal | None = None
+    verified_unit_pct: Decimal | None = None
+    official_pricing_cost_pct: Decimal | None = None
+    reconciliation_completeness_pct: Decimal | None = None
+
+
+class AwsSourceStateDetail(BaseModel):
+    state: str
+    origin: Literal["live", "persisted_historical", "not_collected"]
+    observed_at: datetime | None = None
+    note: str = ""
+
+
 class AwsAiHistoricalBillingSummary(BaseModel):
     has_billing_data: bool = False
     billing_period_label: str = "No persisted Cost Explorer AI billing records in selected range"
@@ -213,10 +272,70 @@ class AwsAiHistoricalBillingSummary(BaseModel):
     by_streaming_mode: dict[str, Decimal] = Field(default_factory=dict)
     pricing_coverage_status: str = "Unavailable (no observed billed usage)"
     attribution_confidence: Literal["high", "medium", "low", "unavailable"] = "unavailable"
+    attribution_coverage: AwsAttributionCoverage = Field(default_factory=AwsAttributionCoverage)
+    reconciliation_status: Literal["reconciled", "mismatch", "unavailable"] = "unavailable"
+    is_estimated: bool = False
+    last_sync_at: datetime | None = None
+    source_granularities: list[str] = Field(default_factory=list)
     items: list[AwsAiBillingItem] = Field(default_factory=list)
     reconciliation_note: str = (
         "Aggregated billing records from Cost Explorer are never fabricated into request-level invoiced costs."
     )
+
+
+PricingSource = Literal["official_catalog", "historical_effective_rate", "user_defined", "unavailable"]
+
+
+class AwsEffectivePriceRow(BaseModel):
+    """Observed rate for one model/token-category/region/interval. Not an official list price."""
+
+    model_alias: str
+    token_category: str
+    region: str
+    currency: str
+    interval_start: str
+    interval_end: str
+    observed_cost_usd: Decimal
+    verified_billed_tokens: int
+    price_per_million_tokens_usd: Decimal | None
+    pricing_source: PricingSource
+    note: str = ""
+
+
+class AwsEffectivePricingSummary(BaseModel):
+    rows: list[AwsEffectivePriceRow] = Field(default_factory=list)
+    by_model_blended_per_million_usd: dict[str, Decimal | None] = Field(default_factory=dict)
+    effective_coverage_pct_of_cost: Decimal | None = None
+    official_catalog_coverage_pct_of_cost: Decimal | None = None
+    note: str = (
+        "Effective rates are billing-derived historical averages (observed cost / verified billed tokens). "
+        "They are not current official list prices and must not be treated as such."
+    )
+
+
+class AwsSavingsScenario(BaseModel):
+    scenario_id: str
+    kind: Literal[
+        "output_token_reduction",
+        "input_token_reduction",
+        "cache_read_reduction",
+        "cache_write_reduction",
+        "model_substitution",
+    ]
+    title: str
+    hypothetical: bool = True
+    status: Literal["quantified", "unavailable"]
+    baseline_cost_usd: Decimal | None = None
+    projected_cost_usd: Decimal | None = None
+    estimated_savings_usd: Decimal | None = None
+    estimated_savings_percent_of_baseline: Decimal | None = None
+    percent_of_total_spend: Decimal | None = None
+    reduction_pct_assumed: Decimal | None = None
+    assumptions: list[str] = Field(default_factory=list)
+    confidence: Literal["high", "medium", "low"] = "low"
+    evidence_gaps: list[str] = Field(default_factory=list)
+    calculation: str = ""
+    generation_source: Literal["deterministic_engine_v1"] = "deterministic_engine_v1"
 
 
 class AwsBoundedCostApprovalPlan(BaseModel):
@@ -260,6 +379,49 @@ class AwsControlledInferenceAcceptancePlan(BaseModel):
     )
 
 
+class AwsMetricRetrievalPlanOut(BaseModel):
+    """Exact bounded GetMetricData plan. Chargeable: requires explicit approval before execution."""
+
+    plan_id: str
+    regions: list[str]
+    namespaces: list[str]
+    start: datetime
+    end: datetime
+    period_seconds: int
+    metrics_requested: int
+    max_requests: int
+    max_pages_per_request: int
+    retry_limit: int
+    estimated_max_cost_usd: Decimal
+    retention_note: str
+    requires_explicit_approval: bool = True
+
+
+class AwsMetricRetrievalRequest(BaseModel):
+    connection_id: str
+    start_date: str
+    end_date: str
+    regions: list[str] | None = None
+    approved: bool = False
+
+
+class AwsMetricSourceResult(BaseModel):
+    region: str
+    namespace: str
+    state: str
+    datapoint_count: int = 0
+    pages: int = 0
+    evidence: str = ""
+    totals: dict[str, Decimal] = Field(default_factory=dict)
+
+
+class AwsMetricRetrievalResponse(BaseModel):
+    connection_id: str
+    plan: AwsMetricRetrievalPlanOut
+    results: list[AwsMetricSourceResult] = Field(default_factory=list)
+    status_message: str
+
+
 class AwsAiBillingSyncRequest(BaseModel):
     connection_id: str
     start_date: str
@@ -295,7 +457,12 @@ class AwsAiTokenEconomicsResponse(BaseModel):
     billing_telemetry_banner: str = "Operational token telemetry unavailable"
     status_message: str
     billing_summary: AwsAiHistoricalBillingSummary = Field(default_factory=AwsAiHistoricalBillingSummary)
+    billing_coverage: AwsBillingCoverage | None = None
+    effective_pricing: AwsEffectivePricingSummary | None = None
+    savings_scenarios: list[AwsSavingsScenario] = Field(default_factory=list)
+    source_state_details: dict[str, AwsSourceStateDetail] = Field(default_factory=dict)
     approval_plans: list[AwsBoundedCostApprovalPlan] = Field(default_factory=list)
+    historical_recovery_plans: list[AwsBoundedCostApprovalPlan] = Field(default_factory=list)
     catalog_by_region: list[AwsAiCatalogSummary] = Field(default_factory=list)
     runtime_metrics_count: int = 0
     mantle_metrics_count: int = 0

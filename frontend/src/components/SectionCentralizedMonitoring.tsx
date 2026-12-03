@@ -907,6 +907,9 @@ export function SectionCentralizedMonitoring({
 
           {/* Right: Time Range, Granularity, Provenance */}
           <div className="flex flex-wrap items-center gap-2.5">
+            {/* AWS Token Economics owns its billing-period selector; telemetry time range/granularity do not apply. */}
+            {!(provider === "aws" && monitoringSubTab === "tokens") && (
+              <>
             {/* 1. TIME RANGE Control */}
             <div
               className="flex items-center gap-1.5 bg-slate-100/90 px-2 py-1 rounded-xl border border-slate-200"
@@ -992,6 +995,9 @@ export function SectionCentralizedMonitoring({
                 })}
               </div>
             </div>
+
+              </>
+            )}
 
             {/* Data Provenance Badge */}
             {overview && (

@@ -22,6 +22,7 @@ Strict Security Invariants:
 import os
 import secrets
 from datetime import UTC, datetime
+from decimal import Decimal
 from typing import Annotated, Any
 
 import httpx
@@ -36,6 +37,10 @@ from cloud_recommender.schemas.ai_token_finops import (
     AwsAiBillingSyncRequest,
     AwsAiBillingSyncResponse,
     AwsAiTokenEconomicsResponse,
+    AwsMetricRetrievalPlanOut,
+    AwsMetricRetrievalRequest,
+    AwsMetricRetrievalResponse,
+    AwsSavingsScenario,
 )
 from cloud_recommender.schemas.aws import (
     AwsAccountIdentity,
@@ -59,6 +64,11 @@ from cloud_recommender.schemas.aws import (
     AwsSyncHealthStatus,
     AwsTestConnectionRequest,
     AwsTestConnectionResponse,
+)
+from cloud_recommender.schemas.aws_ai_recommendations import (
+    AwsAiRecommendationGenerateRequest,
+    AwsAiRecommendationSet,
+    AwsAiRecommendationsResponse,
 )
 from cloud_recommender.schemas.aws_compute_storage import AwsComputeStorageLambdaResponse
 from cloud_recommender.schemas.aws_databases import AwsDatabaseIntelligenceResponse
@@ -108,7 +118,14 @@ from cloud_recommender.services.aws.sync_approval_service import (
     get_aws_sync_approval_service,
 )
 from cloud_recommender.services.aws.token_finops_service import AwsAiTokenFinOpsService
+from cloud_recommender.services.aws.token_recommendations import AwsAiRecommendationService
 from cloud_recommender.services.connections.connection_manager import ConnectionManager
+from cloud_recommender.services.databricks.groq_provider import (
+    GroqDisabledError,
+    GroqModelUnsupportedError,
+    GroqNotConfiguredError,
+    GroqProviderError,
+)
 
 logger = structlog.get_logger(__name__)
 
@@ -1257,7 +1274,7 @@ async def get_aws_ai_token_economics(
     auth_service: Annotated[Any, Depends(get_connectivity_service)],
     connection_id: str = Query(..., description="Authorized AWS connection ID."),
     regions: str | None = Query(default=None, description="Comma-separated AWS regions."),
-    date_range: str = Query(default="7d", description="24h, 7d, 30d, 90d, current_month, previous_month, custom"),
+    date_range: str = Query(default="auto", description="auto (latest available billing period), 24h, 7d, 30d, 90d, current_month, previous_month, custom"),
     start_date: str | None = Query(default=None, description="Optional ISO start date (YYYY-MM-DD) for custom historical range."),
     end_date: str | None = Query(default=None, description="Optional ISO end date exclusive (YYYY-MM-DD) for custom historical range."),
     refresh: bool = Query(default=False, description="Explicitly refresh live AWS AI telemetry."),
@@ -1270,19 +1287,22 @@ async def get_aws_ai_token_economics(
         if refresh:
             raise
     reg_list = [r.strip() for r in regions.split(",") if r.strip()] if regions else None
-    return await token_svc.get_token_economics(
-        db,
-        creds,
-        owner_key=owner_key_for(user),
-        tenant_id=user.tid or "default",
-        connection_id=connection_id,
-        account_id=record.scope_id,
-        regions=reg_list,
-        date_range_preset=date_range,
-        start_date=start_date,
-        end_date=end_date,
-        refresh=refresh,
-    )
+    try:
+        return await token_svc.get_token_economics(
+            db,
+            creds,
+            owner_key=owner_key_for(user),
+            tenant_id=user.tid or "default",
+            connection_id=connection_id,
+            account_id=record.scope_id,
+            regions=reg_list,
+            date_range_preset=date_range,
+            start_date=start_date,
+            end_date=end_date,
+            refresh=refresh,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
 
 
 @router.post(
@@ -1319,6 +1339,193 @@ async def sync_aws_ai_billing(
         approved=req.approved,
         max_pages=req.max_pages,
     )
+
+
+@router.get(
+    "/ai/optimization/what-if",
+    response_model=list[AwsSavingsScenario],
+    status_code=status.HTTP_200_OK,
+    summary="Deterministic what-if token savings from persisted billing (no AWS or LLM calls)",
+)
+async def get_aws_ai_what_if(
+    user: CurrentUser,
+    manager: Manager,
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+    token_svc: Annotated[AwsAiTokenFinOpsService, Depends(get_ai_token_finops_service)],
+    connection_id: str = Query(..., description="Authorized AWS connection ID."),
+    date_range: str = Query(default="auto"),
+    start_date: str | None = Query(default=None),
+    end_date: str | None = Query(default=None),
+    reduction_pct: Decimal = Query(default=Decimal("15"), ge=0, le=100),
+    source_model: str | None = Query(default=None, max_length=128),
+    target_model: str | None = Query(default=None, max_length=128),
+) -> list[AwsSavingsScenario]:
+    # Ownership check: the connection must belong to the caller (404 otherwise).
+    await manager.decrypt_aws_secret(owner_key_for(user), connection_id)
+    try:
+        return await token_svc.get_what_if(
+            db,
+            owner_key=owner_key_for(user),
+            connection_id=connection_id,
+            date_range_preset=date_range,
+            start_date=start_date,
+            end_date=end_date,
+            reduction_pct=reduction_pct,
+            source_model=source_model,
+            target_model=target_model,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+
+
+@router.get(
+    "/ai/metrics/plan",
+    response_model=AwsMetricRetrievalPlanOut,
+    status_code=status.HTTP_200_OK,
+    summary="Exact bounded GetMetricData retrieval plan (no AWS call, no charge)",
+)
+async def get_aws_ai_metrics_plan(
+    user: CurrentUser,
+    manager: Manager,
+    token_svc: Annotated[AwsAiTokenFinOpsService, Depends(get_ai_token_finops_service)],
+    connection_id: str = Query(...),
+    start_date: str = Query(...),
+    end_date: str = Query(...),
+    regions: str | None = Query(default=None),
+) -> AwsMetricRetrievalPlanOut:
+    await manager.decrypt_aws_secret(owner_key_for(user), connection_id)
+    try:
+        plan = token_svc.plan_metric_retrieval(
+            [x.strip() for x in regions.split(",") if x.strip()] if regions else None, start_date, end_date
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+    return AwsMetricRetrievalPlanOut(
+        plan_id=plan.plan_id,
+        regions=list(plan.regions),
+        namespaces=list(plan.namespaces),
+        start=plan.start,
+        end=plan.end,
+        period_seconds=plan.period_seconds,
+        metrics_requested=plan.metrics_requested,
+        max_requests=plan.max_requests,
+        max_pages_per_request=plan.max_pages_per_request,
+        retry_limit=plan.retry_limit,
+        estimated_max_cost_usd=plan.estimated_max_cost_usd,
+        retention_note=plan.retention_note,
+    )
+
+
+@router.post(
+    "/ai/metrics/retrieve",
+    response_model=AwsMetricRetrievalResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Execute explicitly approved bounded CloudWatch GetMetricData retrieval (chargeable)",
+)
+async def retrieve_aws_ai_metrics(
+    req: AwsMetricRetrievalRequest,
+    user: CurrentUser,
+    manager: Manager,
+    token_svc: Annotated[AwsAiTokenFinOpsService, Depends(get_ai_token_finops_service)],
+    auth_service: Annotated[Any, Depends(get_connectivity_service)],
+) -> AwsMetricRetrievalResponse:
+    if not req.approved:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Explicit human approval (approved=true) is required before executing CloudWatch GetMetricData.",
+        )
+    record, sec_dict = await manager.decrypt_aws_secret(owner_key_for(user), req.connection_id)
+    creds = _build_aws_credentials_from_record(record, sec_dict, auth_service.auth_service)
+    try:
+        return await token_svc.retrieve_approved_metrics(
+            creds,
+            connection_id=req.connection_id,
+            regions=req.regions,
+            start_date=req.start_date,
+            end_date=req.end_date,
+            approved=req.approved,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+
+
+def get_ai_recommendation_service() -> AwsAiRecommendationService:
+    return AwsAiRecommendationService()
+
+
+@router.get(
+    "/ai/recommendations",
+    response_model=AwsAiRecommendationsResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Deterministic recommendations plus the persisted Groq set (never calls Groq)",
+)
+async def get_aws_ai_recommendations(
+    user: CurrentUser,
+    manager: Manager,
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+    rec_svc: Annotated[AwsAiRecommendationService, Depends(get_ai_recommendation_service)],
+    connection_id: str = Query(..., description="Authorized AWS connection ID."),
+    date_range: str = Query(default="auto"),
+    start_date: str | None = Query(default=None),
+    end_date: str | None = Query(default=None),
+) -> AwsAiRecommendationsResponse:
+    await manager.decrypt_aws_secret(owner_key_for(user), connection_id)  # ownership check
+    try:
+        return await rec_svc.get_recommendations(
+            db,
+            owner_key=owner_key_for(user),
+            connection_id=connection_id,
+            preset=date_range,
+            start=start_date,
+            end=end_date,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+
+
+@router.post(
+    "/ai/recommendations/generate",
+    response_model=AwsAiRecommendationSet,
+    status_code=status.HTTP_200_OK,
+    summary="Generate Groq recommendations from sanitized aggregates (explicit authorization required)",
+)
+async def generate_aws_ai_recommendations(
+    req: AwsAiRecommendationGenerateRequest,
+    user: CurrentUser,
+    manager: Manager,
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+    rec_svc: Annotated[AwsAiRecommendationService, Depends(get_ai_recommendation_service)],
+) -> AwsAiRecommendationSet:
+    if not req.approved:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Explicit authorization (approved=true) is required to send sanitized aggregates to Groq.",
+        )
+    await manager.decrypt_aws_secret(owner_key_for(user), req.connection_id)  # ownership check
+    try:
+        return await rec_svc.generate(
+            db,
+            owner_key=owner_key_for(user),
+            tenant_id=user.tid or "default",
+            connection_id=req.connection_id,
+            preset=req.date_range,
+            start=req.start_date,
+            end=req.end_date,
+            approved=req.approved,
+            force=req.force,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc)) from exc
+    except (GroqDisabledError, GroqNotConfiguredError, GroqModelUnsupportedError) as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
+    except GroqProviderError as exc:
+        # Sanitized: provider text never includes the key; deterministic recommendations remain available.
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Groq recommendation generation failed; deterministic recommendations remain available.",
+        ) from exc
 
 # ==============================================================================
 # Phase D9.6.2D: AWS Compute, Storage, Lambda & Unified Governance
