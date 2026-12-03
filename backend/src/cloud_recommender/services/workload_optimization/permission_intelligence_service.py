@@ -212,7 +212,7 @@ class PermissionIntelligenceService:
             st = str(src.get("access_status") or src.get("status") or "").upper()
             path = str(src.get("source_path") or src.get("original_path") or src.get("task_key") or "unknown")
             src_type = str(src.get("source_type") or "").lower()
-            if st in ("ACCESSIBLE", "ACCESS_GRANTED"):
+            if st in ("ACCESSIBLE", "SOURCE_ACCESSIBLE", "ACCESS_GRANTED"):
                 accessible_paths.append(path)
             elif st in ("SOURCE_RESTRICTED", "PERMISSION_DENIED", "ACCESS_DENIED"):
                 restricted_paths.append(path)

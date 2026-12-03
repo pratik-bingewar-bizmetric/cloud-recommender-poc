@@ -22,6 +22,7 @@ import {
   rejectAccessRequest,
   remindAccessRequest,
   requestMoreAccessInfo,
+  retryAccessRequestEmail,
   revalidateAccessRequest,
 } from "@/lib/api";
 
@@ -320,8 +321,16 @@ export const AccessRequestCenterView: React.FC<AccessRequestCenterViewProps> = (
                     </td>
                     <td className="py-3 px-3 text-slate-700">{r.approver_email || "—"}</td>
                     <td className="py-3 px-3">
-                      <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-medium">
-                        {r.email_delivery_status}
+                      <span
+                        className={`px-2 py-0.5 rounded text-[10px] font-medium ${
+                          r.email_delivery_status === "MOCK_SIMULATED"
+                            ? "bg-amber-50 text-amber-800 border border-amber-200"
+                            : "bg-slate-100 text-slate-700"
+                        }`}
+                      >
+                        {r.email_delivery_status === "MOCK_SIMULATED"
+                          ? "Simulated (Mock)"
+                          : r.email_delivery_status}
                       </span>
                     </td>
                     <td className="py-3 px-3">
@@ -419,6 +428,11 @@ export const AccessRequestCenterView: React.FC<AccessRequestCenterViewProps> = (
                     <span className="font-semibold text-slate-800">
                       {selectedDetail.requester_name} ({selectedDetail.requester_email})
                     </span>
+                    {selectedDetail.sender_email && (
+                      <span className="text-[11px] text-slate-600 block mt-0.5">
+                        Sender: <strong>{selectedDetail.sender_email}</strong>
+                      </span>
+                    )}
                   </div>
                   <div>
                     <span className="text-[10px] uppercase text-slate-400 font-semibold block">
@@ -562,6 +576,23 @@ export const AccessRequestCenterView: React.FC<AccessRequestCenterViewProps> = (
                             <span>Send Reminder ({selectedDetail.reminder_count})</span>
                           </button>
                         </>
+                      )}
+                      {selectedDetail.email_delivery_status === "FAILED" && (
+                        <button
+                          type="button"
+                          disabled={actionBusy}
+                          onClick={() =>
+                            runAction(async () => {
+                              const d = await retryAccessRequestEmail(selectedDetail.id);
+                              setSelectedDetail(d);
+                              setActionMessage(`Email retry status: ${d.email_delivery_status}`);
+                            })
+                          }
+                          className="min-h-[44px] sm:min-h-[36px] px-3 py-1.5 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 font-semibold inline-flex items-center gap-1.5"
+                        >
+                          <RefreshCw className="w-3.5 h-3.5" />
+                          <span>Retry Email</span>
+                        </button>
                       )}
                       <button
                         type="button"

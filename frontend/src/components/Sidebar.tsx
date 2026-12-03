@@ -52,7 +52,8 @@ export type ViewMode =
   | "finops"
   | "connections"
   | "aws"
-  | "access-requests";
+  | "access-requests"
+  | "settings";
 
 interface SidebarProps {
   currentView: ViewMode;
@@ -64,7 +65,7 @@ interface SidebarProps {
   onSelectDatabricksModule?: (mod: DatabricksModuleId) => void;
   currentFinOpsModule?: FinOpsModule;
   onSelectFinOpsModule?: (mod: FinOpsModule) => void;
-  onOpenSettings: () => void;
+  onOpenSettings?: () => void;
   isCollapsed: boolean;
   onToggleCollapse: () => void;
   isMobileOpen?: boolean;
@@ -755,14 +756,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
           {/* Settings button */}
           <button
             type="button"
-            onClick={onOpenSettings}
-            title={isCollapsed ? "Platform Governance & Settings" : undefined}
-            className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium text-navy-700 hover:bg-slate-50 hover:text-navy-900 transition ${
-              isCollapsed ? "justify-center" : ""
-            }`}
+            onClick={() => {
+              if (onOpenSettings) onOpenSettings();
+              handleNavClick("settings");
+            }}
+            title={isCollapsed ? "Settings" : undefined}
+            className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition ${
+              currentView === "settings"
+                ? "bg-slate-900 text-white font-semibold"
+                : "text-navy-700 hover:bg-slate-50 hover:text-navy-900"
+            } ${isCollapsed ? "justify-center" : ""}`}
           >
-            <Settings className="w-4 h-4 text-slate-500" />
-            {!isCollapsed && <span>Governance &amp; Settings</span>}
+            <Settings className={`w-4 h-4 shrink-0 ${currentView === "settings" ? "text-white" : "text-slate-500"}`} />
+            {!isCollapsed && <span>Settings</span>}
           </button>
 
           {/* Read-Only Status Indicator */}

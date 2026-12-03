@@ -1,0 +1,16 @@
+# AWS External Configuration and Remediation Register
+
+**Account:** `435305479688` | **Regions:** `us-east-1`, `eu-north-1` | **Policy:** Strictly Advisory (Zero Automatic Remediation)
+
+| ID | Service / Resource | Region | Status / Severity | Observed Evidence | Recommended Owner-Led Remediation |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `REM-01` | Lambda (`8` functions, all `python3.8`) | `us-east-1` | **High** (`technical_risk`) | Deprecated runtime `python3.8` (`2024-10-14` EOL) AND `iam:GetRole` `NoSuchEntity` (`ROLE_NOT_FOUND`) on all `8` execution roles. | Upgrade runtime to `python3.12` and restore/update roles via owning CloudFormation stacks (`databricks-workspace-stack-*`, `databricks-s3-ingest-*`). |
+| `REM-02` | Glue (`4` jobs) | `us-east-1` | **High** (`missing_execution_role`) | All `4` jobs reference `arn:aws:iam::435305479688:role/glue-visual-ETL`, which returned `IAM NoSuchEntity`. | Confirm intended IAM role ownership and update job configuration via approved IaC/change control. |
+| `REM-03` | Glue (`glue-prac-exe-snowflake-procd-python`, `glue-prac-write-to-snowflake`) | `us-east-1` | **High** (`credential_exposure`) | Flagged sensitive `DefaultArguments` parameter names (`--sfAccount`, `--sfPassword`, `--sfUser`); values redacted at SDK boundary. | Migrate credentials to AWS Secrets Manager and perform owner-led credential rotation. |
+| `REM-04` | Glue Workflow (`tpch` -> `first_run`) | `eu-north-1` | **Medium** (`broken_workflow_dependency`) | `tpch` graph references `JOB:first_run`, which returned `EntityNotFoundException`. | Decommission stale trigger/workflow or restore `first_run` via approved change workflow. |
+| `REM-05` | Redshift Serverless (`default-workgroup`, `default-namespace`) | `us-east-1` | **High / Medium** | `publiclyAccessible=true`, `0` tags, `0` usage limits (RPU-hours), `logExports=[]`. | Review security group ingress, add cost allocation tags, configure RPU-hours usage limit, and enable audit log exports if required. |
+| `REM-06` | S3 (`data-demo`) | `us-east-1` | **Medium** (`security_risk`) | All `4` bucket-level `BlockPublicAccess` flags are `false`; `ObjectOwnership=BucketOwnerEnforced`, private ACL, `NoSuchBucketPolicy` (not confirmed public exposure). | Enable S3 Block Public Access with bucket owner approval. |
+| `REM-07` | CloudFormation (`databricks-workspace-stack-0dade`) | `us-east-1` | **Medium** (`operational_info`) | `DELETE_FAILED` on `workspaceS3Bucket` (`databricks-workspace-stack-0dade-bucket`, HTTP `409` bucket not empty); `DriftInformation=NOT_CHECKED`. | Confirm with data owner whether retained bucket contents should be archived before stack cleanup. |
+| `REM-08` | CloudWatch Logs (`14` `/aws/lambda/*` groups) | `us-east-1` | **Low** (`cost_opportunity`) | `retentionInDays=None` (indefinite retention), including historical groups without current matching functions. | Obtain owner sign-off before applying finite retention policies. |
+| `REM-09` | Chrome DevTools CDP (`DevToolsActivePort`) | Localhost | **External Blocker** | `DevToolsActivePort` not present in Chrome User Data directory. | Enable `chrome://inspect/#remote-debugging` to run interactive CDP browser acceptance. |
+

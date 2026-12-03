@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from cloud_recommender.db.models import (
@@ -168,15 +168,51 @@ class UnifiedWorkloadOptimizationService:
         conn_by_id = {str(c.id): c for c in conns}
         authorized_conn_ids = list(conn_by_id.keys())
 
+        # Include organization-configured Databricks workspace connections for the active tenant/dev scope
+        org_dbx_conns: dict[str, Any] = {}
+        try:
+            from cloud_recommender.services.databricks.workspace_service import (
+                DatabricksWorkspaceService,
+            )
+
+            for dbx_c in DatabricksWorkspaceService().list_connections():
+                org_dbx_conns[dbx_c.connection_id] = dbx_c
+        except Exception:
+            org_dbx_conns = {}
+
         active_reqs = await self._load_active_requests_map(db, owner_key)
         owner_maps = await self._load_owner_mappings(db, owner_key)
 
         workloads: list[NormalizedWorkloadSummary] = []
 
         # 1. Databricks Jobs (Azure / AWS / GCP Databricks)
-        if authorized_conn_ids and (not provider_filter or "databricks" in provider_filter.lower()):
+        # Strict tenant membership: never allow an untrusted JWT tid="dev"/"default" alone
+        # to access organization-configured Databricks workspaces. Only explicit tenant_id
+        # matches (or explicit local-dev opt-in when dev_auth_enabled=True) are permitted.
+        from cloud_recommender.core.config import get_settings
+
+        settings = get_settings()
+        is_explicit_local_dev = (
+            settings.dev_auth_enabled
+            and not settings.entra_auth_enabled
+            and settings.app_env in ("development", "testing")
+            and owner_key == "dev:local-dev-user"
+        )
+        allowed_dbx_tenants = {tenant_id, "default"} if is_explicit_local_dev else {tenant_id}
+        all_dbx_conn_ids = list(dict.fromkeys([*authorized_conn_ids, *org_dbx_conns.keys()]))
+        if all_dbx_conn_ids and (not provider_filter or "databricks" in provider_filter.lower()):
             dbx_stmt = select(DatabricksJobSnapshotModel).where(
-                DatabricksJobSnapshotModel.connection_id.in_(authorized_conn_ids)
+                or_(
+                    DatabricksJobSnapshotModel.connection_id.in_(authorized_conn_ids)
+                    if authorized_conn_ids
+                    else False,
+                    (
+                        DatabricksJobSnapshotModel.connection_id.in_(list(org_dbx_conns.keys()))
+                        & DatabricksJobSnapshotModel.tenant_id.in_(list(allowed_dbx_tenants))
+                    )
+                    if org_dbx_conns
+                    else False,
+                )
             )
             if connection_id_filter:
                 dbx_stmt = dbx_stmt.where(DatabricksJobSnapshotModel.connection_id == connection_id_filter)
@@ -184,11 +220,19 @@ class UnifiedWorkloadOptimizationService:
 
             for job in dbx_jobs:
                 conn = conn_by_id.get(job.connection_id)
+                org_conn = org_dbx_conns.get(job.connection_id)
+                cloud_hint = (
+                    conn.provider
+                    if conn
+                    else str(org_conn.cloud.value if hasattr(org_conn.cloud, "value") else org_conn.cloud)
+                    if org_conn
+                    else job.cloud
+                )
                 dbx_provider = (
                     "aws_databricks"
-                    if conn and conn.provider == "aws"
+                    if cloud_hint == "aws"
                     else "gcp_databricks"
-                    if conn and conn.provider == "gcp"
+                    if cloud_hint == "gcp"
                     else "azure_databricks"
                 )
                 if provider_filter and provider_filter.lower() not in (dbx_provider, "databricks"):
@@ -208,6 +252,7 @@ class UnifiedWorkloadOptimizationService:
                         select(DatabricksSourceRecordModel).where(
                             DatabricksSourceRecordModel.connection_id == job.connection_id,
                             DatabricksSourceRecordModel.job_id == job.job_id,
+                            DatabricksSourceRecordModel.is_standalone_sample.is_(False),
                         )
                     )
                 ).scalars().all()
@@ -251,8 +296,15 @@ class UnifiedWorkloadOptimizationService:
                     )
                 ).scalars().all()
 
+                org_label = (
+                    getattr(org_conn, "display_name", None)
+                    or getattr(org_conn, "workspace_name", None)
+                    or job.connection_id
+                ) if org_conn else job.connection_id
                 identity_req = (
-                    f"Connection:{conn.name}" if conn else f"connection:{job.connection_id}"
+                    f"Connection:{conn.name}"
+                    if conn
+                    else f"Connection:{org_label}"
                 )
                 findings = self.permission_service.evaluate_databricks_job_permissions(
                     job_id=job.job_id,
@@ -287,7 +339,7 @@ class UnifiedWorkloadOptimizationService:
                     persisted_mapping=owner_maps.get((job.connection_id, job.job_id)),
                 )
                 acc_status, avail_cnt, restr_cnt = self._summarize_access_status(findings)
-                durations = [r.duration_seconds for r in runs if r.duration_seconds and r.duration_seconds > 0]
+                durations = [r.run_duration_seconds for r in runs if r.run_duration_seconds and r.run_duration_seconds > 0]
                 avg_dur = round(sum(durations) / len(durations), 1) if durations else None
 
                 workloads.append(
@@ -299,7 +351,7 @@ class UnifiedWorkloadOptimizationService:
                         account_or_subscription_id=conn.scope_id if conn else job.workspace_id,
                         region=None,
                         workspace_id=job.workspace_id,
-                        workspace_name=conn.name if conn else job.workspace_id,
+                        workspace_name=conn.name if conn else org_label if org_conn else job.workspace_id,
                         workload_id=job.job_id,
                         workload_name=job.job_name,
                         workload_type="databricks_job",
@@ -580,18 +632,23 @@ class UnifiedWorkloadOptimizationService:
                         category=r.category,
                         title=r.title,
                         priority=r.priority,
-                        confidence=r.confidence,
-                        summary=r.summary,
-                        evidence=r.evidence,
-                        implementation_guidance=r.implementation_steps_json[0]
-                        if r.implementation_steps_json
-                        else "Review in Databricks Optimization Roadmap.",
-                        risks=r.risks or "Review cluster/job dependencies before applying.",
-                        validation_steps=r.validation_steps or "Validate next scheduled run.",
-                        rollback_considerations=r.rollback_notes or "Revert job configuration.",
-                        estimated_monthly_savings_usd=None,
-                        savings_status="unavailable_missing_evidence",
-                        source=r.source or "deterministic",
+                        confidence="high" if r.confidence_score >= 0.8 else "medium" if r.confidence_score >= 0.5 else "low",
+                        summary=f"{r.problem_statement} Proposed: {r.proposed_change}",
+                        evidence=r.evidence_summary,
+                        implementation_guidance="; ".join(r.implementation_steps_json or [])
+                        or "Review in Databricks Optimization Roadmap.",
+                        risks="; ".join(r.risks_and_tradeoffs_json or [])
+                        or "Review cluster/job dependencies before applying.",
+                        validation_steps="; ".join(r.validation_steps_json or [])
+                        or "Validate next scheduled run.",
+                        rollback_considerations=r.rollback_plan or "Revert job configuration.",
+                        estimated_monthly_savings_usd=r.estimated_monthly_savings_usd,
+                        savings_status=(
+                            "estimated"
+                            if r.estimated_monthly_savings_usd is not None
+                            else "unavailable_missing_evidence"
+                        ),
+                        source=r.analysis_mode or r.source_type or "deterministic",
                     )
                 )
         else:

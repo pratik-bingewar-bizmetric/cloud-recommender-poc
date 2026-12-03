@@ -990,7 +990,11 @@ export const DatabricksWorkspaceDetailView: React.FC<DatabricksWorkspaceDetailVi
                 Warehouse State: STOPPED (Zero-Execution Policy Enforced)
               </span>
               <p className="mt-0.5 text-amber-800 leading-relaxed">
-                The Serverless Starter Warehouse (ID: <code>05ed10a52697a344</code>) is currently stopped.
+                The configured SQL Warehouse
+                {warehouses[0]?.id ? (
+                  <> (ID: <code>{warehouses[0].id}</code>)</>
+                ) : null}{" "}
+                is currently stopped.
                 In accordance with our strict non-mutation and read-only policy, this application will never
                 automatically start, resume, or mutate SQL warehouses. Metadata and schemas are inspected via
                 read-only REST APIs.

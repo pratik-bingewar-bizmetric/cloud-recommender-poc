@@ -112,14 +112,28 @@ class BillingIngestionService:
         ):
             return self.sql_service
 
-        if not conn or conn.workspace_id == self.sql_service.workspace_id:
+        if not conn:
+            return self.sql_service
+        if conn.workspace_id == self.sql_service.workspace_id and conn.warehouse_id == self.sql_service.warehouse_id:
             return self.sql_service
 
+        wh_id = conn.warehouse_id
+        if not wh_id:
+            try:
+                warehouses = self.workspace_service.list_warehouses(conn.connection_id)
+                if warehouses:
+                    wh_id = warehouses[0].warehouse_id
+            except Exception:
+                wh_id = None
+
+        conn_cloud = conn.cloud.value if hasattr(conn.cloud, "value") else str(conn.cloud)
         return DatabricksSqlService(
             settings=self.settings,
             host=conn.workspace_url,
-            warehouse_id=conn.warehouse_id or "",
+            warehouse_id=wh_id or "",
             workspace_id=conn.workspace_id,
+            cloud=conn_cloud,
+            auth_type="cli" if conn_cloud != "azure" and conn.profile_name else None,
             profile=conn.profile_name,
         )
 

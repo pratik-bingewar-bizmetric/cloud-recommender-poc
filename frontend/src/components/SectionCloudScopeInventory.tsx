@@ -18,6 +18,7 @@ import {
   listAwsAccounts,
   analyzeAwsAccount,
 } from "@/lib/api";
+import { MultiCloudAccessPanel } from "@/components/access/MultiCloudAccessPanel";
 import {
   Layers,
   ShieldAlert,
@@ -313,6 +314,12 @@ export function SectionCloudScopeInventory() {
 
   return (
     <section className="mt-8 space-y-6">
+      {/* Phase D9.3: Multi-Cloud Workload Permissions & One-Click Access Requests */}
+      <MultiCloudAccessPanel
+        provider={activeProvider}
+        title={`${activeProvider.toUpperCase()} Workload Permissions & One-Click Access Requests`}
+      />
+
       {/* Header & Controls Panel */}
       <div className="rounded-2xl glass-card p-6 border border-slate-200/80 shadow-sm">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-slate-100">

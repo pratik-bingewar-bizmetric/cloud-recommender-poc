@@ -24,6 +24,7 @@ export type AccessRequestStatus =
 
 export type EmailDeliveryStatus =
   | "NOT_SENT"
+  | "MOCK_SIMULATED"
   | "QUEUED"
   | "SENDING"
   | "ACCEPTED_BY_MAIL_SERVICE"
@@ -175,6 +176,7 @@ export interface AccessRequestApprovalRecordView {
 
 export interface AccessRequestEmailOutboxView {
   id: string;
+  sender_email?: string | null;
   recipient_email: string;
   subject: string;
   delivery_status: EmailDeliveryStatus;
@@ -199,6 +201,8 @@ export interface AccessRequestSummary {
   workload_type: string;
   requester_name: string;
   requester_email: string;
+  sender_email?: string | null;
+  sender_name?: string | null;
   identity_requiring_access: string;
   approver_name?: string | null;
   approver_email?: string | null;
@@ -240,5 +244,49 @@ export interface AccessRequestRevalidateResponse {
   pending_count: number;
   message: string;
   optimization_refreshed: boolean;
+}
+
+export interface MicrosoftAccountStatusResponse {
+  sso_configured: boolean;
+  connected: boolean;
+  connection_status: "disconnected" | "connected" | "reconnect_required";
+  display_name?: string | null;
+  email?: string | null;
+  organization?: string | null;
+  mail_send_authorized: boolean;
+  last_connected_at?: string | null;
+  status_message?: string | null;
+}
+
+export interface MicrosoftLoginInitResponse {
+  configured: boolean;
+  authorization_url?: string | null;
+  state?: string | null;
+  message?: string | null;
+}
+
+export interface OneClickAccessRequestInput {
+  connection_id: string;
+  provider: string;
+  workload_id: string;
+  capability: string;
+  business_justification?: string | null;
+  use_microsoft_delegated?: boolean;
+  idempotency_key?: string | null;
+}
+
+export interface OneClickBatchAccessRequestInput {
+  connection_id: string;
+  provider: string;
+  workload_id: string;
+  capabilities: string[];
+  business_justification?: string | null;
+  use_microsoft_delegated?: boolean;
+}
+
+export interface OneClickBatchResponse {
+  requests: AccessRequestDetail[];
+  grouped_count: number;
+  message: string;
 }
 

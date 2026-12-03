@@ -419,12 +419,29 @@ export async function listConnections(): Promise<import("@/types").CloudConnecti
 export async function validateConnection(
   payload: import("@/types").ValidateConnectionRequest
 ): Promise<import("@/types").ConnectionValidationResponse> {
-  const res = await appFetch(`${API_BASE_URL}/connections/validate`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  return handleResponse<import("@/types").ConnectionValidationResponse>(res);
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 25000);
+  try {
+    const res = await appFetch(`${API_BASE_URL}/connections/validate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      signal: controller.signal,
+    });
+    return handleResponse<import("@/types").ConnectionValidationResponse>(res);
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") {
+      throw new Error("Validation probe timed out after 25 seconds.");
+    }
+    if (err instanceof TypeError && /fetch/i.test(err.message)) {
+      throw new Error(
+        "Unable to reach the validation service. Confirm the backend is running and retry."
+      );
+    }
+    throw err;
+  } finally {
+    clearTimeout(timeoutId);
+  }
 }
 
 export async function createConnection(
@@ -1107,7 +1124,7 @@ export async function getFinOpsIngestionRuns(
 
 export async function validateFinOpsIngestion(
   workspaceId = "642006393507276",
-  warehouseId = "05ed10a52697a344"
+  warehouseId = ""
 ): Promise<import("@/types").IngestionValidateResponse> {
   const params = new URLSearchParams({ workspace_id: workspaceId, warehouse_id: warehouseId });
   const res = await appFetch(`${API_BASE_URL}/finops/ingestion/validate?${params.toString()}`, {
@@ -1289,12 +1306,14 @@ export async function getAwsRegions(params?: {
 }
 
 export async function getAwsResources(params?: {
+  connection_id?: string;
   region?: string;
   category?: string;
   skip?: number;
   limit?: number;
 }): Promise<import("@/types").AwsDiscoveryResponse> {
   const searchParams = new URLSearchParams();
+  if (params?.connection_id) searchParams.append("connection_id", params.connection_id);
   if (params?.region) searchParams.append("region", params.region);
   if (params?.category) searchParams.append("category", params.category);
   if (params?.skip !== undefined) searchParams.append("skip", String(params.skip));
@@ -1580,172 +1599,6 @@ export async function getDatabricksOptimizationRecommendations(
   return handleResponse<import("@/types").DatabricksOptimizationAnalysisResponse>(res);
 }
 
-// ============================================================================
-// Phase D9: Multi-Cloud Workload Optimization & Enterprise Access Requests
-// ============================================================================
-
-export async function listNormalizedWorkloads(params?: {
-  provider?: string;
-  connection_id?: string;
-}): Promise<{
-  workloads: import("@/types/accessRequests").NormalizedWorkloadSummary[];
-  total: number;
-  last_synced_at?: string | null;
-}> {
-  const qs = new URLSearchParams();
-  if (params?.provider) qs.append("provider", params.provider);
-  if (params?.connection_id) qs.append("connection_id", params.connection_id);
-  const query = qs.toString() ? `?${qs.toString()}` : "";
-  const res = await appFetch(`${API_BASE_URL}/workload-optimization/workloads${query}`, {
-    method: "GET",
-    headers: { "Content-Type": "application/json" },
-  });
-  return handleResponse(res);
-}
-
-export async function getWorkloadPermissions(
-  workloadIdOrKey: string
-): Promise<import("@/types/accessRequests").WorkloadPermissionsResponse> {
-  const res = await appFetch(
-    `${API_BASE_URL}/workload-optimization/workloads/${encodeURIComponent(workloadIdOrKey)}/permissions`,
-    { method: "GET", headers: { "Content-Type": "application/json" } }
-  );
-  return handleResponse(res);
-}
-
-export async function checkWorkloadAccess(
-  workloadIdOrKey: string,
-  payload: { connection_id: string; workspace_id?: string | null; provider?: string | null }
-): Promise<import("@/types/accessRequests").WorkloadPermissionsResponse> {
-  const res = await appFetch(
-    `${API_BASE_URL}/workload-optimization/workloads/${encodeURIComponent(workloadIdOrKey)}/check-access`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    }
-  );
-  return handleResponse(res);
-}
-
-export async function listAccessRequests(params?: {
-  status?: string;
-  provider?: string;
-  search?: string;
-}): Promise<import("@/types/accessRequests").AccessRequestListResponse> {
-  const qs = new URLSearchParams();
-  if (params?.status) qs.append("status", params.status);
-  if (params?.provider) qs.append("provider", params.provider);
-  if (params?.search) qs.append("search", params.search);
-  const query = qs.toString() ? `?${qs.toString()}` : "";
-  const res = await appFetch(`${API_BASE_URL}/access-requests${query}`, {
-    method: "GET",
-    headers: { "Content-Type": "application/json" },
-  });
-  return handleResponse(res);
-}
-
-export async function getAccessRequestDetail(
-  requestId: string
-): Promise<import("@/types/accessRequests").AccessRequestDetail> {
-  const res = await appFetch(
-    `${API_BASE_URL}/access-requests/${encodeURIComponent(requestId)}`,
-    { method: "GET", headers: { "Content-Type": "application/json" } }
-  );
-  return handleResponse(res);
-}
-
-export async function createAccessRequest(
-  payload: import("@/types/accessRequests").AccessRequestCreateRequest
-): Promise<import("@/types/accessRequests").AccessRequestDetail> {
-  const res = await appFetch(`${API_BASE_URL}/access-requests`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  return handleResponse(res);
-}
-
-export async function approveAccessRequest(
-  requestId: string,
-  comments?: string
-): Promise<import("@/types/accessRequests").AccessRequestDetail> {
-  const res = await appFetch(
-    `${API_BASE_URL}/access-requests/${encodeURIComponent(requestId)}/approve`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ comments: comments || null }),
-    }
-  );
-  return handleResponse(res);
-}
-
-export async function rejectAccessRequest(
-  requestId: string,
-  comments?: string
-): Promise<import("@/types/accessRequests").AccessRequestDetail> {
-  const res = await appFetch(
-    `${API_BASE_URL}/access-requests/${encodeURIComponent(requestId)}/reject`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ comments: comments || null }),
-    }
-  );
-  return handleResponse(res);
-}
-
-export async function requestMoreAccessInfo(
-  requestId: string,
-  comments: string
-): Promise<import("@/types/accessRequests").AccessRequestDetail> {
-  const res = await appFetch(
-    `${API_BASE_URL}/access-requests/${encodeURIComponent(requestId)}/request-information`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ comments }),
-    }
-  );
-  return handleResponse(res);
-}
-
-export async function remindAccessRequest(
-  requestId: string
-): Promise<import("@/types/accessRequests").AccessRequestDetail> {
-  const res = await appFetch(
-    `${API_BASE_URL}/access-requests/${encodeURIComponent(requestId)}/remind`,
-    { method: "POST", headers: { "Content-Type": "application/json" } }
-  );
-  return handleResponse(res);
-}
-
-export async function cancelAccessRequest(
-  requestId: string,
-  reason?: string
-): Promise<import("@/types/accessRequests").AccessRequestDetail> {
-  const res = await appFetch(
-    `${API_BASE_URL}/access-requests/${encodeURIComponent(requestId)}/cancel`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ reason: reason || null }),
-    }
-  );
-  return handleResponse(res);
-}
-
-export async function revalidateAccessRequest(
-  requestId: string
-): Promise<import("@/types/accessRequests").AccessRequestRevalidateResponse> {
-  const res = await appFetch(
-    `${API_BASE_URL}/access-requests/${encodeURIComponent(requestId)}/revalidate`,
-    { method: "POST", headers: { "Content-Type": "application/json" } }
-  );
-  return handleResponse(res);
-}
-
 export async function generateDatabricksOptimizationRecommendations(
   connectionId: string,
   forceRegenerate = false
@@ -1759,337 +1612,6 @@ export async function generateDatabricksOptimizationRecommendations(
     }
   );
   return handleResponse<import("@/types").DatabricksOptimizationAnalysisResponse>(res);
-}
-
-// ============================================================================
-// Phase D9: Multi-Cloud Workload Optimization & Enterprise Access Requests
-// ============================================================================
-
-export async function listNormalizedWorkloads(params?: {
-  provider?: string;
-  connection_id?: string;
-}): Promise<{
-  workloads: import("@/types/accessRequests").NormalizedWorkloadSummary[];
-  total: number;
-  last_synced_at?: string | null;
-}> {
-  const qs = new URLSearchParams();
-  if (params?.provider) qs.append("provider", params.provider);
-  if (params?.connection_id) qs.append("connection_id", params.connection_id);
-  const query = qs.toString() ? `?${qs.toString()}` : "";
-  const res = await appFetch(`${API_BASE_URL}/workload-optimization/workloads${query}`, {
-    method: "GET",
-    headers: { "Content-Type": "application/json" },
-  });
-  return handleResponse(res);
-}
-
-export async function getWorkloadPermissions(
-  workloadIdOrKey: string
-): Promise<import("@/types/accessRequests").WorkloadPermissionsResponse> {
-  const res = await appFetch(
-    `${API_BASE_URL}/workload-optimization/workloads/${encodeURIComponent(workloadIdOrKey)}/permissions`,
-    { method: "GET", headers: { "Content-Type": "application/json" } }
-  );
-  return handleResponse(res);
-}
-
-export async function checkWorkloadAccess(
-  workloadIdOrKey: string,
-  payload: { connection_id: string; workspace_id?: string | null; provider?: string | null }
-): Promise<import("@/types/accessRequests").WorkloadPermissionsResponse> {
-  const res = await appFetch(
-    `${API_BASE_URL}/workload-optimization/workloads/${encodeURIComponent(workloadIdOrKey)}/check-access`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    }
-  );
-  return handleResponse(res);
-}
-
-export async function listAccessRequests(params?: {
-  status?: string;
-  provider?: string;
-  search?: string;
-}): Promise<import("@/types/accessRequests").AccessRequestListResponse> {
-  const qs = new URLSearchParams();
-  if (params?.status) qs.append("status", params.status);
-  if (params?.provider) qs.append("provider", params.provider);
-  if (params?.search) qs.append("search", params.search);
-  const query = qs.toString() ? `?${qs.toString()}` : "";
-  const res = await appFetch(`${API_BASE_URL}/access-requests${query}`, {
-    method: "GET",
-    headers: { "Content-Type": "application/json" },
-  });
-  return handleResponse(res);
-}
-
-export async function getAccessRequestDetail(
-  requestId: string
-): Promise<import("@/types/accessRequests").AccessRequestDetail> {
-  const res = await appFetch(
-    `${API_BASE_URL}/access-requests/${encodeURIComponent(requestId)}`,
-    { method: "GET", headers: { "Content-Type": "application/json" } }
-  );
-  return handleResponse(res);
-}
-
-export async function createAccessRequest(
-  payload: import("@/types/accessRequests").AccessRequestCreateRequest
-): Promise<import("@/types/accessRequests").AccessRequestDetail> {
-  const res = await appFetch(`${API_BASE_URL}/access-requests`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  return handleResponse(res);
-}
-
-export async function approveAccessRequest(
-  requestId: string,
-  comments?: string
-): Promise<import("@/types/accessRequests").AccessRequestDetail> {
-  const res = await appFetch(
-    `${API_BASE_URL}/access-requests/${encodeURIComponent(requestId)}/approve`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ comments: comments || null }),
-    }
-  );
-  return handleResponse(res);
-}
-
-export async function rejectAccessRequest(
-  requestId: string,
-  comments?: string
-): Promise<import("@/types/accessRequests").AccessRequestDetail> {
-  const res = await appFetch(
-    `${API_BASE_URL}/access-requests/${encodeURIComponent(requestId)}/reject`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ comments: comments || null }),
-    }
-  );
-  return handleResponse(res);
-}
-
-export async function requestMoreAccessInfo(
-  requestId: string,
-  comments: string
-): Promise<import("@/types/accessRequests").AccessRequestDetail> {
-  const res = await appFetch(
-    `${API_BASE_URL}/access-requests/${encodeURIComponent(requestId)}/request-information`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ comments }),
-    }
-  );
-  return handleResponse(res);
-}
-
-export async function remindAccessRequest(
-  requestId: string
-): Promise<import("@/types/accessRequests").AccessRequestDetail> {
-  const res = await appFetch(
-    `${API_BASE_URL}/access-requests/${encodeURIComponent(requestId)}/remind`,
-    { method: "POST", headers: { "Content-Type": "application/json" } }
-  );
-  return handleResponse(res);
-}
-
-export async function cancelAccessRequest(
-  requestId: string,
-  reason?: string
-): Promise<import("@/types/accessRequests").AccessRequestDetail> {
-  const res = await appFetch(
-    `${API_BASE_URL}/access-requests/${encodeURIComponent(requestId)}/cancel`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ reason: reason || null }),
-    }
-  );
-  return handleResponse(res);
-}
-
-export async function revalidateAccessRequest(
-  requestId: string
-): Promise<import("@/types/accessRequests").AccessRequestRevalidateResponse> {
-  const res = await appFetch(
-    `${API_BASE_URL}/access-requests/${encodeURIComponent(requestId)}/revalidate`,
-    { method: "POST", headers: { "Content-Type": "application/json" } }
-  );
-  return handleResponse(res);
-}
-// ============================================================================
-// Phase D9: Multi-Cloud Workload Optimization & Enterprise Access Requests
-// ============================================================================
-
-export async function listNormalizedWorkloads(params?: {
-  provider?: string;
-  connection_id?: string;
-}): Promise<{
-  workloads: import("@/types/accessRequests").NormalizedWorkloadSummary[];
-  total: number;
-  last_synced_at?: string | null;
-}> {
-  const qs = new URLSearchParams();
-  if (params?.provider) qs.append("provider", params.provider);
-  if (params?.connection_id) qs.append("connection_id", params.connection_id);
-  const query = qs.toString() ? `?${qs.toString()}` : "";
-  const res = await appFetch(`${API_BASE_URL}/workload-optimization/workloads${query}`, {
-    method: "GET",
-    headers: { "Content-Type": "application/json" },
-  });
-  return handleResponse(res);
-}
-
-export async function getWorkloadPermissions(
-  workloadIdOrKey: string
-): Promise<import("@/types/accessRequests").WorkloadPermissionsResponse> {
-  const res = await appFetch(
-    `${API_BASE_URL}/workload-optimization/workloads/${encodeURIComponent(workloadIdOrKey)}/permissions`,
-    { method: "GET", headers: { "Content-Type": "application/json" } }
-  );
-  return handleResponse(res);
-}
-
-export async function checkWorkloadAccess(
-  workloadIdOrKey: string,
-  payload: { connection_id: string; workspace_id?: string | null; provider?: string | null }
-): Promise<import("@/types/accessRequests").WorkloadPermissionsResponse> {
-  const res = await appFetch(
-    `${API_BASE_URL}/workload-optimization/workloads/${encodeURIComponent(workloadIdOrKey)}/check-access`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    }
-  );
-  return handleResponse(res);
-}
-
-export async function listAccessRequests(params?: {
-  status?: string;
-  provider?: string;
-  search?: string;
-}): Promise<import("@/types/accessRequests").AccessRequestListResponse> {
-  const qs = new URLSearchParams();
-  if (params?.status) qs.append("status", params.status);
-  if (params?.provider) qs.append("provider", params.provider);
-  if (params?.search) qs.append("search", params.search);
-  const query = qs.toString() ? `?${qs.toString()}` : "";
-  const res = await appFetch(`${API_BASE_URL}/access-requests${query}`, {
-    method: "GET",
-    headers: { "Content-Type": "application/json" },
-  });
-  return handleResponse(res);
-}
-
-export async function getAccessRequestDetail(
-  requestId: string
-): Promise<import("@/types/accessRequests").AccessRequestDetail> {
-  const res = await appFetch(
-    `${API_BASE_URL}/access-requests/${encodeURIComponent(requestId)}`,
-    { method: "GET", headers: { "Content-Type": "application/json" } }
-  );
-  return handleResponse(res);
-}
-
-export async function createAccessRequest(
-  payload: import("@/types/accessRequests").AccessRequestCreateRequest
-): Promise<import("@/types/accessRequests").AccessRequestDetail> {
-  const res = await appFetch(`${API_BASE_URL}/access-requests`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  return handleResponse(res);
-}
-
-export async function approveAccessRequest(
-  requestId: string,
-  comments?: string
-): Promise<import("@/types/accessRequests").AccessRequestDetail> {
-  const res = await appFetch(
-    `${API_BASE_URL}/access-requests/${encodeURIComponent(requestId)}/approve`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ comments: comments || null }),
-    }
-  );
-  return handleResponse(res);
-}
-
-export async function rejectAccessRequest(
-  requestId: string,
-  comments?: string
-): Promise<import("@/types/accessRequests").AccessRequestDetail> {
-  const res = await appFetch(
-    `${API_BASE_URL}/access-requests/${encodeURIComponent(requestId)}/reject`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ comments: comments || null }),
-    }
-  );
-  return handleResponse(res);
-}
-
-export async function requestMoreAccessInfo(
-  requestId: string,
-  comments: string
-): Promise<import("@/types/accessRequests").AccessRequestDetail> {
-  const res = await appFetch(
-    `${API_BASE_URL}/access-requests/${encodeURIComponent(requestId)}/request-information`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ comments }),
-    }
-  );
-  return handleResponse(res);
-}
-
-export async function remindAccessRequest(
-  requestId: string
-): Promise<import("@/types/accessRequests").AccessRequestDetail> {
-  const res = await appFetch(
-    `${API_BASE_URL}/access-requests/${encodeURIComponent(requestId)}/remind`,
-    { method: "POST", headers: { "Content-Type": "application/json" } }
-  );
-  return handleResponse(res);
-}
-
-export async function cancelAccessRequest(
-  requestId: string,
-  reason?: string
-): Promise<import("@/types/accessRequests").AccessRequestDetail> {
-  const res = await appFetch(
-    `${API_BASE_URL}/access-requests/${encodeURIComponent(requestId)}/cancel`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ reason: reason || null }),
-    }
-  );
-  return handleResponse(res);
-}
-
-export async function revalidateAccessRequest(
-  requestId: string
-): Promise<import("@/types/accessRequests").AccessRequestRevalidateResponse> {
-  const res = await appFetch(
-    `${API_BASE_URL}/access-requests/${encodeURIComponent(requestId)}/revalidate`,
-    { method: "POST", headers: { "Content-Type": "application/json" } }
-  );
-  return handleResponse(res);
 }
 
 export async function enrichDatabricksOptimizationRecommendations(
@@ -2110,172 +1632,6 @@ export async function enrichDatabricksOptimizationRecommendations(
     }
   );
   return handleResponse<import("@/types").DatabricksOptimizationAnalysisResponse>(res);
-}
-
-// ============================================================================
-// Phase D9: Multi-Cloud Workload Optimization & Enterprise Access Requests
-// ============================================================================
-
-export async function listNormalizedWorkloads(params?: {
-  provider?: string;
-  connection_id?: string;
-}): Promise<{
-  workloads: import("@/types/accessRequests").NormalizedWorkloadSummary[];
-  total: number;
-  last_synced_at?: string | null;
-}> {
-  const qs = new URLSearchParams();
-  if (params?.provider) qs.append("provider", params.provider);
-  if (params?.connection_id) qs.append("connection_id", params.connection_id);
-  const query = qs.toString() ? `?${qs.toString()}` : "";
-  const res = await appFetch(`${API_BASE_URL}/workload-optimization/workloads${query}`, {
-    method: "GET",
-    headers: { "Content-Type": "application/json" },
-  });
-  return handleResponse(res);
-}
-
-export async function getWorkloadPermissions(
-  workloadIdOrKey: string
-): Promise<import("@/types/accessRequests").WorkloadPermissionsResponse> {
-  const res = await appFetch(
-    `${API_BASE_URL}/workload-optimization/workloads/${encodeURIComponent(workloadIdOrKey)}/permissions`,
-    { method: "GET", headers: { "Content-Type": "application/json" } }
-  );
-  return handleResponse(res);
-}
-
-export async function checkWorkloadAccess(
-  workloadIdOrKey: string,
-  payload: { connection_id: string; workspace_id?: string | null; provider?: string | null }
-): Promise<import("@/types/accessRequests").WorkloadPermissionsResponse> {
-  const res = await appFetch(
-    `${API_BASE_URL}/workload-optimization/workloads/${encodeURIComponent(workloadIdOrKey)}/check-access`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    }
-  );
-  return handleResponse(res);
-}
-
-export async function listAccessRequests(params?: {
-  status?: string;
-  provider?: string;
-  search?: string;
-}): Promise<import("@/types/accessRequests").AccessRequestListResponse> {
-  const qs = new URLSearchParams();
-  if (params?.status) qs.append("status", params.status);
-  if (params?.provider) qs.append("provider", params.provider);
-  if (params?.search) qs.append("search", params.search);
-  const query = qs.toString() ? `?${qs.toString()}` : "";
-  const res = await appFetch(`${API_BASE_URL}/access-requests${query}`, {
-    method: "GET",
-    headers: { "Content-Type": "application/json" },
-  });
-  return handleResponse(res);
-}
-
-export async function getAccessRequestDetail(
-  requestId: string
-): Promise<import("@/types/accessRequests").AccessRequestDetail> {
-  const res = await appFetch(
-    `${API_BASE_URL}/access-requests/${encodeURIComponent(requestId)}`,
-    { method: "GET", headers: { "Content-Type": "application/json" } }
-  );
-  return handleResponse(res);
-}
-
-export async function createAccessRequest(
-  payload: import("@/types/accessRequests").AccessRequestCreateRequest
-): Promise<import("@/types/accessRequests").AccessRequestDetail> {
-  const res = await appFetch(`${API_BASE_URL}/access-requests`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  return handleResponse(res);
-}
-
-export async function approveAccessRequest(
-  requestId: string,
-  comments?: string
-): Promise<import("@/types/accessRequests").AccessRequestDetail> {
-  const res = await appFetch(
-    `${API_BASE_URL}/access-requests/${encodeURIComponent(requestId)}/approve`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ comments: comments || null }),
-    }
-  );
-  return handleResponse(res);
-}
-
-export async function rejectAccessRequest(
-  requestId: string,
-  comments?: string
-): Promise<import("@/types/accessRequests").AccessRequestDetail> {
-  const res = await appFetch(
-    `${API_BASE_URL}/access-requests/${encodeURIComponent(requestId)}/reject`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ comments: comments || null }),
-    }
-  );
-  return handleResponse(res);
-}
-
-export async function requestMoreAccessInfo(
-  requestId: string,
-  comments: string
-): Promise<import("@/types/accessRequests").AccessRequestDetail> {
-  const res = await appFetch(
-    `${API_BASE_URL}/access-requests/${encodeURIComponent(requestId)}/request-information`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ comments }),
-    }
-  );
-  return handleResponse(res);
-}
-
-export async function remindAccessRequest(
-  requestId: string
-): Promise<import("@/types/accessRequests").AccessRequestDetail> {
-  const res = await appFetch(
-    `${API_BASE_URL}/access-requests/${encodeURIComponent(requestId)}/remind`,
-    { method: "POST", headers: { "Content-Type": "application/json" } }
-  );
-  return handleResponse(res);
-}
-
-export async function cancelAccessRequest(
-  requestId: string,
-  reason?: string
-): Promise<import("@/types/accessRequests").AccessRequestDetail> {
-  const res = await appFetch(
-    `${API_BASE_URL}/access-requests/${encodeURIComponent(requestId)}/cancel`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ reason: reason || null }),
-    }
-  );
-  return handleResponse(res);
-}
-
-export async function revalidateAccessRequest(
-  requestId: string
-): Promise<import("@/types/accessRequests").AccessRequestRevalidateResponse> {
-  const res = await appFetch(
-    `${API_BASE_URL}/access-requests/${encodeURIComponent(requestId)}/revalidate`,
-    { method: "POST", headers: { "Content-Type": "application/json" } }
-  );
-  return handleResponse(res);
 }
 // Phase N1 Cross-Platform Web Push & Notification APIs
 export interface WebPushConfig {
@@ -2644,6 +2000,203 @@ export async function revalidateAccessRequest(
     `${API_BASE_URL}/access-requests/${encodeURIComponent(requestId)}/revalidate`,
     { method: "POST", headers: { "Content-Type": "application/json" } }
   );
+  return handleResponse(res);
+}
+
+// ----------------------------------------------------------------------------
+// Microsoft Organizational SSO & One-Click Access Requests (Phase D9.3)
+// ----------------------------------------------------------------------------
+
+export async function getMicrosoftAccountStatus(): Promise<
+  import("@/types/accessRequests").MicrosoftAccountStatusResponse
+> {
+  const res = await appFetch(`${API_BASE_URL}/auth/microsoft/status`);
+  return handleResponse(res);
+}
+
+export async function initiateMicrosoftLogin(payload: {
+  return_to?: string | null;
+  pending_request_context?: Record<string, unknown> | null;
+}): Promise<import("@/types/accessRequests").MicrosoftLoginInitResponse> {
+  const res = await appFetch(`${API_BASE_URL}/auth/microsoft/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  return handleResponse(res);
+}
+
+export async function disconnectMicrosoftAccount(): Promise<{ status: string; message: string }> {
+  const res = await appFetch(`${API_BASE_URL}/auth/microsoft/disconnect`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+  });
+  return handleResponse(res);
+}
+
+export async function oneClickAccessRequest(
+  payload: import("@/types/accessRequests").OneClickAccessRequestInput
+): Promise<import("@/types/accessRequests").AccessRequestDetail> {
+  const res = await appFetch(`${API_BASE_URL}/access-requests/one-click`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  return handleResponse(res);
+}
+
+export async function oneClickBatchAccessRequest(
+  payload: import("@/types/accessRequests").OneClickBatchAccessRequestInput
+): Promise<import("@/types/accessRequests").OneClickBatchResponse> {
+  const res = await appFetch(`${API_BASE_URL}/access-requests/one-click-batch`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  return handleResponse(res);
+}
+
+export async function retryAccessRequestEmail(
+  requestId: string,
+  useMicrosoftDelegated = false
+): Promise<import("@/types/accessRequests").AccessRequestDetail> {
+  const res = await appFetch(
+    `${API_BASE_URL}/access-requests/${encodeURIComponent(requestId)}/retry-email?use_microsoft_delegated=${useMicrosoftDelegated}`,
+    { method: "POST", headers: { "Content-Type": "application/json" } }
+  );
+  return handleResponse(res);
+}
+
+// ----------------------------------------------------------------------------
+// AWS Network Intelligence, Logs, CloudTrail & Bedrock Observability (D9.6.2A)
+// ----------------------------------------------------------------------------
+
+export async function getAwsNetworkIntelligence(
+  connectionId: string,
+  params?: { regions?: string; days?: number; refresh?: boolean }
+): Promise<import("@/types/awsObservability").AwsNetworkIntelligenceResponse> {
+  const qs = new URLSearchParams({ connection_id: connectionId });
+  if (params?.regions) qs.append("regions", params.regions);
+  if (params?.days) qs.append("days", String(params.days));
+  if (params?.refresh) qs.append("refresh", "true");
+  const res = await appFetch(`${API_BASE_URL}/aws/observability/network?${qs.toString()}`);
+  return handleResponse(res);
+}
+
+export async function getAwsLogsObservability(
+  connectionId: string,
+  params?: {
+    regions?: string;
+    logGroupName?: string;
+    logStreamName?: string;
+    startTime?: string;
+    endTime?: string;
+    searchQuery?: string;
+    nextToken?: string;
+    limit?: number;
+  }
+): Promise<import("@/types/awsObservability").AwsLogsResponse> {
+  const qs = new URLSearchParams({ connection_id: connectionId });
+  if (params?.regions) qs.append("regions", params.regions);
+  if (params?.logGroupName) qs.append("log_group_name", params.logGroupName);
+  if (params?.logStreamName) qs.append("log_stream_name", params.logStreamName);
+  if (params?.startTime) qs.append("start_time", params.startTime);
+  if (params?.endTime) qs.append("end_time", params.endTime);
+  if (params?.searchQuery) qs.append("search_query", params.searchQuery);
+  if (params?.nextToken) qs.append("next_token", params.nextToken);
+  if (params?.limit) qs.append("limit", String(params.limit));
+  const res = await appFetch(`${API_BASE_URL}/aws/observability/logs?${qs.toString()}`);
+  return handleResponse(res);
+}
+
+export async function getAwsCloudTrailEvents(
+  connectionId: string,
+  params?: { regions?: string; maxResults?: number }
+): Promise<import("@/types/awsObservability").AwsCloudTrailResponse> {
+  const qs = new URLSearchParams({ connection_id: connectionId });
+  if (params?.regions) qs.append("regions", params.regions);
+  if (params?.maxResults) qs.append("max_results", String(params.maxResults));
+  const res = await appFetch(`${API_BASE_URL}/aws/observability/cloudtrail?${qs.toString()}`);
+  return handleResponse(res);
+}
+
+export async function getAwsBedrockObservability(
+  connectionId: string,
+  region = "eu-north-1"
+): Promise<import("@/types/awsObservability").AwsBedrockObservabilityResponse> {
+  const qs = new URLSearchParams({ connection_id: connectionId, region });
+  const res = await appFetch(`${API_BASE_URL}/aws/observability/bedrock?${qs.toString()}`);
+  return handleResponse(res);
+}
+
+export async function getAwsDatabaseIntelligence(
+  connectionId: string,
+  opts?: { refresh?: boolean; includeMetrics?: boolean; regions?: string }
+): Promise<import("@/types/awsDatabases").AwsDatabaseIntelligenceResponse> {
+  const qs = new URLSearchParams({
+    connection_id: connectionId,
+    refresh: String(Boolean(opts?.refresh)),
+    include_metrics: String(Boolean(opts?.includeMetrics)),
+  });
+  if (opts?.regions) qs.append("regions", opts.regions);
+  const res = await appFetch(`${API_BASE_URL}/aws/databases/intelligence?${qs.toString()}`);
+  return handleResponse(res);
+}
+
+export async function getAwsGlueIntelligence(
+  connectionId: string,
+  opts?: { refresh?: boolean; regions?: string }
+): Promise<import("@/types/awsGlue").AwsGlueIntelligenceResponse> {
+  const qs = new URLSearchParams({
+    connection_id: connectionId,
+    refresh: String(Boolean(opts?.refresh)),
+  });
+  if (opts?.regions) qs.append("regions", opts.regions);
+  const res = await appFetch(`${API_BASE_URL}/aws/glue/intelligence?${qs.toString()}`);
+  return handleResponse(res);
+}
+
+export async function getAwsComputeStorageIntelligence(
+  connectionId: string,
+  opts?: { refresh?: boolean; regions?: string }
+): Promise<import("@/types/awsComputeStorage").AwsComputeStorageLambdaResponse> {
+  const qs = new URLSearchParams({
+    connection_id: connectionId,
+    refresh: String(Boolean(opts?.refresh)),
+  });
+  if (opts?.regions) qs.append("regions", opts.regions);
+  const res = await appFetch(`${API_BASE_URL}/aws/compute-storage/intelligence?${qs.toString()}`);
+  return handleResponse(res);
+}
+
+export async function getAwsAiTokenEconomics(
+  connectionId: string,
+  opts?: { refresh?: boolean; regions?: string; dateRange?: string; startDate?: string; endDate?: string }
+): Promise<import("@/types/awsTokenFinops").AwsAiTokenEconomicsResponse> {
+  const qs = new URLSearchParams({
+    connection_id: connectionId,
+    refresh: String(Boolean(opts?.refresh)),
+    date_range: opts?.dateRange || "7d",
+  });
+  if (opts?.regions) qs.append("regions", opts.regions);
+  if (opts?.startDate) qs.append("start_date", opts.startDate);
+  if (opts?.endDate) qs.append("end_date", opts.endDate);
+  const res = await appFetch(`${API_BASE_URL}/aws/ai/token-economics?${qs.toString()}`);
+  return handleResponse(res);
+}
+
+export async function syncAwsAiBilling(body: {
+  connection_id: string;
+  start_date: string;
+  end_date: string;
+  granularity?: "MONTHLY" | "DAILY";
+  approved: boolean;
+}): Promise<Record<string, unknown>> {
+  const res = await appFetch(`${API_BASE_URL}/aws/ai/billing/sync`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
   return handleResponse(res);
 }
 

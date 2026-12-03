@@ -473,7 +473,12 @@ export const FinOpsCommandCenterView: React.FC<FinOpsCommandCenterViewProps> = (
         <div className="w-full flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <div className="text-[11px] font-bold text-blue-600 uppercase tracking-wider">
-              FinOps Application · Azure Databricks
+              FinOps Application &middot;{" "}
+              {matchedConnection?.cloud === "aws" || activeScope?.provider === "aws"
+                ? "AWS Databricks"
+                : matchedConnection?.cloud === "gcp" || activeScope?.provider === "gcp"
+                ? "Google Cloud Databricks"
+                : "Azure Databricks"}
             </div>
             <h1 className="text-2xl font-extrabold text-[#182230] mt-1 tracking-tight">
               {activeModule === "overview" && "Executive Cost Overview"}
@@ -713,7 +718,7 @@ export const FinOpsCommandCenterView: React.FC<FinOpsCommandCenterViewProps> = (
                         ...activeScope,
                         scope_type: "databricks_workspace",
                         selected_child_resource: null,
-                        display_name: activeScope.workspace_name || "Azure Databricks Dev",
+                        display_name: activeScope.workspace_name || "Databricks Workspace",
                       });
                     }}
                     className="text-xs font-semibold text-brand-600 hover:underline"

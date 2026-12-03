@@ -4,9 +4,9 @@ import React, { useState, useEffect } from "react";
 import { ENABLE_AI_ARCHITECT } from "@/config/features";
 import { NO_DATA_LABEL } from "@/lib/financials";
 import { useActiveCloudContext } from "@/context/ActiveCloudContext";
-import { listConnections } from "@/lib/api";
+import { getAwsCostSummary, getAwsResources, listConnections } from "@/lib/api";
 import { getCloudTerminology } from "@/lib/terminology";
-import { CloudConnection } from "@/types";
+import type { AwsCostSummary, AwsDiscoveryResponse, CloudConnection } from "@/types";
 import {
   Sparkles,
   ShieldCheck,
@@ -38,6 +38,34 @@ export const LandingView: React.FC<LandingViewProps> = ({
   const { activeConnection, switchConnection } = useActiveCloudContext();
   const [connections, setConnections] = useState<CloudConnection[]>([]);
   const [isLoadingConnections, setIsLoadingConnections] = useState<boolean>(true);
+  const [awsCost, setAwsCost] = useState<AwsCostSummary | null>(null);
+  const [awsDiscovery, setAwsDiscovery] = useState<AwsDiscoveryResponse | null>(null);
+
+  useEffect(() => {
+    if (activeConnection?.provider !== "aws" || !activeConnection.id) {
+      setAwsCost(null);
+      setAwsDiscovery(null);
+      return;
+    }
+    let cancelled = false;
+    getAwsCostSummary("UnblendedCost", activeConnection.id)
+      .then((res) => {
+        if (!cancelled) setAwsCost(res);
+      })
+      .catch(() => {
+        if (!cancelled) setAwsCost(null);
+      });
+    getAwsResources({ connection_id: activeConnection.id })
+      .then((res) => {
+        if (!cancelled) setAwsDiscovery(res);
+      })
+      .catch(() => {
+        if (!cancelled) setAwsDiscovery(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeConnection?.id, activeConnection?.provider]);
 
   useEffect(() => {
     let isMounted = true;
@@ -134,7 +162,13 @@ export const LandingView: React.FC<LandingViewProps> = ({
           </div>
           <div className="flex items-center gap-1.5">
             <Calculator className="w-4 h-4 text-brand-600" />
-            <span>Official Azure Retail Prices API</span>
+            <span>
+              {activeConnection?.provider === "aws"
+                ? "AWS Cost Explorer & Price List API"
+                : activeConnection?.provider === "gcp"
+                ? "Google Cloud Billing Catalog API"
+                : "Official Azure Retail Prices API"}
+            </span>
           </div>
           <div className="flex items-center gap-1.5">
             <Lock className="w-4 h-4 text-slate-500" />
@@ -178,10 +212,18 @@ export const LandingView: React.FC<LandingViewProps> = ({
                 <span className="text-[11px] text-slate-500 font-medium block">Monthly Spend</span>
                 <div className="mt-1 flex items-baseline gap-2">
                   <span className="text-xl font-bold text-navy-900 font-mono tabular-nums">
-                    {monthlyTotal ? `$${parseFloat(monthlyTotal).toFixed(2)}` : NO_DATA_LABEL}
+                    {awsCost?.current_month_to_date_cost !== null && awsCost?.current_month_to_date_cost !== undefined
+                      ? `$${awsCost.current_month_to_date_cost.toFixed(2)}`
+                      : monthlyTotal
+                      ? `$${parseFloat(monthlyTotal).toFixed(2)}`
+                      : NO_DATA_LABEL}
                   </span>
                   <span className="text-[10px] text-accent-emerald font-semibold">
-                    {monthlyTotal ? "Live BOM" : ""}
+                    {awsCost?.current_month_to_date_cost !== null && awsCost?.current_month_to_date_cost !== undefined
+                      ? "AWS Cost Explorer MTD"
+                      : monthlyTotal
+                      ? "Live BOM"
+                      : ""}
                   </span>
                 </div>
               </div>
@@ -189,8 +231,14 @@ export const LandingView: React.FC<LandingViewProps> = ({
               <div className="bg-white p-3.5 rounded-lg border border-slate-200 shadow-2xs">
                 <span className="text-[11px] text-slate-500 font-medium block">Monitored Resources</span>
                 <div className="mt-1 flex items-baseline gap-2">
-                  <span className="text-xl font-bold text-navy-900 font-mono tabular-nums">{NO_DATA_LABEL}</span>
-                  <span className="text-[10px] text-slate-400">Discovery pending</span>
+                  <span className="text-xl font-bold text-navy-900 font-mono tabular-nums">
+                    {awsDiscovery ? String(awsDiscovery.total_resources) : NO_DATA_LABEL}
+                  </span>
+                  <span className="text-[10px] text-slate-400">
+                    {awsDiscovery
+                      ? `${awsDiscovery.scanned_regions.join(", ")}`
+                      : "Discovery pending"}
+                  </span>
                 </div>
               </div>
 
@@ -266,42 +314,45 @@ export const LandingView: React.FC<LandingViewProps> = ({
                 <div>
                   <div className="flex items-center justify-between pb-3 border-b border-slate-100">
                     <span className="text-xs font-semibold text-navy-900">Spend Distribution</span>
-                    <span className="text-[10px] text-slate-400 font-mono">BOM Meters</span>
+                    <span className="text-[10px] text-slate-400 font-mono">
+                      {activeConnection?.provider === "aws" ? "AWS Cost Explorer" : "Cloud Services"}
+                    </span>
                   </div>
                   <div className="mt-3 space-y-2">
-                    <div>
-                      <div className="flex justify-between text-[11px] mb-1">
-                        <span className="text-slate-600">Compute (App Service, VMs)</span>
-                        <span className="font-mono font-medium text-navy-900">{NO_DATA_LABEL}</span>
+                    {awsCost && awsCost.top_services && awsCost.top_services.length > 0 ? (
+                      awsCost.top_services.slice(0, 3).map((svc, idx) => {
+                        const pct = Math.min(100, Math.round(svc.percentage));
+                        const barColor =
+                          idx === 0 ? "bg-brand-600" : idx === 1 ? "bg-accent-emerald" : "bg-purple-600";
+                        return (
+                          <div key={svc.key}>
+                            <div className="flex justify-between text-[11px] mb-1">
+                              <span className="text-slate-600 truncate pr-2">{svc.key}</span>
+                              <span className="font-mono font-medium text-navy-900">${svc.amount.toFixed(2)}</span>
+                            </div>
+                            <div className="w-full h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                              <div className={`h-full ${barColor} rounded-full`} style={{ width: `${pct}%` }} />
+                            </div>
+                          </div>
+                        );
+                      })
+                    ) : (
+                      <div className="text-xs text-slate-500 py-2">
+                        {activeConnection?.provider === "aws"
+                          ? "No AWS service spend breakdown available for the current billing period."
+                          : NO_DATA_LABEL}
                       </div>
-                      <div className="w-full h-1.5 rounded-full bg-slate-100 overflow-hidden">
-                        <div className="h-full bg-brand-600 rounded-full" style={{ width: "0%" }} />
-                      </div>
-                    </div>
-                    <div>
-                      <div className="flex justify-between text-[11px] mb-1">
-                        <span className="text-slate-600">Databases &amp; Disks</span>
-                        <span className="font-mono font-medium text-navy-900">{NO_DATA_LABEL}</span>
-                      </div>
-                      <div className="w-full h-1.5 rounded-full bg-slate-100 overflow-hidden">
-                        <div className="h-full bg-accent-emerald rounded-full" style={{ width: "0%" }} />
-                      </div>
-                    </div>
-                    <div>
-                      <div className="flex justify-between text-[11px] mb-1">
-                        <span className="text-slate-600">AI / ML Tokens</span>
-                        <span className="font-mono font-medium text-navy-900">{NO_DATA_LABEL}</span>
-                      </div>
-                      <div className="w-full h-1.5 rounded-full bg-slate-100 overflow-hidden">
-                        <div className="h-full bg-purple-600 rounded-full" style={{ width: "0%" }} />
-                      </div>
-                    </div>
+                    )}
                   </div>
                 </div>
 
                 <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between">
-                  <span className="text-[11px] text-slate-500">Retail Prices Meter Confidence</span>
-                  <span className="text-xs font-bold text-slate-500 font-mono">{NO_DATA_LABEL}</span>
+                  <span className="text-[11px] text-slate-500">
+                    {activeConnection?.provider === "aws" ? "Cost Source" : "Retail Prices Meter Confidence"}
+                  </span>
+                  <span className="text-xs font-bold text-slate-500 font-mono">
+                    {awsCost ? "AWS Cost Explorer (USD)" : NO_DATA_LABEL}
+                  </span>
                 </div>
               </div>
             </div>
@@ -328,15 +379,6 @@ export const LandingView: React.FC<LandingViewProps> = ({
                 </div>
               </div>
             </div>
-
-            <button
-              type="button"
-              onClick={() => onNavigate("configuration")}
-              className="px-3.5 py-1.5 rounded-lg border border-blue-300 bg-white hover:bg-blue-50 text-brand-700 text-xs font-semibold flex items-center gap-1.5 transition shadow-2xs shrink-0 self-start sm:self-auto"
-            >
-              <span>Multi-Scope Configuration</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
           </div>
 
           {isLoadingConnections ? (

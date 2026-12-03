@@ -410,6 +410,41 @@ class Settings(BaseSettings):
         default=None,
         description="Approved sender mailbox UPN/ID for Microsoft Graph Mail.Send.",
     )
+    microsoft_sso_enabled: bool = Field(
+        default=False,
+        description="Enable optional Microsoft organizational SSO for delegated Graph Mail.Send.",
+    )
+    microsoft_sso_tenant_id: str | None = Field(
+        default=None,
+        description="Approved Microsoft Entra organizational tenant GUID for delegated SSO.",
+    )
+    microsoft_sso_client_id: str | None = Field(
+        default=None,
+        description="Microsoft Entra application (client) ID for delegated OAuth2/PKCE flow.",
+    )
+    microsoft_sso_client_secret: SecretStr | None = Field(
+        default=None,
+        description="Optional confidential client secret for backend authorization code exchange (never logged).",
+    )
+    microsoft_sso_redirect_uri: str = Field(
+        default="http://localhost:3000/api/v1/auth/microsoft/callback",
+        description="Exact registered OAuth2 redirect URI for Microsoft SSO callback.",
+    )
+    microsoft_sso_scopes: Annotated[list[str], NoDecode] = Field(
+        default_factory=lambda: [
+            "openid",
+            "profile",
+            "email",
+            "offline_access",
+            "User.Read",
+            "Mail.Send",
+        ],
+        description="Minimum necessary delegated Microsoft Graph & OIDC scopes.",
+    )
+    microsoft_sso_app_return_url: str = Field(
+        default="http://localhost:3000/?view=settings&section=microsoft-account",
+        description="Frontend Settings URL to restore after Microsoft SSO callback.",
+    )
     email_max_retries: int = Field(
         default=3,
         ge=1,

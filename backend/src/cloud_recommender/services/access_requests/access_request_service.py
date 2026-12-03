@@ -8,7 +8,7 @@ from typing import Any
 
 import structlog
 from fastapi import HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from cloud_recommender.core.auth import AuthenticatedUser, ROLE_FINOPS_ADMIN
@@ -33,9 +33,16 @@ from cloud_recommender.schemas.access_requests import (
     AccessRequestSummary,
     AccessRequestTimelineEvent,
     EmailDeliveryStatus,
+    OneClickAccessRequestInput,
+    OneClickBatchAccessRequestInput,
+    OneClickBatchResponse,
 )
 from cloud_recommender.schemas.workload_optimization import PermissionAvailabilityStatus
 from cloud_recommender.services.access_requests.email_service import EmailNotificationService
+from cloud_recommender.services.auth.microsoft_sso_service import (
+    MicrosoftAuthError,
+    MicrosoftSsoService,
+)
 from cloud_recommender.services.notifications.web_push_service import WebPushNotificationService
 from cloud_recommender.services.workload_optimization.adapters import (
     ACTIVE_REQUEST_STATUSES,
@@ -71,13 +78,14 @@ class AccessRequestService:
         return user_id, name, email
 
     def _can_review_request(self, user: AuthenticatedUser, req: AccessRequestModel) -> bool:
-        """Verify reviewer is assigned approver, FinOpsAdmin, or owner in DEV_AUTH_ENABLED local mode."""
+        """Verify reviewer is assigned approver or FinOpsAdmin; prevent self-approval by default."""
+        uid = user.sub or "local-dev-user"
         if ROLE_FINOPS_ADMIN in user.roles:
             return True
+        if req.requester_user_id == uid:
+            return False
         user_email = (user.preferred_username or "").strip().lower()
         if req.approver_email and user_email and req.approver_email.strip().lower() == user_email:
-            return True
-        if self.settings.dev_auth_enabled and user.sub == "local-dev-user" and req.owner_key.endswith(user.sub):
             return True
         return False
 
@@ -88,6 +96,7 @@ class AccessRequestService:
         owner_key: str,
         tenant_id: str,
         user_id: str,
+        cloud_provider: str,
         event_type: str,
         title: str,
         body: str,
@@ -102,6 +111,7 @@ class AccessRequestService:
                     owner_key=owner_key,
                     tenant_id=tenant_id,
                     user_id=user_id,
+                    cloud_provider=cloud_provider,
                     category="optimization_opportunity",
                     severity=severity,
                     title=title,
@@ -179,6 +189,8 @@ class AccessRequestService:
             workload_type=req.workload_type,
             requester_name=req.requester_name,
             requester_email=req.requester_email,
+            sender_email=req.sender_email,
+            sender_name=req.sender_name,
             identity_requiring_access=req.identity_requiring_access,
             approver_name=req.approver_name,
             approver_email=req.approver_email,
@@ -236,6 +248,7 @@ class AccessRequestService:
             email_outbox=[
                 AccessRequestEmailOutboxView(
                     id=str(o.id),
+                    sender_email=o.sender_email,
                     recipient_email=o.recipient_email,
                     subject=o.subject,
                     delivery_status=EmailDeliveryStatus(o.delivery_status),
@@ -421,6 +434,7 @@ class AccessRequestService:
                 owner_key=owner_key,
                 tenant_id=tenant_id,
                 user_id=req_uid,
+                cloud_provider=payload.provider,
                 event_type="raised",
                 title=f"Access Request Raised ({req_code})",
                 body=f"Read-only access request submitted for {payload.workload_name}.",
@@ -485,6 +499,8 @@ class AccessRequestService:
                     workload_type=r.workload_type,
                     requester_name=r.requester_name,
                     requester_email=r.requester_email,
+                    sender_email=r.sender_email,
+                    sender_name=r.sender_name,
                     identity_requiring_access=r.identity_requiring_access,
                     approver_name=r.approver_name,
                     approver_email=r.approver_email,
@@ -532,11 +548,19 @@ class AccessRequestService:
         decision: str,  # "approved" | "rejected" | "info_requested"
         comments: str | None = None,
     ) -> AccessRequestDetail:
+        user_email = (user.preferred_username or "").strip().lower()
+        tenant_id = user.tid or "default"
         req = (
             await db.execute(
                 select(AccessRequestModel).where(
                     AccessRequestModel.id == request_id,
-                    AccessRequestModel.owner_key == owner_key,
+                    or_(
+                        AccessRequestModel.owner_key == owner_key,
+                        (AccessRequestModel.tenant_id == tenant_id)
+                        & (func.lower(AccessRequestModel.approver_email) == user_email)
+                        if user_email
+                        else False,
+                    ),
                 )
             )
         ).scalars().first()
@@ -589,9 +613,10 @@ class AccessRequestService:
             )
             await self._notify_in_app_and_push(
                 db,
-                owner_key=owner_key,
+                owner_key=req.owner_key,
                 tenant_id=req.tenant_id,
                 user_id=req.requester_user_id,
+                cloud_provider=req.provider,
                 event_type="approved",
                 title=f"Access Request Approved ({req.request_code})",
                 body="Owner approval received — awaiting permission verification.",
@@ -612,9 +637,10 @@ class AccessRequestService:
             )
             await self._notify_in_app_and_push(
                 db,
-                owner_key=owner_key,
+                owner_key=req.owner_key,
                 tenant_id=req.tenant_id,
                 user_id=req.requester_user_id,
+                cloud_provider=req.provider,
                 event_type="rejected",
                 title=f"Access Request Rejected ({req.request_code})",
                 body="Access request was declined by reviewer.",
@@ -635,8 +661,8 @@ class AccessRequestService:
             )
 
         await db.commit()
-        await db.refresh(req)
-        return await self._to_detail(db, req)
+        detail = await self.get_access_request(db, owner_key=req.owner_key, request_id=req.id)
+        return detail
 
     async def send_reminder(
         self,
@@ -705,8 +731,8 @@ class AccessRequestService:
             details=f"Follow-up reminder #{req.reminder_count} queued to {req.approver_email}.",
         )
         await db.commit()
-        await db.refresh(req)
-        return await self._to_detail(db, req)
+        detail = await self.get_access_request(db, owner_key=req.owner_key, request_id=req.id)
+        return detail
 
     async def cancel_request(
         self,
@@ -747,8 +773,8 @@ class AccessRequestService:
             details=reason or "Cancelled by requester.",
         )
         await db.commit()
-        await db.refresh(req)
-        return await self._to_detail(db, req)
+        detail = await self.get_access_request(db, owner_key=req.owner_key, request_id=req.id)
+        return detail
 
     async def revalidate_access(
         self,
@@ -822,6 +848,7 @@ class AccessRequestService:
                 owner_key=owner_key,
                 tenant_id=req.tenant_id,
                 user_id=req.requester_user_id,
+                cloud_provider=req.provider,
                 event_type="verified",
                 title=f"Access Verified ({req.request_code})",
                 body=f"Read-only permissions verified for {req.workload_name}.",
@@ -866,3 +893,347 @@ class AccessRequestService:
             message=msg,
             optimization_refreshed=verified_cnt > 0,
         )
+
+    async def one_click_access_request(
+        self,
+        db: AsyncSession,
+        *,
+        user: AuthenticatedUser,
+        owner_key: str,
+        tenant_id: str,
+        payload: OneClickAccessRequestInput,
+    ) -> AccessRequestDetail:
+        """One-click request access: server-side scope, permission, owner & delegated Graph dispatch."""
+        batch = await self.one_click_batch_access_request(
+            db,
+            user=user,
+            owner_key=owner_key,
+            tenant_id=tenant_id,
+            payload=OneClickBatchAccessRequestInput(
+                connection_id=payload.connection_id,
+                provider=payload.provider,
+                workload_id=payload.workload_id,
+                capabilities=[payload.capability],
+                business_justification=payload.business_justification,
+                use_microsoft_delegated=payload.use_microsoft_delegated,
+            ),
+        )
+        if not batch.requests:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="No eligible missing permissions were found for this resource.",
+            )
+        return batch.requests[0]
+
+    async def one_click_batch_access_request(
+        self,
+        db: AsyncSession,
+        *,
+        user: AuthenticatedUser,
+        owner_key: str,
+        tenant_id: str,
+        payload: OneClickBatchAccessRequestInput,
+    ) -> OneClickBatchResponse:
+        """Group missing permissions by verified approver and submit consolidated one-click requests."""
+        detail = await self.workload_service.get_workload_detail(
+            db,
+            owner_key=owner_key,
+            tenant_id=tenant_id,
+            workload_id_or_key=payload.workload_id,
+        )
+        if detail is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Workload not found in your authorized scope.",
+            )
+        summary = detail.summary
+        if summary.connection_id != payload.connection_id:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Workload does not belong to the specified connection.",
+            )
+
+        perms_resp = await self.workload_service.get_workload_permissions(
+            db,
+            owner_key=owner_key,
+            tenant_id=tenant_id,
+            workload_id_or_key=summary.workload_key,
+        )
+        restricted = perms_resp.restricted_capabilities if perms_resp else []
+        requested_caps = set(payload.capabilities) if payload.capabilities else {f.capability for f in restricted}
+        target_findings = [f for f in restricted if f.capability in requested_caps]
+        if not target_findings:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={
+                    "error_code": "NO_MISSING_PERMISSION",
+                    "message": "No confirmed missing permissions require an access request for this selection.",
+                },
+            )
+
+        owner_res = perms_resp.owner_resolution if perms_resp else None
+        approver_email = owner_res.access_approver_email if owner_res else None
+        approver_name = (owner_res.access_approver_name if owner_res else None) or "Access Approver"
+        runtime_identity = (
+            owner_res.runtime_identity if owner_res else None
+        ) or "FinOps Read-Only Inspection Identity"
+        if not approver_email or not _is_valid_email(approver_email):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={
+                    "error_code": "OWNER_UNKNOWN",
+                    "message": "No verified approver or fallback administrator is configured for this resource.",
+                },
+            )
+
+        uid, uname, uemail = self._user_identity(user)
+        delegated_token: str | None = None
+        sender_email = uemail
+        sender_name = uname
+        force_provider: str | None = None
+
+        if payload.use_microsoft_delegated or self.settings.email_provider == "graph":
+            try:
+                ms_svc = MicrosoftSsoService(settings=self.settings)
+                delegated_token, ms_conn = await ms_svc.acquire_delegated_graph_token(db, user)
+                sender_email = ms_conn.email
+                sender_name = ms_conn.display_name
+                force_provider = "graph"
+            except MicrosoftAuthError as exc:
+                raise HTTPException(
+                    status_code=exc.status_code,
+                    detail={"error_code": exc.code, "message": exc.message},
+                ) from None
+
+        # Group findings by verified approver email (currently single resolved approver per resource,
+        # structured as a dict so multi-owner capabilities consolidate cleanly).
+        grouped: dict[str, list[Any]] = {}
+        for f in target_findings:
+            grouped.setdefault(approver_email, []).append(f)
+
+        created_details: list[AccessRequestDetail] = []
+        for grp_email, grp_findings in grouped.items():
+            # Prevent duplicate active requests for any capability in this group
+            existing_rows = (
+                await db.execute(
+                    select(AccessRequestModel, AccessRequestItemModel)
+                    .join(AccessRequestItemModel, AccessRequestItemModel.request_id == AccessRequestModel.id)
+                    .where(
+                        AccessRequestModel.owner_key == owner_key,
+                        AccessRequestModel.connection_id == summary.connection_id,
+                        AccessRequestModel.workload_id == summary.workload_id,
+                        AccessRequestModel.status.in_(ACTIVE_REQUEST_STATUSES),
+                    )
+                )
+            ).all()
+            existing_by_cap = {item.capability: req for req, item in existing_rows}
+            remaining_findings = [f for f in grp_findings if f.capability not in existing_by_cap]
+
+            if not remaining_findings:
+                first_existing = existing_by_cap[grp_findings[0].capability]
+                created_details.append(
+                    await self.get_access_request(db, owner_key=owner_key, request_id=first_existing.id)
+                )
+                continue
+
+            req_id = uuid.uuid4()
+            req_code = f"AR-{datetime.now(UTC).strftime('%Y%m%d')}-{req_id.hex[:6].upper()}"
+            justification = (
+                payload.business_justification
+                or f"Read-only access requested for FinOps cost and performance optimization of {summary.workload_name}."
+            )
+            req = AccessRequestModel(
+                id=req_id,
+                request_code=req_code,
+                tenant_id=tenant_id,
+                owner_key=owner_key,
+                connection_id=summary.connection_id,
+                provider=summary.provider,
+                account_or_subscription_id=summary.workspace_id or summary.connection_id,
+                workspace_id=summary.workspace_id,
+                workspace_name=summary.workspace_name,
+                workload_id=summary.workload_id,
+                workload_name=summary.workload_name,
+                workload_type=summary.workload_type,
+                requester_user_id=uid,
+                requester_name=uname,
+                requester_email=uemail,
+                sender_email=sender_email,
+                sender_name=sender_name,
+                identity_requiring_access=runtime_identity,
+                approver_name=approver_name,
+                approver_email=grp_email,
+                resource_scope=summary.workspace_name or summary.connection_id,
+                business_justification=justification,
+                requested_duration_days=90,
+                status=AccessRequestStatus.REQUEST_RAISED.value,
+                email_delivery_status=EmailDeliveryStatus.QUEUED.value,
+                verification_status="PENDING",
+                expires_at=datetime.now(UTC) + timedelta(days=90),
+            )
+            db.add(req)
+            await db.flush()
+
+            perm_labels: list[str] = []
+            for f in remaining_findings:
+                perm_label = f.required_permission or f.capability
+                perm_labels.append(perm_label)
+                db.add(
+                    AccessRequestItemModel(
+                        id=uuid.uuid4(),
+                        request_id=req_id,
+                        capability=f.capability,
+                        requested_permission=perm_label,
+                        provider_permission_id=f.capability,
+                        resource_scope=summary.workspace_name or summary.connection_id,
+                        is_mandatory=True,
+                        verification_status="PENDING",
+                        grant_instructions_json=list(f.grant_instructions or []),
+                    )
+                )
+
+            self._add_event(
+                db,
+                request_id=req_id,
+                event_type="REQUEST_RAISED",
+                actor_name=sender_name,
+                actor_email=sender_email,
+                outcome="raised",
+                details=f"One-click read-only access request raised for {', '.join(perm_labels)}.",
+            )
+            await db.flush()
+
+            outbox = await self.email_service.queue_and_dispatch(
+                db,
+                req=req,
+                recipient_email=grp_email,
+                permission_labels=perm_labels,
+                idempotency_key=f"oneclick-{req_id}",
+                force_provider=force_provider,
+                sender_email=sender_email,
+                sender_name=sender_name,
+                delegated_access_token=delegated_token,
+            )
+            req.email_delivery_status = outbox.delivery_status
+            if outbox.delivery_status in (
+                EmailDeliveryStatus.ACCEPTED_BY_MAIL_SERVICE.value,
+                EmailDeliveryStatus.MOCK_SIMULATED.value,
+            ):
+                req.status = AccessRequestStatus.AWAITING_APPROVAL.value
+                self._add_event(
+                    db,
+                    request_id=req_id,
+                    event_type="EMAIL_DISPATCHED",
+                    actor_name=sender_name,
+                    actor_email=sender_email,
+                    outcome=outbox.delivery_status.lower(),
+                    details=f"Access request email dispatched to {grp_email} via {outbox.provider}.",
+                )
+            else:
+                self._add_event(
+                    db,
+                    request_id=req_id,
+                    event_type="EMAIL_FAILED",
+                    actor_name=sender_name,
+                    actor_email=sender_email,
+                    outcome="failed",
+                    details=outbox.last_error or "Email dispatch failed; request preserved.",
+                )
+
+            await self._notify_in_app_and_push(
+                db,
+                owner_key=owner_key,
+                tenant_id=tenant_id,
+                user_id=uid,
+                cloud_provider=summary.provider,
+                event_type="raised",
+                title=f"Access Request {req.request_code}",
+                body=f"Requested {', '.join(perm_labels)} for {summary.workload_name}.",
+                request_id=req_id,
+            )
+            await db.commit()
+            created_details.append(
+                await self.get_access_request(db, owner_key=owner_key, request_id=req_id)
+            )
+
+        return OneClickBatchResponse(
+            requests=created_details,
+            grouped_count=len(created_details),
+            message=f"Submitted {len(created_details)} access request(s).",
+        )
+
+    async def retry_email(
+        self,
+        db: AsyncSession,
+        *,
+        user: AuthenticatedUser,
+        owner_key: str,
+        request_id: uuid.UUID,
+        use_microsoft_delegated: bool = False,
+    ) -> AccessRequestDetail:
+        """Retry email delivery for an existing request without creating a duplicate request."""
+        req = (
+            await db.execute(
+                select(AccessRequestModel).where(
+                    AccessRequestModel.id == request_id,
+                    AccessRequestModel.owner_key == owner_key,
+                )
+            )
+        ).scalars().first()
+        if req is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Access request not found.")
+        if not req.approver_email:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Approver email is not configured.")
+
+        items = (
+            await db.execute(select(AccessRequestItemModel).where(AccessRequestItemModel.request_id == req.id))
+        ).scalars().all()
+        perm_labels = [i.requested_permission for i in items] or ["Read-Only Access"]
+
+        delegated_token: str | None = None
+        sender_email = req.sender_email or req.requester_email
+        sender_name = req.sender_name or req.requester_name
+        force_provider: str | None = None
+        if use_microsoft_delegated or self.settings.email_provider == "graph":
+            try:
+                ms_svc = MicrosoftSsoService(settings=self.settings)
+                delegated_token, ms_conn = await ms_svc.acquire_delegated_graph_token(db, user)
+                sender_email = ms_conn.email
+                sender_name = ms_conn.display_name
+                req.sender_email = sender_email
+                req.sender_name = sender_name
+                force_provider = "graph"
+            except MicrosoftAuthError as exc:
+                raise HTTPException(
+                    status_code=exc.status_code,
+                    detail={"error_code": exc.code, "message": exc.message},
+                ) from None
+
+        outbox = await self.email_service.queue_and_dispatch(
+            db,
+            req=req,
+            recipient_email=req.approver_email,
+            permission_labels=perm_labels,
+            idempotency_key=f"retry-{req.id}-{uuid.uuid4().hex[:8]}",
+            force_provider=force_provider,
+            sender_email=sender_email,
+            sender_name=sender_name,
+            delegated_access_token=delegated_token,
+        )
+        req.email_delivery_status = outbox.delivery_status
+        if outbox.delivery_status in (
+            EmailDeliveryStatus.ACCEPTED_BY_MAIL_SERVICE.value,
+            EmailDeliveryStatus.MOCK_SIMULATED.value,
+        ) and req.status == AccessRequestStatus.REQUEST_RAISED.value:
+            req.status = AccessRequestStatus.AWAITING_APPROVAL.value
+        self._add_event(
+            db,
+            request_id=req.id,
+            event_type="EMAIL_RETRY",
+            actor_name=sender_name,
+            actor_email=sender_email,
+            outcome=outbox.delivery_status.lower(),
+            details=f"Email retry status: {outbox.delivery_status}.",
+        )
+        await db.commit()
+        return await self.get_access_request(db, owner_key=owner_key, request_id=req.id)

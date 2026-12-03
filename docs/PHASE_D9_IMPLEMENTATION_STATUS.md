@@ -15,4 +15,6 @@
 | **D9.7** | Azure, AWS & GCP workload optimization adapters | **Complete (Adapter & API layer)** |
 | **D9.8** | Responsive UI/UX integration (`AccessRequestModal`, `AccessRequestCenterView`, `DatabricksJobDetailsModal`) | **Complete** |
 | **D9.9** | Security, regression & acceptance testing | **Complete (Automated Verified)** |
+| **D9.2** | Live multi-cloud workload integration (`adapters.py`), `SOURCE_ACCESSIBLE` permission mapping, `MOCK_SIMULATED` email badge & anti-self-approval | **Complete (API Live Verified; Authenticated Workspace Browser Pending)** |
+| **D9.3** | Optional Microsoft Entra SSO (OAuth2 PKCE), delegated Graph `me/sendMail`, Settings tab, universal `RequestAccessButton` & one-click batching | **Complete (Automated Verified; Live Entra App Registration Pending)** |
 

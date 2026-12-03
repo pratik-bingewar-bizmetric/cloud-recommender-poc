@@ -21,3 +21,9 @@ Email addresses are **never guessed** from usernames. Resolution follows strict 
 2. Authoritative provider owner email tag or human `creator_user_name` email (excluding service-principal-like identifiers).
 3. Unresolved fallback: marks `resolved = False`, `requires_admin_routing = True`, and allows authorized routing to configured `ACCESS_REQUEST_FALLBACK_APPROVER_EMAIL`.
 
+---
+
+## 2. Phase D9.2 Live Resolution Result
+
+- **AWS Databricks (`databricks-finops-dev` / `2250283018608626`):** **9/9** jobs resolved (`omkar.masal@bizmetric.com`, `jatin.sukheja@bizmetric.com`, `madhivarman.allu@bizmetric.com`), including `jb_petro_frameworkLoad` (`708312004108517` -> `omkar.masal@bizmetric.com`).
+

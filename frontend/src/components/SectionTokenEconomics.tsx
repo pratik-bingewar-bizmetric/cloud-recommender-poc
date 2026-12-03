@@ -11,9 +11,11 @@ import {
   WorkloadTokenBreakdown,
   ServiceTokenBreakdown,
 } from "@/types";
-import { getTokenEconomics } from "@/lib/api";
+import { getTokenEconomics, getAwsBedrockObservability } from "@/lib/api";
+import type { AwsBedrockObservabilityResponse } from "@/types/awsObservability";
 import { formatDeterministicTime } from "@/lib/dateTimeFormat";
 import { TokenConsumptionChart } from "@/components/TokenConsumptionChart";
+import { AwsAiTokenFinopsPanel } from "@/components/monitoring/AwsAiTokenFinopsPanel";
 import {
   Coins,
   ArrowUpRight,
@@ -43,6 +45,7 @@ interface SectionTokenEconomicsProps {
   provider: CloudProvider;
   scopeId: string;
   scopeName: string;
+  connectionId?: string;
   timeWindow: TimeWindowPreset;
   metricInterval?: MetricInterval;
 }
@@ -53,10 +56,13 @@ export const SectionTokenEconomics: React.FC<SectionTokenEconomicsProps> = ({
   provider,
   scopeId,
   scopeName,
+  connectionId,
   timeWindow,
   metricInterval = "1h",
 }) => {
+  const awsConnId = connectionId || (/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(scopeId) ? scopeId : "");
   const [data, setData] = useState<TokenEconomicsSummary | null>(null);
+  const [bedrockObs, setBedrockObs] = useState<AwsBedrockObservabilityResponse | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [loadingStage, setLoadingStage] = useState<number>(1);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -143,6 +149,18 @@ export const SectionTokenEconomics: React.FC<SectionTokenEconomicsProps> = ({
         },
         abortController.signal
       );
+      if (provider === "aws" && awsConnId) {
+        getAwsBedrockObservability(awsConnId)
+          .then((obs) => {
+            if (currentSeq === querySeqRef.current) setBedrockObs(obs);
+          })
+          .catch(() => {
+            if (currentSeq === querySeqRef.current) setBedrockObs(null);
+          });
+      } else {
+        setBedrockObs(null);
+      }
+
       if (currentSeq === querySeqRef.current) {
         setData(summary);
         setIsLoading(false);
@@ -164,7 +182,7 @@ export const SectionTokenEconomics: React.FC<SectionTokenEconomicsProps> = ({
         setIsLoading(false);
       }
     }
-  }, [provider, scopeId, timeWindow, metricInterval]);
+  }, [provider, scopeId, awsConnId, timeWindow, metricInterval]);
 
   useEffect(() => {
     fetchTokenData();
@@ -694,9 +712,13 @@ export const SectionTokenEconomics: React.FC<SectionTokenEconomicsProps> = ({
       "Discovering AI & inference endpoints...",
       provider === "gcp"
         ? "Querying Cloud Logging & Monitoring timeseries..."
+        : provider === "aws"
+        ? "Querying CloudWatch Bedrock metrics & invocation logs..."
         : "Querying Azure Monitor token metrics...",
       provider === "gcp"
         ? "Fetching official GCP Cloud Billing Catalog rates..."
+        : provider === "aws"
+        ? "Fetching official AWS Bedrock Pricing rates..."
         : "Fetching official Azure Retail Prices API meters...",
       "Reconciling multi-tier attribution & mathematical invariants...",
     ];
@@ -719,7 +741,7 @@ export const SectionTokenEconomics: React.FC<SectionTokenEconomicsProps> = ({
                   Refreshing Telemetry...
                 </span>
                 <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-medium bg-slate-100 text-slate-600 border border-slate-200">
-                  {provider === "gcp" ? "GCP Billing Catalog" : "Azure Retail Prices"}
+                  {provider === "gcp" ? "GCP Billing Catalog" : provider === "aws" ? "AWS Bedrock Pricing" : "Azure Retail Prices"}
                 </span>
               </div>
               <p className="text-xs text-slate-500 mt-1 truncate">
@@ -964,7 +986,7 @@ export const SectionTokenEconomics: React.FC<SectionTokenEconomicsProps> = ({
 
               <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-medium bg-slate-100 text-slate-600 border border-slate-200">
                 Official Rate Meters:{" "}
-                {provider === "gcp" ? "GCP Billing Catalog" : "Azure Retail Prices"}
+                {provider === "gcp" ? "GCP Billing Catalog" : provider === "aws" ? "AWS Bedrock Pricing" : "Azure Retail Prices"}
               </span>
             </div>
 
@@ -1013,6 +1035,11 @@ export const SectionTokenEconomics: React.FC<SectionTokenEconomicsProps> = ({
         </div>
       </div>
 
+      {/* AWS AI Token FinOps (Bedrock Runtime, Mantle, Pricing & Optimization) */}
+      {provider === "aws" && Boolean(awsConnId) && (
+        <AwsAiTokenFinopsPanel connectionId={awsConnId} />
+      )}
+
       {/* 2. Benchmark Preview Warning Notice (When Active) */}
       {(showBenchmarkPreview || isSimulationBenchmark) && (
         <div className="p-3.5 rounded-xl bg-indigo-50/70 border border-indigo-200 text-xs text-indigo-900 flex items-center justify-between gap-3">
@@ -1020,7 +1047,7 @@ export const SectionTokenEconomics: React.FC<SectionTokenEconomicsProps> = ({
             <span className="w-2 h-2 rounded-full bg-indigo-600 shrink-0" />
             <p>
               <strong>Benchmark Simulation Notice:</strong> The figures below represent illustrative workload benchmarks calculated deterministically with official{" "}
-              {provider === "gcp" ? "Google Cloud" : "Microsoft Azure"} list rates. They do not contaminate real connected telemetry.
+              {provider === "gcp" ? "Google Cloud" : provider === "aws" ? "Amazon Web Services" : "Microsoft Azure"} list rates. They do not contaminate real connected telemetry.
             </p>
           </div>
           {showBenchmarkPreview && (
@@ -1223,18 +1250,44 @@ export const SectionTokenEconomics: React.FC<SectionTokenEconomicsProps> = ({
               <div>
                 <h4 className="text-xs font-bold text-navy-950 uppercase tracking-wider flex items-center gap-2">
                   <span>
-                    How to Enable Live {provider === "gcp" ? "Vertex AI" : "Azure OpenAI"} Telemetry
+                    How to Enable Live{" "}
+                    {provider === "gcp"
+                      ? "Vertex AI"
+                      : provider === "aws"
+                      ? "Amazon Bedrock"
+                      : "Azure OpenAI"}{" "}
+                    Telemetry
                   </span>
                   <span className="px-1.5 py-0.2 rounded text-[10px] font-semibold bg-amber-100 text-amber-800">
                     Setup Guide
                   </span>
                 </h4>
                 <p className="text-xs text-slate-600 mt-0.5">
-                  {data?.status_message ||
-                    (provider === "gcp"
-                      ? "Vertex AI token logging must be routed to Cloud Logging sinks to observe granular prompt and completion volumes."
-                      : "Azure Monitor Diagnostic Settings must be enabled to collect and route token consumption to Log Analytics.")}
+                  {provider === "aws" && bedrockObs
+                    ? `${bedrockObs.status_message} (Operational metadata only; zero prompts or responses stored.)`
+                    : data?.status_message ||
+                      (provider === "gcp"
+                        ? "Vertex AI token logging must be routed to Cloud Logging sinks to observe granular prompt and completion volumes."
+                        : provider === "aws"
+                        ? "Amazon Bedrock Model Invocation Logging to CloudWatch Logs (/aws/bedrock/finops-telemetry) and AWS/Bedrock CloudWatch metrics must be enabled to observe granular token consumption."
+                        : "Azure Monitor Diagnostic Settings must be enabled to collect and route token consumption to Log Analytics.")}
                 </p>
+                {provider === "aws" && bedrockObs && (
+                  <div className="mt-2 flex flex-wrap gap-2 text-[11px] font-mono text-slate-700">
+                    <span className="px-2 py-0.5 rounded bg-white border border-amber-200">
+                      Source: {bedrockObs.telemetry_source}
+                    </span>
+                    <span className="px-2 py-0.5 rounded bg-white border border-amber-200">
+                      Requests: {bedrockObs.total_requests}
+                    </span>
+                    <span className="px-2 py-0.5 rounded bg-white border border-amber-200">
+                      Input Tokens: {bedrockObs.total_input_tokens ?? 0}
+                    </span>
+                    <span className="px-2 py-0.5 rounded bg-white border border-amber-200">
+                      Output Tokens: {bedrockObs.total_output_tokens ?? 0}
+                    </span>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -1530,7 +1583,7 @@ export const SectionTokenEconomics: React.FC<SectionTokenEconomicsProps> = ({
                   )}
                   <Database className="w-3.5 h-3.5 text-brand-600" />
                   <span>
-                    {provider === "azure" ? "Subscription: " : "Project: "}
+                    {provider === "azure" ? "Subscription: " : provider === "aws" ? "Account: " : "Project: "}
                     {scopeName}
                   </span>
                 </div>
@@ -1642,6 +1695,8 @@ export const SectionTokenEconomics: React.FC<SectionTokenEconomicsProps> = ({
               Deterministic unit pricing from{" "}
               {provider === "gcp"
                 ? "Google Cloud Billing Catalog API"
+                : provider === "aws"
+                ? "AWS Price List / Bedrock Pricing"
                 : "Azure Retail Prices API"}{" "}
               (per 1,000,000 tokens).
             </p>
@@ -1680,6 +1735,8 @@ export const SectionTokenEconomics: React.FC<SectionTokenEconomicsProps> = ({
                     <td className="py-2.5 px-4 font-sans text-slate-500 text-[11px]">
                       {provider === "gcp"
                         ? "Google Cloud Billing Catalog"
+                        : provider === "aws"
+                        ? "AWS Bedrock Pricing (Public Tier)"
                         : "Azure Retail Prices API (Public Tier)"}
                     </td>
                     <td className="py-2.5 px-4">

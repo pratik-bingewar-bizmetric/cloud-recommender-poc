@@ -25,6 +25,10 @@ import {
 } from "@/lib/api";
 import { WorkloadPermissionsResponse } from "@/types/accessRequests";
 import { AccessRequestModal } from "@/components/access/AccessRequestModal";
+import {
+  RequestAccessButton,
+  RequestAllMissingPermissionsButton,
+} from "@/components/access/RequestAccessButton";
 import { formatDeterministicDateTime } from "@/lib/dateTimeFormat";
 import {
   AlertTriangle,
@@ -589,13 +593,31 @@ export function DatabricksJobDetailsModal({
                       </button>
                       {permissionsData &&
                         permissionsData.restricted_capabilities.some((f) => f.request_eligible) && (
-                          <button
-                            type="button"
-                            onClick={() => setIsAccessModalOpen(true)}
-                            className="min-h-[40px] px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold"
-                          >
-                            Request Access ({permissionsData.restricted_capabilities.filter((f) => f.request_eligible).length})
-                          </button>
+                          <>
+                            <RequestAllMissingPermissionsButton
+                              connectionId={connectionId}
+                              provider={permissionsData.provider}
+                              workloadId={job.job_id}
+                              workloadName={job.job_name}
+                              capabilities={permissionsData.restricted_capabilities
+                                .filter((f) => f.request_eligible && !f.active_request_id)
+                                .map((f) => f.capability)}
+                              approverEmail={permissionsData.owner_resolution.access_approver_email}
+                              onSuccess={() => {
+                                void checkWorkloadAccess(job.job_id, {
+                                  connection_id: connectionId,
+                                  workspace_id: workspaceId,
+                                }).then(setPermissionsData);
+                              }}
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setIsAccessModalOpen(true)}
+                              className="min-h-[36px] px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 text-xs font-semibold"
+                            >
+                              Customize ({permissionsData.restricted_capabilities.filter((f) => f.request_eligible).length})
+                            </button>
+                          </>
                         )}
                     </div>
                   </div>
@@ -616,14 +638,28 @@ export function DatabricksJobDetailsModal({
                             key={cap.capability}
                             className="p-2.5 rounded-lg border border-slate-200 bg-white flex items-start justify-between gap-2 text-xs"
                           >
-                            <div className="min-w-0">
+                            <div className="min-w-0 space-y-1.5">
                               <div className="font-semibold text-slate-900">{cap.label}</div>
                               <div className="text-[11px] text-slate-500">{cap.user_message}</div>
-                              {cap.active_request_id && (
-                                <div className="text-[10px] font-semibold text-indigo-700 mt-0.5">
-                                  Access request active ({cap.active_request_status})
-                                </div>
-                              )}
+                              <RequestAccessButton
+                                connectionId={connectionId}
+                                provider={permissionsData.provider}
+                                workloadId={job.job_id}
+                                workloadName={job.job_name}
+                                capability={cap.capability}
+                                requiredPermission={cap.required_permission}
+                                availabilityStatus={cap.availability_status}
+                                approverName={permissionsData.owner_resolution.access_approver_name}
+                                approverEmail={permissionsData.owner_resolution.access_approver_email}
+                                activeRequestId={cap.active_request_id}
+                                activeRequestStatus={cap.active_request_status}
+                                onSuccess={() => {
+                                  void checkWorkloadAccess(job.job_id, {
+                                    connection_id: connectionId,
+                                    workspace_id: workspaceId,
+                                  }).then(setPermissionsData);
+                                }}
+                              />
                             </div>
                             <span
                               className={`shrink-0 px-2 py-0.5 rounded text-[10px] font-semibold ${

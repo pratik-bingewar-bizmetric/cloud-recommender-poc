@@ -873,6 +873,7 @@ class AwsConnectivityService:
         secret_access_key: str | None = None,
         session_token: str | None = None,
         connection_name: str = "AWS Production",
+        include_discovery: bool = True,
     ) -> AwsTestConnectionResponse:
         """Validate credentials and probe 8 core AWS services without saving to database."""
         _ = external_id
@@ -948,51 +949,64 @@ class AwsConnectivityService:
         verified_arn = f"arn:aws:iam::{clean_account}:caller"
 
         async with httpx.AsyncClient(**self._get_client_kwargs(creds)) as client:
-            # 1. STS
+            # 1. STS (Mandatory identity & account scope verification)
             sts_status, identity = await self.check_sts(client, creds, clean_region)
             services_status.append(sts_status)
             if identity:
                 verified_arn = identity.arn
+                if identity.account_id and identity.account_id != clean_account:
+                    sts_status = AwsServiceStatus(
+                        service="sts",
+                        service_name="AWS STS",
+                        api_endpoint=f"sts.{clean_region}.amazonaws.com",
+                        status=AwsServiceConnectivityState.AUTHENTICATION_FAILED,
+                        message=(
+                            f"Authenticated AWS account ({identity.account_id}) does not match "
+                            f"expected account ({clean_account})."
+                        ),
+                    )
+                    services_status[0] = sts_status
 
-            # 2. IAM
-            iam_status, _ = await self.check_iam(client, creds)
-            services_status.append(iam_status)
+            if include_discovery:
+                # 2. IAM
+                iam_status, _ = await self.check_iam(client, creds)
+                services_status.append(iam_status)
 
-            # 3. EC2 & Regions
-            ec2_status, _ = await self.check_ec2(client, creds, clean_region)
-            services_status.append(ec2_status)
+                # 3. EC2 & Regions
+                ec2_status, _ = await self.check_ec2(client, creds, clean_region)
+                services_status.append(ec2_status)
 
-            # 4. S3
-            s3_status, _ = await self.check_s3(client, creds, clean_region)
-            services_status.append(s3_status)
+                # 4. S3
+                s3_status, _ = await self.check_s3(client, creds, clean_region)
+                services_status.append(s3_status)
 
-            # 5. Lambda
-            lambda_status, _ = await self.check_lambda(client, creds, clean_region)
-            services_status.append(lambda_status)
+                # 5. Lambda
+                lambda_status, _ = await self.check_lambda(client, creds, clean_region)
+                services_status.append(lambda_status)
 
-            # 6. RDS
-            rds_status, _ = await self.check_rds(client, creds, clean_region)
-            services_status.append(rds_status)
+                # 6. RDS
+                rds_status, _ = await self.check_rds(client, creds, clean_region)
+                services_status.append(rds_status)
 
-            # 7. CloudWatch
-            cw_status, _ = await self.check_cloudwatch(client, creds, clean_region)
-            services_status.append(cw_status)
+                # 7. CloudWatch
+                cw_status, _ = await self.check_cloudwatch(client, creds, clean_region)
+                services_status.append(cw_status)
 
-            # 8. Cost Explorer
-            ce_status = await self.check_cost_explorer(client, creds)
-            services_status.append(ce_status)
+                # 8. Cost Explorer
+                ce_status = await self.check_cost_explorer(client, creds)
+                services_status.append(ce_status)
 
-            # 9. ECS
-            ecs_status, _ = await self.check_ecs(client, creds, clean_region)
-            services_status.append(ecs_status)
+                # 9. ECS
+                ecs_status, _ = await self.check_ecs(client, creds, clean_region)
+                services_status.append(ecs_status)
 
-            # 10. EKS
-            eks_status, _ = await self.check_eks(client, creds, clean_region)
-            services_status.append(eks_status)
+                # 10. EKS
+                eks_status, _ = await self.check_eks(client, creds, clean_region)
+                services_status.append(eks_status)
 
-            # 11. AWS Price List Service
-            pricing_status = await self.check_pricing(client, creds)
-            services_status.append(pricing_status)
+                # 11. AWS Price List Service
+                pricing_status = await self.check_pricing(client, creds)
+                services_status.append(pricing_status)
 
         # Evaluate overall status
         success_count = sum(
@@ -1041,11 +1055,22 @@ class AwsConnectivityService:
         clean_region = self.auth_service.validate_region(default_region)
 
         if not creds:
+            parsed = self.auth_service.parse_profile_credentials("finops-dev")
+            ak = parsed.get("aws_access_key_id") or os.environ.get("AWS_ACCESS_KEY_ID", "")
+            sk = parsed.get("aws_secret_access_key") or os.environ.get("AWS_SECRET_ACCESS_KEY", "")
+            st = parsed.get("aws_session_token") or os.environ.get("AWS_SESSION_TOKEN")
+            if not ak or not sk:
+                raise AwsAuthenticationError(
+                    "AWS session credentials for profile 'finops-dev' could not be resolved.",
+                    "AUTHENTICATION_EXPIRED",
+                )
             creds = AwsCredentials(
-                access_key_id="AKIAIOSFODNN7EXAMPLE",
-                secret_access_key="wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+                access_key_id=ak,
+                secret_access_key=sk,
+                session_token=st,
                 account_id=clean_account,
                 auth_method="profile",
+                ca_bundle=parsed.get("ca_bundle"),
             )
 
         resources: list[AwsResourceItem] = []

@@ -143,8 +143,8 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
 
   // 1. Select Account Action: validates metadata and routes directly to Configuration
   const handleSelectAccount = async (conn: CloudConnection) => {
-    setActiveConnectionId(conn.id);
     setActiveValidatingConnId(conn.id);
+    setValidationError(null);
     setValidationStep("validating");
 
     try {
@@ -155,6 +155,14 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
       });
       if (!res.success) {
         setValidationStep("failed");
+        setConnections((prev) =>
+          prev.map((item) =>
+            item.id === conn.id ? { ...item, status: res.status || "auth_failed" } : item
+          )
+        );
+        if (activeConnectionId === conn.id) {
+          setActiveConnectionId("");
+        }
         setValidationError(
           res.details
             ? `Validation failed: ${res.details}`
@@ -162,10 +170,24 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
         );
         return;
       }
+      setConnections((prev) =>
+        prev.map((item) =>
+          item.id === conn.id
+            ? { ...item, status: "connected", last_verified_at: res.validated_at }
+            : item
+        )
+      );
+      setActiveConnectionId(conn.id);
       setValidationStep("connected");
-      onConnectionSelected(conn, res);
+      onConnectionSelected(
+        { ...conn, status: "connected", last_verified_at: res.validated_at },
+        res
+      );
     } catch (err) {
       setValidationStep("failed");
+      if (activeConnectionId === conn.id) {
+        setActiveConnectionId("");
+      }
       setValidationError(
         err instanceof Error ? `Validation failed: ${err.message}` : "Validation failed: backend unreachable."
       );
@@ -503,9 +525,19 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
         <div className="p-4 rounded-xl bg-white border border-slate-200 shadow-sm space-y-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2.5">
-              <Loader2 className="w-4 h-4 animate-spin text-brand-600" />
+              {validationStep === "failed" ? (
+                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+              ) : validationStep === "connected" ? (
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+              ) : (
+                <Loader2 className="w-4 h-4 animate-spin text-brand-600 shrink-0" />
+              )}
               <span className="font-bold text-xs text-navy-900">
-                Verifying cloud access probe for: {activeValidatingConnId}...
+                {validationStep === "failed"
+                  ? `Cloud access probe failed for: ${activeValidatingConnId}`
+                  : validationStep === "connected"
+                  ? `Cloud access verified for: ${activeValidatingConnId}`
+                  : `Verifying cloud access probe for: ${activeValidatingConnId}...`}
               </span>
             </div>
             {validationStep === "failed" && (
@@ -557,8 +589,8 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
         </div>
       )}
 
-      {/* Account Cards Grid — Section 3: Azure Account Cards & Service Integrations */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+      {/* Account Cards Grid — Responsive full-width multi-column layout */}
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-5">
         {filteredConnections.map((conn) => {
           const isActive = conn.id === activeConnectionId;
           const isAzure = conn.provider === "azure";
@@ -625,10 +657,30 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
                   </div>
 
                   <div className="flex items-center gap-1.5 shrink-0">
-                    {isActive ? (
+                    {isValidatingThis && validationStep === "validating" ? (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-800 border border-blue-200">
+                        <Loader2 className="w-3 h-3 animate-spin" />
+                        <span>Validating</span>
+                      </span>
+                    ) : isValidatingThis && validationStep === "failed" ? (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-200">
+                        <AlertCircle className="w-3 h-3" />
+                        <span>Connection Failed</span>
+                      </span>
+                    ) : isActive && conn.status === "connected" ? (
                       <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
                         <Check className="w-3 h-3" />
                         <span>Active Account</span>
+                      </span>
+                    ) : conn.status === "auth_failed" ? (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
+                        <AlertCircle className="w-3 h-3" />
+                        <span>Authentication Expired</span>
+                      </span>
+                    ) : conn.status === "permission_denied" ? (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
+                        <AlertCircle className="w-3 h-3" />
+                        <span>Permission Restricted</span>
                       </span>
                     ) : (
                       <span className="px-2.5 py-0.5 rounded-full text-[10px] font-medium bg-slate-100 text-slate-600">

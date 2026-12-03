@@ -23,6 +23,10 @@ from cloud_recommender.api.routes.workload_optimization import (
 from cloud_recommender.api.routes.access_requests import (
     router as access_requests_router,
 )
+from cloud_recommender.api.routes.microsoft_auth import (
+    callback_router as microsoft_auth_callback_router,
+    router as microsoft_auth_router,
+)
 from cloud_recommender.core.auth import enforce_route_policy
 
 api_v1_router = APIRouter()
@@ -76,3 +80,7 @@ api_v1_router.include_router(notifications_router, dependencies=auth_deps)
 # Unified Multi-Cloud Workload Optimization & Access Request Management (Phase D9)
 api_v1_router.include_router(workload_optimization_router, dependencies=auth_deps)
 api_v1_router.include_router(access_requests_router, dependencies=auth_deps)
+
+# Optional Microsoft Organizational SSO (Phase D9.3)
+api_v1_router.include_router(microsoft_auth_callback_router)
+api_v1_router.include_router(microsoft_auth_router, dependencies=auth_deps)

@@ -156,12 +156,13 @@ class AwsCostExplorerService:
         filter_dict: dict[str, Any] | None = None,
         max_pages: int = 5,
         budget_guard: AwsBudgetGuard | None = None,
+        metrics: list[str] | None = None,
     ) -> dict[str, Any]:
         """Fetch cost and usage records with safe multi-page pagination and transport-level budget guard."""
         payload: dict[str, Any] = {
             "TimePeriod": {"Start": start_date, "End": end_date},
             "Granularity": granularity.value,
-            "Metrics": [metric.value],
+            "Metrics": metrics or [metric.value],
         }
 
         if group_by:

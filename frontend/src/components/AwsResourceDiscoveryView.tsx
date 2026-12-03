@@ -23,6 +23,7 @@ import {
   getAwsServicesStatus,
   getAwsSyncHealth,
 } from "@/lib/api";
+import { MultiCloudAccessPanel } from "@/components/access/MultiCloudAccessPanel";
 import {
   Server,
   Database,
@@ -245,6 +246,12 @@ export const AwsResourceDiscoveryView: React.FC = () => {
 
   return (
     <div className="space-y-6">
+      {/* Phase D9.3: AWS Workload Permissions & One-Click Access Requests */}
+      <MultiCloudAccessPanel
+        provider="aws"
+        title="AWS Workload Permissions & One-Click Access Requests"
+      />
+
       {/* Top Banner / Account Identity */}
       <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs space-y-4">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-slate-100">

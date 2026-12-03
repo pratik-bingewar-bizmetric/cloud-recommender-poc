@@ -1977,6 +1977,8 @@ class AccessRequestModel(Base):
     requester_user_id: Mapped[str] = mapped_column(String(128), nullable=False)
     requester_name: Mapped[str] = mapped_column(String(256), nullable=False)
     requester_email: Mapped[str] = mapped_column(String(320), nullable=False)
+    sender_email: Mapped[str | None] = mapped_column(String(320), nullable=True)
+    sender_name: Mapped[str | None] = mapped_column(String(256), nullable=True)
     identity_requiring_access: Mapped[str] = mapped_column(String(256), nullable=False)
     approver_name: Mapped[str | None] = mapped_column(String(256), nullable=True)
     approver_email: Mapped[str | None] = mapped_column(String(320), nullable=True, index=True)
@@ -2049,6 +2051,7 @@ class AccessRequestEmailOutboxModel(Base):
         GUID, ForeignKey("access_requests.id", ondelete="CASCADE"), nullable=False, index=True
     )
     idempotency_key: Mapped[str] = mapped_column(String(160), nullable=False, unique=True)
+    sender_email: Mapped[str | None] = mapped_column(String(320), nullable=True)
     recipient_email: Mapped[str] = mapped_column(String(320), nullable=False)
     subject: Mapped[str] = mapped_column(String(512), nullable=False)
     body_text: Mapped[str] = mapped_column(Text, nullable=False)
@@ -2098,5 +2101,480 @@ class AccessRequestApprovalRecordModel(Base):
     reviewer_email: Mapped[str] = mapped_column(String(320), nullable=False)
     comments: Mapped[str | None] = mapped_column(Text, nullable=True)
     decided_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class MicrosoftAccountConnectionModel(Base):
+    """Per-user delegated Microsoft 365 account connection for Graph Mail.Send (Phase D9.3)."""
+
+    __tablename__ = "microsoft_account_connections"
+    __table_args__ = (UniqueConstraint("owner_key", name="uq_ms_account_conn_owner"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
+    owner_key: Mapped[str] = mapped_column(String(256), nullable=False, index=True)
+    finops_user_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    finops_tenant_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    ms_oid: Mapped[str] = mapped_column(String(128), nullable=False)
+    ms_tid: Mapped[str] = mapped_column(String(128), nullable=False)
+    display_name: Mapped[str] = mapped_column(String(256), nullable=False)
+    email: Mapped[str] = mapped_column(String(320), nullable=False)
+    organization: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    scopes_json: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    mail_send_authorized: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    connection_status: Mapped[str] = mapped_column(String(32), nullable=False, default="connected")
+    encryption_kid: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    encrypted_access_token: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    encrypted_refresh_token: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    token_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_connected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_refreshed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    disconnected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
+    )
+
+
+class MicrosoftOAuthStateModel(Base):
+    """Single-use OAuth2 state + PKCE + nonce store binding login to FinOps user."""
+
+    __tablename__ = "microsoft_oauth_states"
+
+    state: Mapped[str] = mapped_column(String(128), primary_key=True)
+    nonce: Mapped[str] = mapped_column(String(128), nullable=False)
+    code_verifier: Mapped[str] = mapped_column(String(256), nullable=False)
+    owner_key: Mapped[str] = mapped_column(String(256), nullable=False, index=True)
+    finops_user_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    finops_tenant_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    return_to: Mapped[str] = mapped_column(String(512), nullable=False)
+    pending_request_context_json: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class AwsObservabilityMetricPointModel(Base):
+    """Idempotent persisted AWS CloudWatch network/observability metric datapoint (Phase D9.6.2A)."""
+
+    __tablename__ = "aws_observability_metric_points"
+    __table_args__ = (
+        UniqueConstraint(
+            "owner_key",
+            "connection_id",
+            "region",
+            "resource_id",
+            "namespace",
+            "metric_name",
+            "dimensions_hash",
+            "bucket_timestamp",
+            "statistic",
+            name="uq_aws_obs_metric_point",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    owner_key: Mapped[str] = mapped_column(String(256), nullable=False, index=True)
+    connection_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    account_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    region: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    resource_id: Mapped[str] = mapped_column(String(256), nullable=False, index=True)
+    namespace: Mapped[str] = mapped_column(String(128), nullable=False)
+    metric_name: Mapped[str] = mapped_column(String(128), nullable=False)
+    dimensions_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    dimensions_json: Mapped[dict[str, str]] = mapped_column(JSON, nullable=False, default=dict)
+    bucket_timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    statistic: Mapped[str] = mapped_column(String(32), nullable=False)
+    unit: Mapped[str] = mapped_column(String(64), nullable=False)
+    value: Mapped[float | None] = mapped_column(Float, nullable=True)
+    data_source: Mapped[str] = mapped_column(String(64), nullable=False, default="aws_cloudwatch_sdk")
+    collection_status: Mapped[str] = mapped_column(String(64), nullable=False, default="LIVE")
+    collected_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class AwsCloudTrailEventModel(Base):
+    """Deduplicated AWS CloudTrail management event record (Phase D9.6.2A)."""
+
+    __tablename__ = "aws_cloudtrail_events"
+    __table_args__ = (
+        UniqueConstraint(
+            "owner_key",
+            "connection_id",
+            "region",
+            "event_id",
+            name="uq_aws_cloudtrail_event_dedup",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    owner_key: Mapped[str] = mapped_column(String(256), nullable=False, index=True)
+    connection_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    account_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    region: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    event_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    event_name: Mapped[str] = mapped_column(String(256), nullable=False)
+    event_source: Mapped[str] = mapped_column(String(256), nullable=False)
+    event_time: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
+    read_only: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    actor: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    error_code: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    resources_json: Mapped[list[dict[str, str]]] = mapped_column(JSON, nullable=False, default=list)
+    collected_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class AwsDatabaseResourceModel(Base):
+    """Normalized AWS database & Redshift Serverless resource metadata (Phase D9.6.2B)."""
+
+    __tablename__ = "aws_database_resources"
+    __table_args__ = (
+        UniqueConstraint(
+            "owner_key",
+            "connection_id",
+            "region",
+            "service",
+            "resource_type",
+            "resource_id",
+            name="uq_aws_db_resource",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    owner_key: Mapped[str] = mapped_column(String(140), nullable=False, index=True)
+    connection_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    account_id: Mapped[str] = mapped_column(String(32), nullable=False)
+    region: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    service: Mapped[str] = mapped_column(String(48), nullable=False, index=True)
+    resource_type: Mapped[str] = mapped_column(String(48), nullable=False)
+    resource_id: Mapped[str] = mapped_column(String(256), nullable=False)
+    resource_name: Mapped[str] = mapped_column(String(256), nullable=False)
+    resource_arn: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    parent_resource_id: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    status: Mapped[str] = mapped_column(String(48), nullable=False)
+    discovery_status: Mapped[str] = mapped_column(String(48), nullable=False)
+    metadata_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    tags_json: Mapped[list[dict[str, str]]] = mapped_column(JSON, nullable=False, default=list)
+    last_synced_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class AwsDatabaseRecoveryPointModel(Base):
+    """Normalized AWS database recovery point and snapshot metadata (Phase D9.6.2B)."""
+
+    __tablename__ = "aws_database_recovery_points"
+    __table_args__ = (
+        UniqueConstraint(
+            "owner_key",
+            "connection_id",
+            "region",
+            "service",
+            "item_type",
+            "item_id",
+            name="uq_aws_db_recovery_point",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    owner_key: Mapped[str] = mapped_column(String(140), nullable=False, index=True)
+    connection_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    account_id: Mapped[str] = mapped_column(String(32), nullable=False)
+    region: Mapped[str] = mapped_column(String(32), nullable=False)
+    service: Mapped[str] = mapped_column(String(48), nullable=False)
+    namespace_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    item_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    item_id: Mapped[str] = mapped_column(String(256), nullable=False)
+    status: Mapped[str | None] = mapped_column(String(48), nullable=True)
+    created_time: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    total_size_mb: Mapped[float | None] = mapped_column(Float, nullable=True)
+    metadata_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    last_synced_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class AwsGlueJobModel(Base):
+    """Normalized AWS Glue job metadata with strict argument redaction (Phase D9.6.2C)."""
+
+    __tablename__ = "aws_glue_jobs"
+    __table_args__ = (
+        UniqueConstraint(
+            "owner_key",
+            "connection_id",
+            "region",
+            "job_name",
+            name="uq_aws_glue_job",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    owner_key: Mapped[str] = mapped_column(String(140), nullable=False, index=True)
+    connection_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    account_id: Mapped[str] = mapped_column(String(32), nullable=False)
+    region: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    job_name: Mapped[str] = mapped_column(String(256), nullable=False)
+    command_name: Mapped[str] = mapped_column(String(64), nullable=False)
+    glue_version: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    worker_type: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    number_of_workers: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    max_capacity: Mapped[float | None] = mapped_column(Float, nullable=True)
+    role_arn: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    role_name: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    role_status: Mapped[str] = mapped_column(String(48), nullable=False)
+    safe_arguments_json: Mapped[dict[str, str]] = mapped_column(JSON, nullable=False, default=dict)
+    sensitive_arg_keys_json: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    tags_json: Mapped[dict[str, str]] = mapped_column(JSON, nullable=False, default=dict)
+    last_synced_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class AwsGlueJobRunModel(Base):
+    """Normalized AWS Glue job run metadata (Phase D9.6.2C)."""
+
+    __tablename__ = "aws_glue_job_runs"
+    __table_args__ = (
+        UniqueConstraint(
+            "owner_key",
+            "connection_id",
+            "region",
+            "job_name",
+            "run_id",
+            name="uq_aws_glue_job_run",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    owner_key: Mapped[str] = mapped_column(String(140), nullable=False, index=True)
+    connection_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    account_id: Mapped[str] = mapped_column(String(32), nullable=False)
+    region: Mapped[str] = mapped_column(String(32), nullable=False)
+    job_name: Mapped[str] = mapped_column(String(256), nullable=False)
+    run_id: Mapped[str] = mapped_column(String(256), nullable=False)
+    job_run_state: Mapped[str] = mapped_column(String(48), nullable=False)
+    started_on: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    completed_on: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    execution_time_seconds: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    worker_type: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    number_of_workers: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    dpu_seconds: Mapped[float | None] = mapped_column(Float, nullable=True)
+    attempt: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    error_message_redacted: Mapped[str | None] = mapped_column(Text, nullable=True)
+    last_synced_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class AwsGlueWorkflowModel(Base):
+    """Normalized AWS Glue workflow DAG & broken dependency metadata (Phase D9.6.2C)."""
+
+    __tablename__ = "aws_glue_workflows"
+    __table_args__ = (
+        UniqueConstraint(
+            "owner_key",
+            "connection_id",
+            "region",
+            "workflow_name",
+            name="uq_aws_glue_workflow",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    owner_key: Mapped[str] = mapped_column(String(140), nullable=False, index=True)
+    connection_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    account_id: Mapped[str] = mapped_column(String(32), nullable=False)
+    region: Mapped[str] = mapped_column(String(32), nullable=False)
+    workflow_name: Mapped[str] = mapped_column(String(256), nullable=False)
+    nodes_json: Mapped[list[dict[str, Any]]] = mapped_column(JSON, nullable=False, default=list)
+    edges_json: Mapped[list[dict[str, Any]]] = mapped_column(JSON, nullable=False, default=list)
+    broken_dependencies_json: Mapped[list[dict[str, Any]]] = mapped_column(JSON, nullable=False, default=list)
+    last_run_status: Mapped[str | None] = mapped_column(String(48), nullable=True)
+    last_synced_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class AwsLambdaFunctionModel(Base):
+    """Normalized AWS Lambda metadata (strictly allowlisted, zero env vars/code; Phase D9.6.2D)."""
+
+    __tablename__ = "aws_lambda_functions"
+    __table_args__ = (
+        UniqueConstraint(
+            "owner_key",
+            "connection_id",
+            "region",
+            "function_name",
+            name="uq_aws_lambda_fn",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    owner_key: Mapped[str] = mapped_column(String(140), nullable=False, index=True)
+    connection_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    account_id: Mapped[str] = mapped_column(String(32), nullable=False)
+    region: Mapped[str] = mapped_column(String(32), nullable=False)
+    function_name: Mapped[str] = mapped_column(String(256), nullable=False)
+    function_arn: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    runtime: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    memory_mb: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    timeout_seconds: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    architectures_json: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    last_modified: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    role_arn: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    role_name: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    role_status: Mapped[str] = mapped_column(String(48), nullable=False)
+    logging_config_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    cfn_stack_name: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    runtime_lifecycle_status: Mapped[str] = mapped_column(String(48), nullable=False)
+    last_synced_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class AwsS3BucketModel(Base):
+    """Normalized AWS S3 bucket metadata without object content inspection (Phase D9.6.2D)."""
+
+    __tablename__ = "aws_s3_buckets"
+    __table_args__ = (
+        UniqueConstraint("owner_key", "connection_id", "bucket_name", name="uq_aws_s3_bucket"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    owner_key: Mapped[str] = mapped_column(String(140), nullable=False, index=True)
+    connection_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    account_id: Mapped[str] = mapped_column(String(32), nullable=False)
+    bucket_name: Mapped[str] = mapped_column(String(256), nullable=False)
+    bucket_region: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    creation_date: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    versioning_status: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    encryption_algorithm: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    public_access_block_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    lifecycle_rules_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    storage_bytes: Mapped[float | None] = mapped_column(Float, nullable=True)
+    object_count: Mapped[float | None] = mapped_column(Float, nullable=True)
+    last_synced_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class AwsHistoricalResourceSignalModel(Base):
+    """Deduplicated historical metric-only & log-group lifecycle signals (Phase D9.6.2D)."""
+
+    __tablename__ = "aws_historical_resource_signals"
+    __table_args__ = (
+        UniqueConstraint(
+            "owner_key",
+            "connection_id",
+            "region",
+            "service",
+            "resource_id",
+            name="uq_aws_hist_signal",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    owner_key: Mapped[str] = mapped_column(String(140), nullable=False, index=True)
+    connection_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    account_id: Mapped[str] = mapped_column(String(32), nullable=False)
+    region: Mapped[str] = mapped_column(String(32), nullable=False)
+    service: Mapped[str] = mapped_column(String(48), nullable=False)
+    resource_id: Mapped[str] = mapped_column(String(256), nullable=False)
+    lifecycle_classification: Mapped[str] = mapped_column(String(64), nullable=False)
+    descriptor_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    retention_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    last_synced_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class AwsBedrockInvocationRecordModel(Base):
+    """Deduplicated Bedrock invocation operational metadata (ZERO prompts/responses; Phase T1)."""
+
+    __tablename__ = "aws_bedrock_invocation_records"
+    __table_args__ = (
+        UniqueConstraint(
+            "owner_key",
+            "connection_id",
+            "region",
+            "request_id",
+            name="uq_aws_bedrock_inv_dedup",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    owner_key: Mapped[str] = mapped_column(String(140), nullable=False, index=True)
+    connection_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    account_id: Mapped[str] = mapped_column(String(32), nullable=False)
+    region: Mapped[str] = mapped_column(String(32), nullable=False)
+    request_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    event_timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    model_id: Mapped[str] = mapped_column(String(256), nullable=False)
+    operation: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    input_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    output_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    cache_read_input_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    cache_write_input_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    estimated_cost_usd: Mapped[Decimal | None] = mapped_column(Numeric(12, 6), nullable=True)
+    pricing_status: Mapped[str] = mapped_column(String(32), nullable=False)
+    attribution_json: Mapped[dict[str, str]] = mapped_column(JSON, nullable=False, default=dict)
+    last_synced_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class AwsAiBillingSnapshotModel(Base):
+    """Persisted AWS AI historical billing snapshot from Cost Explorer (Phase T1.1)."""
+
+    __tablename__ = "aws_ai_billing_snapshots"
+    __table_args__ = (
+        UniqueConstraint(
+            "owner_key",
+            "connection_id",
+            "billing_period_start",
+            "service_name",
+            "usage_type",
+            "region",
+            name="uq_aws_ai_bill_snap",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    owner_key: Mapped[str] = mapped_column(String(140), nullable=False, index=True)
+    connection_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    account_id: Mapped[str] = mapped_column(String(32), nullable=False)
+    billing_period_start: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    billing_period_end: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    service_name: Mapped[str] = mapped_column(String(128), nullable=False)
+    usage_type: Mapped[str] = mapped_column(String(256), nullable=False)
+    model_alias: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    region: Mapped[str] = mapped_column(String(32), nullable=False)
+    unit: Mapped[str] = mapped_column(String(64), nullable=False)
+    usage_quantity: Mapped[Decimal] = mapped_column(Numeric(18, 6), nullable=False)
+    normalized_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    unblended_cost_usd: Mapped[Decimal] = mapped_column(Numeric(12, 6), nullable=False)
+    blended_cost_usd: Mapped[Decimal | None] = mapped_column(Numeric(12, 6), nullable=True)
+    currency: Mapped[str] = mapped_column(String(8), nullable=False, default="USD")
+    is_estimated: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    cost_category: Mapped[str] = mapped_column(String(48), nullable=False)
+    collected_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

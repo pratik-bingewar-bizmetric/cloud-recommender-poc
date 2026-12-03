@@ -24,7 +24,7 @@ import {
 } from "@/components/SectionCentralizedMonitoring";
 import { SectionMultiCloudCompare } from "@/components/SectionMultiCloudCompare";
 import { ConnectCloudView } from "@/components/ConnectCloudView";
-import { SettingsModal } from "@/components/SettingsModal";
+import { SettingsView } from "@/components/SettingsView";
 import { ConfigurationView } from "@/components/ConfigurationView";
 import { DatabricksWorkspaceDetailView } from "@/components/DatabricksWorkspaceDetailView";
 import { FinOpsCommandCenterView } from "@/components/FinOpsCommandCenterView";
@@ -123,9 +123,17 @@ function HomeContent() {
   const [architectStep, setArchitectStep] = useState<ArchitectStep>("requirements");
   const [architectMode, setArchitectMode] = useState<"step" | "all">("step");
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(false);
-  const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>("");
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const v = params.get("view");
+    if (v === "settings" || v === "access-requests") {
+      setActiveView(v);
+    }
+  }, [setActiveView]);
 
   const handleUpdateCloudScope = useCallback((newScope: CloudScope) => {
     updateCloudScope(newScope);
@@ -563,16 +571,23 @@ function HomeContent() {
             </div>
           </div>
 
-          <div className="hidden sm:flex items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-semibold">
+          <div className="flex items-center gap-2">
+            <span className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-semibold">
               <ShieldCheck className="w-4 h-4 text-emerald-600" />
               <span>Strictly Read-Only &bull; Zero-Execution Policy</span>
             </span>
+            <button
+              type="button"
+              onClick={() => setActiveView("settings")}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-navy-900 transition"
+            >
+              Settings
+            </button>
           </div>
         </header>
 
         {/* Onboarding View Body */}
-        <main className="flex-1 max-w-5xl w-full mx-auto px-4 py-6 sm:py-8">
+        <main className="flex-1 max-w-[1600px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
           <ConnectCloudView
             onConnectionSelected={async (conn) => {
               await switchConnection(conn);
@@ -612,7 +627,7 @@ function HomeContent() {
           setActiveFinOpsModule(mod);
           setActiveView("finops");
         }}
-        onOpenSettings={() => setIsSettingsOpen(true)}
+        onOpenSettings={() => setActiveView("settings")}
         isCollapsed={isSidebarCollapsed}
         onToggleCollapse={() => setIsSidebarCollapsed((prev) => !prev)}
         isMobileOpen={isMobileMenuOpen}
@@ -1175,16 +1190,17 @@ function HomeContent() {
               }
             />
           )}
+
+          {/* SCREEN 14: Unified Settings (General, Microsoft Account, Notifications) */}
+          {activeView === "settings" && (
+            <SettingsView
+              backendStatus={backendStatus}
+              targetRegion={targetRegion}
+              onOpenPushNotifications={() => setActiveView("monitoring")}
+            />
+          )}
         </main>
       </div>
-
-      {/* Platform Governance & Settings Modal */}
-      <SettingsModal
-        isOpen={isSettingsOpen}
-        onClose={() => setIsSettingsOpen(false)}
-        backendStatus={backendStatus}
-        targetRegion={targetRegion}
-      />
 
       {/* Global Scroll-to-Top Button */}
       <ScrollToTopButton />

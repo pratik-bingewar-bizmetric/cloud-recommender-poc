@@ -8,7 +8,7 @@
 ## 1. Per-Capability Evaluation
 
 `PermissionIntelligenceService` evaluates each workload capability independently (`workload_metadata`, `execution_history`, `source_code`, `compute_metrics`, `cost_attribution`) and classifies findings using explicit statuses:
-- `ACCESS_GRANTED`
+- `ACCESS_GRANTED` / `ACCESSIBLE` / `SOURCE_ACCESSIBLE` (normalized as available; added `SOURCE_ACCESSIBLE` in Phase D9.2)
 - `ACCESS_DENIED` (confirmed read restriction)
 - `AUTHENTICATION_REQUIRED`
 - `SOURCE_NOT_FOUND` (e.g., `RESOURCE_DOES_NOT_EXIST` — never auto-classified as `ACCESS_DENIED`)

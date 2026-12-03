@@ -104,12 +104,18 @@ USER_NON_GET_ENDPOINTS: frozenset[str] = frozenset(
         # Phase D9 — Unified Workload Optimization & Access Request Management
         f"{_ROUTES}.workload_optimization.check_workload_access",
         f"{_ROUTES}.access_requests.create_access_request",
+        f"{_ROUTES}.access_requests.one_click_access_request",
+        f"{_ROUTES}.access_requests.one_click_batch_access_request",
+        f"{_ROUTES}.access_requests.retry_email_access_request",
         f"{_ROUTES}.access_requests.approve_access_request",
         f"{_ROUTES}.access_requests.reject_access_request",
         f"{_ROUTES}.access_requests.request_more_information",
         f"{_ROUTES}.access_requests.remind_access_request",
         f"{_ROUTES}.access_requests.cancel_access_request",
         f"{_ROUTES}.access_requests.revalidate_access_request",
+        # Phase D9.3 — Optional Microsoft SSO for Delegated Graph Mail
+        f"{_ROUTES}.microsoft_auth.initiate_microsoft_login",
+        f"{_ROUTES}.microsoft_auth.disconnect_microsoft_account",
     }
 )
 

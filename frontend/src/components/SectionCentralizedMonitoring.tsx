@@ -14,6 +14,10 @@ import {
   MetricTimeSeries,
   SubscriptionOrProjectAnalysis,
 } from "@/types";
+import { AwsNetworkObservabilityPanel } from "@/components/monitoring/AwsNetworkObservabilityPanel";
+import { AwsDatabaseIntelligencePanel } from "@/components/monitoring/AwsDatabaseIntelligencePanel";
+import { AwsGlueIntelligencePanel } from "@/components/monitoring/AwsGlueIntelligencePanel";
+import { AwsComputeStoragePanel } from "@/components/monitoring/AwsComputeStoragePanel";
 import {
   ApiError,
   listAzureSubscriptions,
@@ -112,8 +116,8 @@ export function getSupportedGranularities(
           interval: "1m",
           supported: provider === "gcp",
           reason:
-            provider === "azure"
-              ? "1m over 24h exceeds Azure Monitor multi-metric query limits (max 1,440 points)"
+            provider !== "gcp"
+              ? `1m over 24h exceeds ${provider === "aws" ? "Amazon CloudWatch" : "Azure Monitor"} multi-metric query limits (max 1,440 points)`
               : undefined,
         },
         { interval: "5m", supported: true },
@@ -1561,6 +1565,16 @@ export function SectionCentralizedMonitoring({
           </div>
 
           {/* Top Recurring Errors Cluster Table */}
+          {provider === "aws" && currentConnection?.id && (
+            <>
+              <AwsNetworkObservabilityPanel connectionId={currentConnection.id} mode="network" />
+              <AwsDatabaseIntelligencePanel connectionId={currentConnection.id} />
+              <AwsGlueIntelligencePanel connectionId={currentConnection.id} />
+              <AwsComputeStoragePanel connectionId={currentConnection.id} />
+            </>
+          )}
+
+          {/* Top Recurring Errors Cluster Table */}
           <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs">
             <div className="flex items-center justify-between mb-3">
               <div>
@@ -2082,6 +2096,10 @@ export function SectionCentralizedMonitoring({
 
       {/* 10. SUB-TAB 6: Centralized Log Explorer */}
       {monitoringSubTab === "logs" && (
+        <div className="space-y-4">
+          {provider === "aws" && currentConnection?.id && (
+            <AwsNetworkObservabilityPanel connectionId={currentConnection.id} mode="logs" />
+          )}
         <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
             <div>
@@ -2211,6 +2229,7 @@ export function SectionCentralizedMonitoring({
               </div>
             </div>
           )}
+          </div>
         </div>
       )}
 
@@ -2220,6 +2239,7 @@ export function SectionCentralizedMonitoring({
           provider={provider}
           scopeId={selectedScopeId}
           scopeName={selectedScopeName}
+          connectionId={currentConnection?.id}
           timeWindow={timeWindow}
           metricInterval={metricInterval}
         />

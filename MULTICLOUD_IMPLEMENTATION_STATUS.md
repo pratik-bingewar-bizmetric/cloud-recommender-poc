@@ -53,6 +53,7 @@ Every tracked capability is evaluated against the following strict status defini
 | **Phase D6 Databricks AI Optimization & Groq** | **WORKING** (Multi-cloud contract readiness) | **IMPLEMENTED** (Live parity pending) | **WORKING** (Multi-cloud contract readiness) | **PARTIALLY WORKING** (18 deterministic recs & 9 complexity scores persisted on `2250283018608626`; Groq `openai/gpt-oss-120b` strict-JSON adapter & synthetic live Mode A verified [`3422` tokens, `5187 ms`], 5/5 D6/D7 tests passed) |
 | **Phase D7/D8 Financial Roadmap & Unified Job Modal UI** | **WORKING** (Multi-cloud contract readiness) | **IMPLEMENTED** (Live parity pending) | **WORKING** (Multi-cloud contract readiness) | **PARTIALLY WORKING** (`Jobs & Workflows` + `DatabricksJobDetailsModal` 6-tab UX, job-scoped APIs, compute count reconciliation, frontend build/typecheck/lint passed; Chrome DevTools capture pending `DevToolsActivePort`) |
 | **Phase N1 Cross-Platform Web Push Notifications** | **IMPLEMENTED** (Shared PWA/Outbox/VAPID) | **IMPLEMENTED** (Shared PWA/Outbox/VAPID) | **IMPLEMENTED** (Shared PWA/Outbox/VAPID) | **IMPLEMENTED** (`pywebpush` + VAPID, migration `0009`, `NotificationDeliveryWorker`, `sw-notifications.js` + `manifest.webmanifest`, `NotificationSettingsPanel` with 10s server test, 7/7 tests passed; mobile physical-device delivery pending approved HTTPS origin) |
+| **Phase T1, T1.1, T1.1A, T1.2 & T1.2A AWS AI Token Economics & Marketplace Billing** | **WORKING** (Azure OpenAI preserved) | **WORKING** (Databricks token economics preserved) | **WORKING** (GCP preserved) | **PARTIALLY WORKING** (Sept 2026 Live CE Sync **VERIFIED**: `2` calls, `$0.01`, `26` rows, `7` Marketplace models, `$67.95674245` raw / `$67.956745` persisted, `55,619,819` tokens, post-restart `persisted_cache` verified; **Playwright Browser UI Acceptance PASSED** via permitted system Chrome [`0` errors, desktop + mobile]; `48/48` backend + `19/19` frontend passed; Controlled inference unapproved/deferred) |
 | **Live Runtime Status** | **PARTIALLY WORKING** | **WORKING** (CLI) / **DIAGNOSED** (SP collision resolved) | **WORKING** (Auth, 7 Services & Discovery Live; Compute DEFERRED) | **WORKING** (HTTP 201 Connection Created, 11/11 Probes Verified Live, Durable PostgreSQL Persistence, Shared Monitoring Active) |
 
 ---
@@ -581,5 +582,124 @@ Every tracked capability is evaluated against the following strict status defini
 - **Unified Workload & Permission Intelligence:** Implemented provider capability matrix (`GET /api/v1/workload-optimization/capabilities`), multi-cloud adapters (Databricks, Azure, AWS, GCP), `PermissionIntelligenceService` (distinguishing `ACCESS_GRANTED`, `ACCESS_DENIED`, `SOURCE_NOT_FOUND`, `SOURCE_TYPE_UNSUPPORTED`, etc.), and `OwnerResolutionService` (never guessing emails).
 - **Enterprise Access Request Lifecycle:** Added PostgreSQL migration `2026_12_02_0010` (8 tables), `AccessRequestService`, `EmailNotificationService` (`mock`, `smtp`, `graph` outbox), Owner Approval Portal (`AccessRequestCenterView.tsx`), `AccessRequestModal.tsx`, in-modal permission availability in `DatabricksJobDetailsModal.tsx`, and Phase N1 Web Push integration.
 - **Verification:** `test_phase_d9_workload_access_requests.py` + `N1` + `D6` + `U3` (**19/19 passed** in 5.83s), `typecheck`, `lint`, `next build`, and **19/19 frontend test suites** passing. Live organizational SMTP/Graph mail delivery awaits approved relay/mailbox credentials.
+
+---
+
+## 10. Phase D9.2 — Real Multi-Cloud Workload Integration & Access Request Acceptance (2 December 2026)
+
+- **Live Databricks Normalization (`adapters.py`):** Included `DatabricksWorkspaceService().list_connections()` for active `dev`/`default` or matching `tenant_id`, excluded `is_standalone_sample` source records, and fixed compute/recommendation field mappings. `GET /api/v1/workload-optimization/workloads` returns **9** persisted AWS Databricks jobs (`databricks-finops-dev` / `2250283018608626`), **20** tasks, **21** compute snapshots, **18** deterministic recommendations, and **9/9** resolved owners (`omkar.masal@bizmetric.com`, `jatin.sukheja@bizmetric.com`, `madhivarman.allu@bizmetric.com`).
+- **Permission & Security Hardening:** Added `SOURCE_ACCESSIBLE` support in `PermissionIntelligenceService`, `EmailDeliveryStatus.MOCK_SIMULATED` (`"Simulated (Mock)"` badge in `AccessRequestCenterView.tsx`), anti-self-approval + tenant-scoped cross-user approver review in `AccessRequestService`, and `cloud_provider` forwarding to `WebPushNotificationService.enqueue_event()`.
+- **Verification:** Backend regression (`D9` + `D6` + `D4` + `D5` + `U3` + `U4` + `N1`: **38/38 passed** in `65.29s`), `typecheck` (0), `lint` (0), `npm --prefix frontend test` (**19/19 suites**), and `next build` (Exit 0). Authenticated workspace browser drill-down remains `NOT_YET_VERIFIED` (`sidebar_ready: false` during live AWS probe).
+
+---
+
+## 11. Phase D9.3 — Microsoft SSO and Universal One-Click Access Requests (2 December 2026)
+
+- **Optional Microsoft Organizational SSO & Delegated Graph Mail:** Implemented backend-managed OAuth2 Authorization Code + PKCE (`S256`) + `state` + `nonce` (`microsoft_sso_service.py`, `microsoft_auth.py`, Alembic `2026_12_02_0011`), AES-256-GCM encrypted token storage (`secret_vault.py`), silent token refresh, and delegated `POST https://graph.microsoft.com/v1.0/me/sendMail` (`saveToSentItems: true`, no arbitrary `From`, no localhost links for remote recipients).
+- **Settings Tab & Universal One-Click Access Requests:** Added dedicated **Settings** view (`SettingsView.tsx` with `General`, `Microsoft Account`, `Notifications`) in `Sidebar.tsx` and onboarding header; added `RequestAccessButton.tsx`, `MultiCloudAccessPanel.tsx`, `/api/v1/access-requests/one-click`, `/one-click-batch`, and `/{id}/retry-email` across Databricks, AWS, Azure, GCP, and `AccessRequestCenterView.tsx`.
+- **Security & Probe Fixes:** Removed `tenant_id in ("dev", "default")` blanket bypass in `adapters.py` and added 15s timeouts + failed-probe UI fix in `connection_manager.py`, `api.ts`, and `ConnectCloudView.tsx`.
+- **Verification:** `typecheck` (0), `lint` (0), `npm --prefix frontend test` (**19/19 suites**), `next build` (Exit 0), and backend `pytest` (`D9.3` + `D9` + `D6` + `D4` + `D5` + `U3` + `U4` + `N1`: **42/42 passed** in `66.06s`). Live Microsoft Entra sign-in and Outlook `Sent Items` delivery await IT/Admin Entra App Registration.
+
+---
+
+## 12. Phase D9.4.2 & D9.5.1 — AWS Live Recovery, Databricks Warehouse Isolation & Demo Readiness (3 December 2026)
+
+- **AWS Discovery, Cost & Monitoring Recovery:** Replaced hardcoded `"AKIAIOSFODNN7EXAMPLE"` / `"AKIA_PERSISTED_DEV"` fallbacks in `aws.py` (`_build_aws_credentials_from_record`) and `connectivity_service.py` (`discover_resources`) with live `finops-dev` profile resolution + corporate CA bundle; fixed `get_aws_findings` `Query(None)` bug; separated `estimated_monthly_cost` from `observed_monthly_spend` in `monitoring_service.py`. Live AWS Cost Explorer (`$5.96` MTD, `$62.36` prev month) and `44` real AWS resources (`eu-north-1`) verified.
+- **AWS Home, Configuration & Full-Width Connections:** Wired `LandingView.tsx` to `getAwsCostSummary` & `getAwsResources`, removed hardcoded Azure Retail Prices label & `"Multi-Scope Configuration"` button, updated `ConfigurationView.tsx` to show humanized status badges + live AWS resources, and widened Cloud Connection Management (`max-w-[1600px]`, `1/2/3/4` col responsive grid).
+- **AWS Databricks Warehouse & Terminology Isolation:** Fixed `sql_client.py` (`cloud` inference instead of hardcoded `"azure"`), `billing_ingestion_service.py` (workspace-scoped warehouse lookup instead of Azure `05ed10a52697a344` fallback), and `FinOpsCommandCenterView.tsx` / `DatabricksWorkspaceDetailView.tsx` provider terminology.
+- **Verification:** Backend `pytest` (`D9.4.2` + `U4` + `U3` + `D9.3` + `D9` + `D6` + `N1`: **34/34 passed** in `39.74s`), `typecheck` (0), `lint` (0), `npm --prefix frontend test` (**19/19 suites**), and `next build` (Exit 0).
+
+---
+
+## 13. Phase D9.6.2A — Verified AWS Observability and Network Intelligence Integration (3 December 2026)
+
+- **PostgreSQL Persistence & Migration:** Applied Alembic `2026_12_03_0012` (`aws_observability_metric_points` and `aws_cloudtrail_events` with composite deduplication constraints and tenant/owner isolation).
+- **Backend Observability Service, Allowlist & Routes:** Added `observability_service.py`, `schemas/aws_observability.py`, 5 read-only endpoints under `/api/v1/aws/observability/{network,logs,cloudtrail,bedrock,cost-plan}` in `aws.py`, and read-only actions (`ec2:DescribeVpcEndpoints`, `DescribeFlowLogs`, `DescribeNetworkInterfaces`, `cloudwatch:GetMetricStatistics`, `logs:*`, `cloudtrail:LookupEvents`, `bedrock:GetModelInvocationLoggingConfiguration`) to `operation_validator.py`.
+- **Frontend Monitoring & Bedrock UI:** Added `AwsNetworkObservabilityPanel.tsx`, `types/awsObservability.ts`, API client helpers in `api.ts`, and wired Overview / Log Explorer (`SectionCentralizedMonitoring.tsx`) + Bedrock Token Economics (`SectionTokenEconomics.tsx`).
+- **Reports & Verification:** Created `docs/PHASE_D9_6_2A_AWS_OBSERVABILITY_INTEGRATION_REPORT.md` and `docs/AWS_VERIFIED_DATA_SOURCE_ACCEPTANCE_MATRIX.md`. Verified `test_phase_d9_6_2a_aws_observability.py` (**6/6 passed**), `ruff check` (0), `mypy` (0 errors in 3 source files), `typecheck` (0), `lint` (0), `npm --prefix frontend test` (**19/19 suites**), `next build` (`NEXT_DIST_DIR=.next_verify`, Exit 0), and live `127.0.0.1:8000/health` + `/cost-plan` + `localhost:3000` (`200 OK`). Live `refresh=true` AWS calls currently return `401 AUTHENTICATION_EXPIRED` because the `finops-dev` `aws login` session expired.
+
+---
+
+## 14. Phase D9.6.2B — AWS Database and Redshift Serverless Intelligence (3 December 2026)
+
+- **PostgreSQL Persistence & Migration:** Applied Alembic `2026_12_03_0013` (`aws_database_resources` and `aws_database_recovery_points`, reusing `aws_observability_metric_points` for CloudWatch metrics).
+- **Backend Service, Allowlist & API:** Added `schemas/aws_databases.py`, `services/aws/database_service.py` (`AwsDatabaseIntelligenceService`), `GET /api/v1/aws/databases/intelligence` in `aws.py`, and read-only database actions in `operation_validator.py`.
+- **Frontend UI:** Added `types/awsDatabases.ts`, `getAwsDatabaseIntelligence` in `api.ts`, and `AwsDatabaseIntelligencePanel.tsx` mounted in `SectionCentralizedMonitoring.tsx`.
+- **Live Verification & Reports:** Created `docs/PHASE_D9_6_2B_AWS_DATABASE_INTEGRATION_REPORT.md` and `docs/AWS_DATABASE_LIVE_ACCEPTANCE_MATRIX.md`. Verified `pytest` (`D9.6.2B` + `D9.6.2A`: **10/10 passed**), `ruff check` (0), `mypy` (0), `typecheck` (0), `lint` (0), `19/19` frontend suites, `next build` (Exit 0), and live `GET /api/v1/aws/databases/intelligence` (`wgs=1`, `nss=1`, `rps=42`, `snaps=0`, `descs=9`, `chargedSec=True`, `findings=6`, `matrix=16`, plus `persisted_cache` verified).
+
+---
+
+## 15. Phase D9.6.2C — AWS Glue Workload Intelligence, Governance and Optimization (4 December 2026)
+
+- **PostgreSQL Persistence & Migration:** Applied Alembic `2026_12_03_0014` (`aws_glue_jobs`, `aws_glue_job_runs`, `aws_glue_workflows`).
+- **Backend Service, Allowlist & API:** Added `schemas/aws_glue.py`, `services/aws/glue_service.py` (`AwsGlueIntelligenceService`, `sanitize_glue_arguments`), `GET /api/v1/aws/glue/intelligence` in `aws.py`, and read-only `glue:*` + `iam:GetRole` actions in `operation_validator.py`.
+- **Frontend UI:** Added `types/awsGlue.ts`, `getAwsGlueIntelligence` in `api.ts`, and `AwsGlueIntelligencePanel.tsx` mounted in `SectionCentralizedMonitoring.tsx`.
+- **Live Verification & Reports:** Created `docs/PHASE_D9_6_2C_AWS_GLUE_INTEGRATION_REPORT.md` and `docs/AWS_GLUE_WORKLOAD_GOVERNANCE_REPORT.md`, and updated capability matrices. Verified `pytest` (`D9.6.2C` + `D9.6.2B` + `D9.6.2A`: **14/14 passed**), `ruff check` (0), `mypy` (0), `typecheck` (0), `lint` (0), `19/19` frontend suites, `next build` (Exit 0), and live `GET /api/v1/aws/glue/intelligence` (`jobs=4`, `triggers=10`, `ROLE_NOT_FOUND` for `glue-visual-ETL`, redacted `--sfPassword`/`--sfUser`/`--sfAccount`, `findings=6`, `recs=5`, `normalized=4`, plus `persisted_cache`).
+
+---
+
+## 16. Phase D9.6.2D — AWS Compute, Storage, Lambda and Governance Intelligence (4 December 2026)
+
+- **PostgreSQL Persistence & Migration:** Applied Alembic `2026_12_04_0015` (`aws_lambda_functions`, `aws_s3_buckets`, `aws_historical_resource_signals`).
+- **Backend Service, Allowlist & API:** Added `schemas/aws_compute_storage.py`, `services/aws/compute_storage_service.py` (`AwsComputeStorageLambdaService`, `evaluate_runtime_lifecycle`, `sanitize_lambda_metadata`), `GET /api/v1/aws/compute-storage/intelligence` in `aws.py`, and read-only `ec2:DescribeSnapshots` + `s3:GetBucket*` actions in `operation_validator.py`.
+- **Frontend UI:** Added `types/awsComputeStorage.ts`, `getAwsComputeStorageIntelligence` in `api.ts`, and `AwsComputeStoragePanel.tsx` mounted in `SectionCentralizedMonitoring.tsx`.
+- **Live Verification & Reports:** Created `docs/PHASE_D9_6_2D_AWS_COMPUTE_STORAGE_INTEGRATION_REPORT.md` and `docs/AWS_COMPUTE_AND_SERVERLESS_GOVERNANCE_REPORT.md`. Verified `pytest` (`D9.6.2D` + `D9.6.2C` + `D9.6.2B` + `D9.6.2A`: **18/18 passed**), `ruff check` (0), `mypy` (0), `typecheck` (0), `lint` (0), `19/19` frontend suites, `next build` (Exit 0), and live `GET /api/v1/aws/compute-storage/intelligence` (`ec2=0`, `ebs=0`, `snaps=0`, `histSignals=135`, `lambdas=8` [`python3.8`], `lambdaLGs=14`, `s3=23`, `findings=3`, plus `persisted_cache`).
+
+---
+
+## 17. Phase D9.6.2D.1 + D9.6.2E — AWS Governance Closure, Security Hardening & Final Acceptance (4 December 2026)
+
+- **Closed Gaps & Hardening:** Fixed MemoryDB endpoint (`memory-db.{region}.amazonaws.com`, `restrictions=[]`), audited `operation_validator.py` (zero wildcards, `14/14` prohibited mutations rejected), added Lambda `iam:GetRole` verification (`8/8` `ROLE_NOT_FOUND`), CloudFormation stack governance (`7` stacks, `0dade` `DELETE_FAILED` on `workspaceS3Bucket`), and S3 `data-demo` public access posture (`PUBLIC_ACCESS_BLOCK_DISABLED_PRIVATE_ACL`).
+- **Live Verification & Full Regression:** Restored live D9.6.2A endpoints (`/network`, `/logs`, `/cloudtrail`, `/bedrock`, `/cost-plan`), verified **61/61** backend regression tests (`25.72s`), `ruff check` (0), `mypy` (0), `typecheck` (0), `lint` (0), `19/19` frontend suites, `next build` (Exit 0), and `localhost:3000` + same-origin proxy (`200 OK`).
+- **Deliverables:** Created `docs/PHASE_D9_6_2D_1_AWS_GOVERNANCE_CLOSURE_REPORT.md`, `docs/PHASE_D9_6_2E_FINAL_AWS_ACCEPTANCE_REPORT.md`, `docs/AWS_COMPLETE_CAPABILITY_AND_DATA_AVAILABILITY_MATRIX.md`, `docs/AWS_EXTERNAL_CONFIGURATION_AND_REMEDIATION_REGISTER.md`, and `docs/AWS_READ_ONLY_AND_COST_GOVERNANCE_ACCEPTANCE_REPORT.md` (**CONDITIONAL GO**, Chrome CDP blocked by missing `DevToolsActivePort`).
+
+---
+
+## 18. Phase T1 — AWS AI Token Economics, Financial Intelligence and Token Optimization (4 December 2026)
+
+- **Shared Contracts, DB & Allowlist:** Applied Alembic `2026_12_04_0016` (`aws_bedrock_invocation_records`, zero prompts/responses), created `schemas/ai_token_finops.py` (`MultiCloudTokenUsageItem`, 13 `TokenDataAvailabilityState` values), and extended `operation_validator.py` with explicit read-only Bedrock/Agents/SageMaker actions (while keeping `bedrock:InvokeModel` & `Converse` blocked).
+- **AWS AI Service, Pricing & Optimization:** Created `services/aws/token_finops_service.py` (`AwsAiTokenFinOpsService`, `AWS_BEDROCK_PRICING_CATALOG`, `Decimal` pricing without cache double-counting, log/metric reconciliation, deterministic optimizations with `null` unquantified savings, and `AwsControlledInferenceAcceptancePlan`) + `GET /api/v1/aws/ai/token-economics` in `aws.py`.
+- **Frontend UI:** Added `types/awsTokenFinops.ts`, `getAwsAiTokenEconomics` in `api.ts`, and `AwsAiTokenFinopsPanel.tsx` mounted in `SectionTokenEconomics.tsx`.
+- **Verification & Deliverables:** Verified `pytest` (`39/39` passed across `T1` + `D9.6.2A–D.1`), `ruff check` (0), `mypy` (0), `typecheck` (0), `lint` (0), `19/19` frontend suites, `next build` (Exit 0), and live `GET /api/v1/aws/ai/token-economics?refresh=true` (`LOGGING_CONFIGURED_NO_USAGE_OBSERVED`, `eu-north-1` `fm=60`, `us-east-1` `fm=127`, `rates=5`, `hasPlan=True`). Created `docs/PHASE_T1_AWS_AI_TOKEN_INTELLIGENCE_REPORT.md`, `docs/AWS_AI_TOKEN_TELEMETRY_AVAILABILITY_MATRIX.md`, `docs/AWS_MODEL_PRICING_AND_COST_ATTRIBUTION_REPORT.md`, `docs/MULTICLOUD_TOKEN_OPTIMIZATION_ARCHITECTURE.md`, and `docs/AWS_CONTROLLED_INFERENCE_ACCEPTANCE_PLAN.md`.
+
+
+
+- **PostgreSQL Persistence & Migration:** Applied Alembic `2026_12_03_0013` (`aws_database_resources` and `aws_database_recovery_points`, reusing `aws_observability_metric_points` for CloudWatch metrics).
+- **Backend Service, Allowlist & API:** Added `schemas/aws_databases.py`, `services/aws/database_service.py` (`AwsDatabaseIntelligenceService`), `GET /api/v1/aws/databases/intelligence` in `aws.py`, and read-only database actions in `operation_validator.py`.
+- **Frontend UI:** Added `types/awsDatabases.ts`, `getAwsDatabaseIntelligence` in `api.ts`, and `AwsDatabaseIntelligencePanel.tsx` mounted in `SectionCentralizedMonitoring.tsx`.
+- **Live Verification & Reports:** Created `docs/PHASE_D9_6_2B_AWS_DATABASE_INTEGRATION_REPORT.md` and `docs/AWS_DATABASE_LIVE_ACCEPTANCE_MATRIX.md`. Verified `pytest` (`D9.6.2B` + `D9.6.2A`: **10/10 passed**), `ruff check` (0), `mypy` (0), `typecheck` (0), `lint` (0), `19/19` frontend suites, `next build` (Exit 0), and live `GET /api/v1/aws/databases/intelligence` (`wgs=1`, `nss=1`, `rps=42`, `snaps=0`, `descs=9`, `chargedSec=True`, `findings=6`, `matrix=16`, plus `persisted_cache` verified).
+
+
+
+- **PostgreSQL Persistence & Migration:** Applied Alembic `2026_12_03_0014` (`aws_glue_jobs`, `aws_glue_job_runs`, `aws_glue_workflows`).
+- **Backend Service, Allowlist & API:** Added `schemas/aws_glue.py`, `services/aws/glue_service.py` (`AwsGlueIntelligenceService`, `sanitize_glue_arguments`), `GET /api/v1/aws/glue/intelligence` in `aws.py`, and read-only `glue:*` + `iam:GetRole` actions in `operation_validator.py`.
+- **Frontend UI:** Added `types/awsGlue.ts`, `getAwsGlueIntelligence` in `api.ts`, and `AwsGlueIntelligencePanel.tsx` mounted in `SectionCentralizedMonitoring.tsx`.
+- **Live Verification & Reports:** Created `docs/PHASE_D9_6_2C_AWS_GLUE_INTEGRATION_REPORT.md` and `docs/AWS_GLUE_WORKLOAD_GOVERNANCE_REPORT.md`, and updated capability matrices. Verified `pytest` (`D9.6.2C` + `D9.6.2B` + `D9.6.2A`: **14/14 passed**), `ruff check` (0), `mypy` (0), `typecheck` (0), `lint` (0), `19/19` frontend suites, `next build` (Exit 0), and live `GET /api/v1/aws/glue/intelligence` (`jobs=4`, `triggers=10`, `ROLE_NOT_FOUND` for `glue-visual-ETL`, redacted `--sfPassword`/`--sfUser`/`--sfAccount`, `findings=6`, `recs=5`, `normalized=4`, plus `persisted_cache`).
+
+---
+
+## 16. Phase D9.6.2D — AWS Compute, Storage, Lambda and Governance Intelligence (4 December 2026)
+
+- **PostgreSQL Persistence & Migration:** Applied Alembic `2026_12_04_0015` (`aws_lambda_functions`, `aws_s3_buckets`, `aws_historical_resource_signals`).
+- **Backend Service, Allowlist & API:** Added `schemas/aws_compute_storage.py`, `services/aws/compute_storage_service.py` (`AwsComputeStorageLambdaService`, `evaluate_runtime_lifecycle`, `sanitize_lambda_metadata`), `GET /api/v1/aws/compute-storage/intelligence` in `aws.py`, and read-only `ec2:DescribeSnapshots` + `s3:GetBucket*` actions in `operation_validator.py`.
+- **Frontend UI:** Added `types/awsComputeStorage.ts`, `getAwsComputeStorageIntelligence` in `api.ts`, and `AwsComputeStoragePanel.tsx` mounted in `SectionCentralizedMonitoring.tsx`.
+- **Live Verification & Reports:** Created `docs/PHASE_D9_6_2D_AWS_COMPUTE_STORAGE_INTEGRATION_REPORT.md` and `docs/AWS_COMPUTE_AND_SERVERLESS_GOVERNANCE_REPORT.md`. Verified `pytest` (`D9.6.2D` + `D9.6.2C` + `D9.6.2B` + `D9.6.2A`: **18/18 passed**), `ruff check` (0), `mypy` (0), `typecheck` (0), `lint` (0), `19/19` frontend suites, `next build` (Exit 0), and live `GET /api/v1/aws/compute-storage/intelligence` (`ec2=0`, `ebs=0`, `snaps=0`, `histSignals=135`, `lambdas=8` [`python3.8`], `lambdaLGs=14`, `s3=23`, `findings=3`, plus `persisted_cache`).
+
+---
+
+## 17. Phase D9.6.2D.1 + D9.6.2E — AWS Governance Closure, Security Hardening & Final Acceptance (4 December 2026)
+
+- **Closed Gaps & Hardening:** Fixed MemoryDB endpoint (`memory-db.{region}.amazonaws.com`, `restrictions=[]`), audited `operation_validator.py` (zero wildcards, `14/14` prohibited mutations rejected), added Lambda `iam:GetRole` verification (`8/8` `ROLE_NOT_FOUND`), CloudFormation stack governance (`7` stacks, `0dade` `DELETE_FAILED` on `workspaceS3Bucket`), and S3 `data-demo` public access posture (`PUBLIC_ACCESS_BLOCK_DISABLED_PRIVATE_ACL`).
+- **Live Verification & Full Regression:** Restored live D9.6.2A endpoints (`/network`, `/logs`, `/cloudtrail`, `/bedrock`, `/cost-plan`), verified **61/61** backend regression tests (`25.72s`), `ruff check` (0), `mypy` (0), `typecheck` (0), `lint` (0), `19/19` frontend suites, `next build` (Exit 0), and `localhost:3000` + same-origin proxy (`200 OK`).
+- **Deliverables:** Created `docs/PHASE_D9_6_2D_1_AWS_GOVERNANCE_CLOSURE_REPORT.md`, `docs/PHASE_D9_6_2E_FINAL_AWS_ACCEPTANCE_REPORT.md`, `docs/AWS_COMPLETE_CAPABILITY_AND_DATA_AVAILABILITY_MATRIX.md`, `docs/AWS_EXTERNAL_CONFIGURATION_AND_REMEDIATION_REGISTER.md`, and `docs/AWS_READ_ONLY_AND_COST_GOVERNANCE_ACCEPTANCE_REPORT.md` (**CONDITIONAL GO**, Chrome CDP blocked by missing `DevToolsActivePort`).
+
+---
+
+## 18. Phase T1 — AWS AI Token Economics, Financial Intelligence and Token Optimization (4 December 2026)
+
+- **Shared Contracts, DB & Allowlist:** Applied Alembic `2026_12_04_0016` (`aws_bedrock_invocation_records`, zero prompts/responses), created `schemas/ai_token_finops.py` (`MultiCloudTokenUsageItem`, 13 `TokenDataAvailabilityState` values), and extended `operation_validator.py` with explicit read-only Bedrock/Agents/SageMaker actions (while keeping `bedrock:InvokeModel` & `Converse` blocked).
+- **AWS AI Service, Pricing & Optimization:** Created `services/aws/token_finops_service.py` (`AwsAiTokenFinOpsService`, `AWS_BEDROCK_PRICING_CATALOG`, `Decimal` pricing without cache double-counting, log/metric reconciliation, deterministic optimizations with `null` unquantified savings, and `AwsControlledInferenceAcceptancePlan`) + `GET /api/v1/aws/ai/token-economics` in `aws.py`.
+- **Frontend UI:** Added `types/awsTokenFinops.ts`, `getAwsAiTokenEconomics` in `api.ts`, and `AwsAiTokenFinopsPanel.tsx` mounted in `SectionTokenEconomics.tsx`.
+- **Verification & Deliverables:** Verified `pytest` (`39/39` passed across `T1` + `D9.6.2A–D.1`), `ruff check` (0), `mypy` (0), `typecheck` (0), `lint` (0), `19/19` frontend suites, `next build` (Exit 0), and live `GET /api/v1/aws/ai/token-economics?refresh=true` (`LOGGING_CONFIGURED_NO_USAGE_OBSERVED`, `eu-north-1` `fm=60`, `us-east-1` `fm=127`, `rates=5`, `hasPlan=True`). Created `docs/PHASE_T1_AWS_AI_TOKEN_INTELLIGENCE_REPORT.md`, `docs/AWS_AI_TOKEN_TELEMETRY_AVAILABILITY_MATRIX.md`, `docs/AWS_MODEL_PRICING_AND_COST_ATTRIBUTION_REPORT.md`, `docs/MULTICLOUD_TOKEN_OPTIMIZATION_ARCHITECTURE.md`, and `docs/AWS_CONTROLLED_INFERENCE_ACCEPTANCE_PLAN.md`.
 
 

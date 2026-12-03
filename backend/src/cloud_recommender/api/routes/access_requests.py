@@ -20,6 +20,9 @@ from cloud_recommender.schemas.access_requests import (
     AccessRequestListResponse,
     AccessRequestRevalidateResponse,
     AccessRequestTimelineEvent,
+    OneClickAccessRequestInput,
+    OneClickBatchAccessRequestInput,
+    OneClickBatchResponse,
 )
 from cloud_recommender.services.access_requests.access_request_service import (
     AccessRequestService,
@@ -56,6 +59,58 @@ async def create_access_request(
         owner_key=owner_key_for(user),
         tenant_id=user.tid or "default",
         payload=payload,
+    )
+
+
+@router.post("/one-click", response_model=AccessRequestDetail, status_code=status.HTTP_201_CREATED)
+async def one_click_access_request(
+    payload: OneClickAccessRequestInput,
+    user: CurrentUser,
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+    service: Annotated[AccessRequestService, Depends(get_access_request_service)],
+) -> AccessRequestDetail:
+    """One-click request access: server-side scope, permission, owner & email dispatch."""
+    return await service.one_click_access_request(
+        db,
+        user=user,
+        owner_key=owner_key_for(user),
+        tenant_id=user.tid or "default",
+        payload=payload,
+    )
+
+
+@router.post("/one-click-batch", response_model=OneClickBatchResponse, status_code=status.HTTP_201_CREATED)
+async def one_click_batch_access_request(
+    payload: OneClickBatchAccessRequestInput,
+    user: CurrentUser,
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+    service: Annotated[AccessRequestService, Depends(get_access_request_service)],
+) -> OneClickBatchResponse:
+    """Submit consolidated one-click access requests grouped by verified approver."""
+    return await service.one_click_batch_access_request(
+        db,
+        user=user,
+        owner_key=owner_key_for(user),
+        tenant_id=user.tid or "default",
+        payload=payload,
+    )
+
+
+@router.post("/{request_id}/retry-email", response_model=AccessRequestDetail)
+async def retry_email_access_request(
+    request_id: str,
+    user: CurrentUser,
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+    service: Annotated[AccessRequestService, Depends(get_access_request_service)],
+    use_microsoft_delegated: bool = Query(default=False),
+) -> AccessRequestDetail:
+    """Retry email delivery for an existing request without creating a duplicate request."""
+    return await service.retry_email(
+        db,
+        user=user,
+        owner_key=owner_key_for(user),
+        request_id=_parse_uuid(request_id),
+        use_microsoft_delegated=use_microsoft_delegated,
     )
 
 

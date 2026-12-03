@@ -362,8 +362,8 @@ class CentralizedMonitoringService:
             error_event_count=error_count,
             error_rate_percentage=error_rate_pct,
             telemetry_coverage_percentage=coverage_pct,
-            # Empty resource inventory must not imply zero historical expenditure when independent billing evidence is unavailable.
-            observed_monthly_spend=total_cost if (is_live and total_res > 0) else None,
+            # Keep catalog estimates separate from observed billed spend (Section 9).
+            observed_monthly_spend=total_cost if (is_live and total_res > 0 and request.provider != CloudProvider.AWS) else None,
             estimated_monthly_cost=total_cost,
             potential_monthly_savings=monthly_waste_savings,
             technical_debt_items_count=len(tech_debt_items),

@@ -25,6 +25,7 @@ APPROVED_AWS_READ_ONLY_ACTIONS: frozenset[str] = frozenset(
         "sts:GetCallerIdentity",
         # 2. AWS IAM (Identity and Access Management)
         "iam:ListRoles",
+        "iam:GetRole",
         "iam:GetAccountSummary",
         "iam:ListAccountAliases",
         # 3. AWS EC2 (Elastic Compute Cloud) - Strictly Describe* read-only
@@ -34,21 +35,89 @@ APPROVED_AWS_READ_ONLY_ACTIONS: frozenset[str] = frozenset(
         "ec2:DescribeRouteTables",
         "ec2:DescribeSecurityGroups",
         "ec2:DescribeVolumes",
+        "ec2:DescribeSnapshots",
         "ec2:DescribeInstances",
         "ec2:DescribeNatGateways",
+        "ec2:DescribeVpcEndpoints",
+        "ec2:DescribeFlowLogs",
+        "ec2:DescribeNetworkInterfaces",
         # 4. AWS S3 (Simple Storage Service) - Read-only bucket & discovery
         "s3:ListAllMyBuckets",
         "s3:ListBucket",
         "s3:ListObjectsV2",
         "s3:GetBucketLocation",
+        "s3:GetBucketVersioning",
+        "s3:GetBucketEncryption",
+        "s3:GetPublicAccessBlock",
+        "s3:GetLifecycleConfiguration",
+        "s3:GetBucketOwnershipControls",
+        "s3:GetBucketAcl",
+        "s3:GetBucketPolicyStatus",
+        # 4b. AWS CloudFormation - Read-only stack & event inspection
+        "cloudformation:DescribeStacks",
+        "cloudformation:DescribeStackResources",
+        "cloudformation:DescribeStackEvents",
         # 5. AWS Lambda - Read-only discovery
         "lambda:ListFunctions",
         "lambda:GetFunction",
-        # 6. AWS RDS (Relational Database Service) - Read-only discovery
+        # 6. AWS Databases (RDS, Aurora, DocumentDB, Redshift, Redshift Serverless, DynamoDB, ElastiCache, MemoryDB)
         "rds:DescribeDBInstances",
-        # 7. AWS CloudWatch (Monitoring) - Read-only metrics & telemetry
+        "rds:DescribeDBClusters",
+        "rds:DescribeDBSnapshots",
+        "rds:DescribeDBClusterSnapshots",
+        "docdb:DescribeDBClusters",
+        "docdb:DescribeDBClusterSnapshots",
+        "redshift:DescribeClusters",
+        "redshift:DescribeClusterSnapshots",
+        "elasticache:DescribeCacheClusters",
+        "elasticache:DescribeSnapshots",
+        "dynamodb:ListTables",
+        "memorydb:DescribeClusters",
+        "memorydb:DescribeSnapshots",
+        "redshift-serverless:ListWorkgroups",
+        "redshift-serverless:GetWorkgroup",
+        "redshift-serverless:ListNamespaces",
+        "redshift-serverless:GetNamespace",
+        "redshift-serverless:ListUsageLimits",
+        "redshift-serverless:ListRecoveryPoints",
+        "redshift-serverless:ListSnapshots",
+        "redshift-serverless:ListTagsForResource",
+        # 7. AWS CloudWatch (Monitoring) & CloudWatch Logs - Read-only metrics & telemetry
         "cloudwatch:ListMetrics",
         "cloudwatch:GetMetricData",
+        "cloudwatch:GetMetricStatistics",
+        "logs:DescribeLogGroups",
+        "logs:DescribeLogStreams",
+        "logs:FilterLogEvents",
+        "logs:GetLogEvents",
+        # 7b. AWS CloudTrail & Bedrock (Read-only audit & logging configuration)
+        "cloudtrail:LookupEvents",
+        "bedrock:GetModelInvocationLoggingConfiguration",
+        "bedrock:ListFoundationModels",
+        "bedrock:ListInferenceProfiles",
+        "bedrock:ListProvisionedModelThroughputs",
+        # SDK service endpoint is 'bedrock-agent', while IAM authorization prefix is 'bedrock'
+        "bedrock:ListAgents",
+        "bedrock:ListKnowledgeBases",
+        "bedrock-agent:ListAgents",
+        "bedrock-agent:ListKnowledgeBases",
+        "sagemaker:ListEndpoints",
+        # 7c. AWS Glue (Read-only ETL jobs, workflows, triggers, crawlers, sessions, catalog & tags)
+        "glue:ListJobs",
+        "glue:GetJobs",
+        "glue:GetJob",
+        "glue:GetJobRuns",
+        "glue:ListWorkflows",
+        "glue:GetWorkflow",
+        "glue:GetWorkflowRuns",
+        "glue:ListTriggers",
+        "glue:GetTrigger",
+        "glue:ListCrawlers",
+        "glue:GetCrawler",
+        "glue:ListSessions",
+        "glue:GetDatabases",
+        "glue:GetTables",
+        "glue:GetTags",
         # 8. AWS Cost Explorer - Read-only spend & forecast queries
         "ce:GetCostAndUsage",
         "ce:GetCostForecast",
@@ -92,6 +161,24 @@ EXPLICIT_MUTATION_ACTIONS: frozenset[str] = frozenset(
         "s3:deletebucket",
         "rds:createdbinstance",
         "rds:deletedbinstance",
+        "glue:startjobrun",
+        "glue:updatejob",
+        "lambda:invokefunction",
+        "lambda:updatefunctionconfiguration",
+        "logs:deleteloggroup",
+        "logs:putretentionpolicy",
+        "ec2:createflowlogs",
+        "cloudformation:updatestack",
+        "cloudformation:deletestack",
+        "s3:putbucketpolicy",
+        "redshift-serverless:updateworkgroup",
+        "bedrock:invokemodel",
+        "bedrock:invokemodelwithresponsestream",
+        "bedrock:converse",
+        "bedrock:conversestream",
+        "bedrock:putmodelinvocationloggingconfiguration",
+        "bedrock:createprovisionedmodelthroughput",
+        "sagemaker:invokeendpoint",
     }
 )
 
@@ -166,6 +253,20 @@ def _extract_rest_action(service: str, method: str, url: str) -> str:
 
     if service == "s3":
         if method.upper() == "GET":
+            if "ownershipControls" in query:
+                return "s3:GetBucketOwnershipControls"
+            if "acl" in query:
+                return "s3:GetBucketAcl"
+            if "policyStatus" in query:
+                return "s3:GetBucketPolicyStatus"
+            if "versioning" in query:
+                return "s3:GetBucketVersioning"
+            if "encryption" in query:
+                return "s3:GetBucketEncryption"
+            if "publicAccessBlock" in query:
+                return "s3:GetPublicAccessBlock"
+            if "lifecycle" in query:
+                return "s3:GetLifecycleConfiguration"
             if "location" in query:
                 return "s3:GetBucketLocation"
             if "list-type=2" in query or "prefix=" in query:
@@ -208,6 +309,24 @@ def _extract_rest_action(service: str, method: str, url: str) -> str:
             return "eks:DeleteCluster"
         return f"eks:Unknown{method.upper()}"
 
+    elif service == "bedrock":
+        if method.upper() == "GET":
+            if "/logging/modelinvocations" in path:
+                return "bedrock:GetModelInvocationLoggingConfiguration"
+            if "/foundation-models" in path:
+                return "bedrock:ListFoundationModels"
+            if "/inference-profiles" in path:
+                return "bedrock:ListInferenceProfiles"
+            if "/provisioned-model-throughputs" in path:
+                return "bedrock:ListProvisionedModelThroughputs"
+        return f"bedrock:Unknown{method.upper()}"
+    elif service == "bedrock-agent":
+        if method.upper() == "GET":
+            if "/agents" in path:
+                return "bedrock-agent:ListAgents"
+            if "/knowledgebases" in path:
+                return "bedrock-agent:ListKnowledgeBases"
+        return f"bedrock-agent:Unknown{method.upper()}"
     return f"{service}:Unknown"
 
 
@@ -283,6 +402,20 @@ def validate_outbound_aws_request(
             "eks",
             "cur",
             "bcm-data-exports",
+            "logs",
+            "cloudtrail",
+            "bedrock",
+            "bedrock-agent",
+            "sagemaker",
+            "dynamodb",
+            "redshift",
+            "redshift-serverless",
+            "elasticache",
+            "memorydb",
+            "memory-db",
+            "docdb",
+            "glue",
+            "cloudformation",
         ):
             detected_svc = candidate
         elif "s3" in host:
@@ -291,19 +424,33 @@ def validate_outbound_aws_request(
     service_lower = (detected_svc if (service == "sts" and detected_svc) else service).lower()
     action_name: str | None = None
 
-    if service_lower in ("sts", "iam", "ec2", "rds", "cloudwatch", "monitoring"):
+    if service_lower in ("sts", "iam", "ec2", "rds", "docdb", "redshift", "elasticache", "cloudwatch", "monitoring", "cloudformation"):
         # Query Protocol APIs
         raw_action = _extract_query_action(url, body)
         if raw_action:
             svc_prefix = "cloudwatch" if service_lower == "monitoring" else service_lower
             action_name = f"{svc_prefix}:{raw_action}"
-    elif service_lower in ("ce", "cost_explorer", "pricing", "ecs", "cur", "bcm-data-exports"):
+    elif service_lower in (
+        "ce",
+        "cost_explorer",
+        "pricing",
+        "ecs",
+        "cur",
+        "bcm-data-exports",
+        "logs",
+        "cloudtrail",
+        "dynamodb",
+        "memorydb",
+        "redshift-serverless",
+        "glue",
+        "sagemaker",
+    ):
         # JSON RPC APIs
         raw_action = _extract_json_target_action(headers)
         if raw_action:
             svc_prefix = "ce" if service_lower in ("ce", "cost_explorer") else service_lower
             action_name = f"{svc_prefix}:{raw_action}"
-    elif service_lower in ("s3", "lambda", "eks"):
+    elif service_lower in ("s3", "lambda", "eks", "bedrock", "bedrock-agent"):
         # REST APIs
         action_name = _extract_rest_action(service_lower, method, url)
 

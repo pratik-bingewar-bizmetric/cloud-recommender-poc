@@ -284,7 +284,7 @@ async def test_end_to_end_access_request_lifecycle_approval_revalidation_and_iso
         created = c_resp.json()
         req_id = created["id"]
         assert created["status"] == "AWAITING_APPROVAL"
-        assert created["email_delivery_status"] == "ACCEPTED_BY_MAIL_SERVICE"
+        assert created["email_delivery_status"] == "MOCK_SIMULATED"
         assert len(get_mock_captured_emails()) == 1
 
         # 3. Duplicate active request prevention -> HTTP 409
@@ -298,10 +298,8 @@ async def test_end_to_end_access_request_lifecycle_approval_revalidation_and_iso
         )
         assert unauth_app.status_code == 403
 
-        # 5. Authorized approval by assigned approver (same tenant owner_key simulated for test)
-        # Note: in multi-tenant DB, approver reads within tenant; here we simulate approver with FinOpsAdmin or same owner_key
-        approver_same_owner = _make_user("user-req-1", "owner.approver@bizmetric.com")
-        active_user["current"] = approver_same_owner
+        # 5. Authorized approval by distinct assigned approver (within same tenant)
+        active_user["current"] = approver
         app_resp = await client.post(
             f"/api/v1/access-requests/{req_id}/approve",
             json={"comments": "Approved for read-only analysis."},

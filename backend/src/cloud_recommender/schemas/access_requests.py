@@ -23,6 +23,7 @@ class AccessRequestStatus(StrEnum):
 
 class EmailDeliveryStatus(StrEnum):
     NOT_SENT = "NOT_SENT"
+    MOCK_SIMULATED = "MOCK_SIMULATED"
     QUEUED = "QUEUED"
     SENDING = "SENDING"
     ACCEPTED_BY_MAIL_SERVICE = "ACCEPTED_BY_MAIL_SERVICE"
@@ -92,6 +93,7 @@ class AccessRequestApprovalRecordView(BaseModel):
 
 class AccessRequestEmailOutboxView(BaseModel):
     id: str
+    sender_email: str | None = None
     recipient_email: str
     subject: str
     delivery_status: EmailDeliveryStatus
@@ -116,6 +118,8 @@ class AccessRequestSummary(BaseModel):
     workload_type: str
     requester_name: str
     requester_email: str
+    sender_email: str | None = None
+    sender_name: str | None = None
     identity_requiring_access: str
     approver_name: str | None = None
     approver_email: str | None = None
@@ -165,4 +169,38 @@ class AccessRequestRevalidateResponse(BaseModel):
     pending_count: int
     message: str
     optimization_refreshed: bool = False
+
+
+class OneClickAccessRequestInput(BaseModel):
+    """One-click request access payload for a single resource/capability (Phase D9.3)."""
+
+    connection_id: str = Field(..., min_length=1, max_length=128)
+    provider: str = Field(..., min_length=2, max_length=64)
+    workload_id: str = Field(..., min_length=1, max_length=256)
+    capability: str = Field(..., min_length=1, max_length=64)
+    business_justification: str | None = Field(default=None, max_length=2000)
+    use_microsoft_delegated: bool = Field(
+        default=False,
+        description="When true, require connected Microsoft 365 delegated Mail.Send token.",
+    )
+    idempotency_key: str | None = Field(default=None, max_length=160)
+
+
+class OneClickBatchAccessRequestInput(BaseModel):
+    """One-click batch request access payload for all missing permissions on a resource."""
+
+    connection_id: str = Field(..., min_length=1, max_length=128)
+    provider: str = Field(..., min_length=2, max_length=64)
+    workload_id: str = Field(..., min_length=1, max_length=256)
+    capabilities: list[str] = Field(default_factory=list)
+    business_justification: str | None = Field(default=None, max_length=2000)
+    use_microsoft_delegated: bool = Field(default=False)
+
+
+class OneClickBatchResponse(BaseModel):
+    """Result of grouped one-click access request submission."""
+
+    requests: list[AccessRequestDetail] = Field(default_factory=list)
+    grouped_count: int = 0
+    message: str
 

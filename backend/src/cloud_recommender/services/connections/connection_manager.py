@@ -8,6 +8,7 @@ the user, validated directly with Microsoft Entra ID, and stored only as ciphert
 
 from __future__ import annotations
 
+import asyncio
 import builtins
 import json
 import re
@@ -671,18 +672,34 @@ class ConnectionManager:
 
             aws_conn_service = get_aws_connectivity_service()
             try:
-                test_res_aws = await aws_conn_service.test_connection(
-                    account_id=record.scope_id,
-                    default_region=record.credential_tenant_id or "eu-north-1",
-                    auth_method=record.auth_method,
-                    profile_name=cfg.get("profile_name"),
-                    role_arn=cfg.get("role_arn"),
-                    external_id=cfg.get("external_id"),
-                    access_key_id=cfg.get("access_key_id"),
-                    secret_access_key=sec_dict.get("secret_access_key"),
-                    session_token=sec_dict.get("session_token"),
-                    connection_name=record.name,
+                test_res_aws = await asyncio.wait_for(
+                    aws_conn_service.test_connection(
+                        account_id=record.scope_id,
+                        default_region=record.credential_tenant_id or "eu-north-1",
+                        auth_method=record.auth_method,
+                        profile_name=cfg.get("profile_name"),
+                        role_arn=cfg.get("role_arn"),
+                        external_id=cfg.get("external_id"),
+                        access_key_id=cfg.get("access_key_id"),
+                        secret_access_key=sec_dict.get("secret_access_key"),
+                        session_token=sec_dict.get("session_token"),
+                        connection_name=record.name,
+                        include_discovery=False,
+                    ),
+                    timeout=20.0,
                 )
+            except TimeoutError:
+                record.last_validation = {
+                    "services": [],
+                    "overall_status": "Auth Failed",
+                    "warnings": [
+                        "AWS STS validation probe timed out after 20 seconds. "
+                        "Verify network connectivity or retry."
+                    ],
+                }
+                record.status = "auth_failed"
+                record.last_validated_at = datetime.now(UTC)
+                return self._view(await self._repo.update(record))
             except AwsAuthenticationError as exc:
                 record.last_validation = {
                     "services": [],

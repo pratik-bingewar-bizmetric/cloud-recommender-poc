@@ -23,10 +23,12 @@ import { CloudConnection, CloudProvider, DatabricksConnection } from "@/types";
 import {
   AzureDiscoveryStatus,
   AzureResourceItem,
+  getAwsResources,
   listAzureResourceGroups,
   listAzureResources,
   listAzureSubscriptions,
 } from "@/lib/api";
+import type { AwsDiscoveryResponse } from "@/types";
 import { GlobalLoadingIndicator, GlobalLoadingState } from "./shared/GlobalLoadingIndicator";
 
 interface DiscoveredSubscriptionItem {
@@ -150,6 +152,30 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
   // Azure subscriptions come from the backend (live ARM when authenticated). Resource-group,
   // Fabric and VM-level inventory are not exposed by any backend endpoint yet, so they stay empty.
   const [subscriptionsData, setSubscriptionsData] = useState<DiscoveredSubscriptionItem[]>([]);
+  const [awsDiscovery, setAwsDiscovery] = useState<AwsDiscoveryResponse | null>(null);
+  const [awsDiscoveryLoading, setAwsDiscoveryLoading] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (activeConnection?.provider !== "aws" || !activeConnection.id) {
+      setAwsDiscovery(null);
+      return;
+    }
+    let cancelled = false;
+    setAwsDiscoveryLoading(true);
+    getAwsResources({ connection_id: activeConnection.id })
+      .then((res) => {
+        if (!cancelled) setAwsDiscovery(res);
+      })
+      .catch(() => {
+        if (!cancelled) setAwsDiscovery(null);
+      })
+      .finally(() => {
+        if (!cancelled) setAwsDiscoveryLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeConnection?.id, activeConnection?.provider]);
   const [subscriptionsError, setSubscriptionsError] = useState<string | null>(null);
   const loadSubscriptions = React.useCallback(async (): Promise<number> => {
     // Only load Azure subscriptions if active scope or connection is explicitly Azure
@@ -648,7 +674,22 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
         const isAzure = prov === "azure";
 
         if (!isAzure) {
-          // For GCP and AWS, render native scope overview based on active connection
+          // For GCP and AWS, render native scope overview & discovered resources
+          const rawStatus = activeConnection?.status || "connected";
+          const statusLabel =
+            rawStatus === "connected"
+              ? "Connected"
+              : rawStatus === "auth_failed"
+              ? "Authentication Expired"
+              : rawStatus === "permission_denied"
+              ? "Permission Restricted"
+              : rawStatus;
+          const statusPillClass =
+            rawStatus === "connected"
+              ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+              : rawStatus === "auth_failed"
+              ? "bg-rose-50 text-rose-700 border-rose-200"
+              : "bg-amber-50 text-amber-800 border-amber-200";
           return (
             <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
@@ -668,8 +709,8 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
                     <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Scope Name</span>
                     <span className="text-sm font-bold text-navy-950">{activeConnection?.name || activeScope?.display_name || "-"}</span>
                   </div>
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                    {activeConnection?.status || "connected"}
+                  <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${statusPillClass}`}>
+                    {statusLabel}
                   </span>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-mono pt-2 border-t border-slate-200">
@@ -685,10 +726,46 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
                   )}
                   <div>
                     <span className="text-[10px] text-slate-400 block font-sans">Region:</span>
-                    <span className="font-bold text-navy-900">{activeScope?.region || "global"}</span>
+                    <span className="font-bold text-navy-900">{awsDiscovery?.default_region || activeScope?.region || "global"}</span>
                   </div>
                 </div>
               </div>
+
+              {prov === "aws" && (
+                <div className="space-y-2.5 pt-2">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-bold text-navy-900">
+                      Discovered AWS Resources ({awsDiscovery?.total_resources ?? 0})
+                    </span>
+                    <span className="text-[11px] text-slate-500">
+                      Scanned regions: {awsDiscovery?.scanned_regions?.join(", ") || activeScope?.region || "eu-north-1"}
+                    </span>
+                  </div>
+                  {awsDiscoveryLoading ? (
+                    <div className="text-xs text-slate-500 py-3">Discovering AWS resources...</div>
+                  ) : awsDiscovery && awsDiscovery.resources.length > 0 ? (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                      {awsDiscovery.resources.slice(0, 12).map((res) => (
+                        <div key={`${res.region}-${res.resource_id}`} className="p-3 rounded-lg border border-slate-200 bg-white text-xs flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="font-semibold text-navy-900 truncate">{res.resource_name || res.resource_id}</div>
+                            <div className="text-[11px] text-slate-500 font-mono truncate">{res.resource_type} &bull; {res.region}</div>
+                          </div>
+                          <span className="shrink-0 px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px] font-semibold">
+                            {res.state || "active"}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="text-xs text-slate-500 bg-slate-50 border border-slate-200 rounded-lg p-3">
+                      {awsDiscovery
+                        ? `No EC2, EBS, S3, Lambda, or RDS resources found in ${awsDiscovery.scanned_regions.join(", ")}.`
+                        : "Run Refresh Discovery to inspect AWS resources."}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           );
         }

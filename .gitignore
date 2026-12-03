@@ -159,3 +159,8 @@ backend/.local-secrets/
 # GCP Service Account credentials
 .secrets/
 **/gcp-service-account*.json
+
+# Generated Next.js build artifacts
+frontend/.next_verify/
+frontend/.next/
+
