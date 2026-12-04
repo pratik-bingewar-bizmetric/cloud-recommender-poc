@@ -281,7 +281,14 @@ def test_system_tables_retrieval_plan_and_double_counting_guard() -> None:
     assert plan["executed"] is False
     assert plan["execution_status"] == "APPROVAL_REQUIRED"
     assert plan["warehouse_auto_start_prohibited"] is True
+    assert plan["limit_is_not_cost_cap"] is True
+    assert plan["statement_timeout_seconds"] == 30
+    assert plan["on_wait_timeout"] == "CANCEL"
+    assert plan["max_retries"] == 0
+    assert plan["dbu_cost_model"]["idle_tail_exposure_dbu"] > 0.3
     assert plan["estimated_query_count"] == 15
+    assert len(plan["staged_summary"]["stage_1_billing_core"]) == 3
+    assert len(plan["staged_summary"]["stage_2_ai_token_economics"]) == 4
     assert all("SELECT * " not in q["sql"] for q in plan["queries"])
 
     # Double-counting guard: missing usage keeps total None; attributed_cost is never added to usage

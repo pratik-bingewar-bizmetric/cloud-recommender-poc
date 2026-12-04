@@ -319,13 +319,25 @@ def build_retrieval_cost_plan(
     start_date: Any,
     end_date: Any,
     limit: int = 100,
+    auto_stop_mins: int = 5,
+    warehouse_dbu_per_hour: float = 4.0,
 ) -> dict[str, Any]:
-    """Produce a non-executing bounded SQL verification & cost plan for human approval."""
+    """Produce a staged, non-executing SQL verification & cost exposure plan for human approval."""
     ws = validate_workspace_id(workspace_id)
     start, end = validate_window(start_date, end_date)
     cloud_norm = cloud.upper() if cloud.upper() in {"AZURE", "AWS", "GCP"} else "AZURE"
+    stage_map = {
+        "system.billing.usage": 1,
+        "system.billing.list_prices": 1,
+        "system.billing.attributed_cost": 1,
+        "system.serving.endpoint_usage": 2,
+        "system.serving.served_entities": 2,
+        "system.ai_gateway.usage": 2,
+        "system.ai_gateway.external_model_spend": 2,
+    }
     queries = [
         {
+            "stage": stage_map.get(tbl, 3),
             "table": tbl,
             "domain": spec["domain"],
             "double_counting_role": spec["double_counting_role"],
@@ -335,6 +347,9 @@ def build_retrieval_cost_plan(
         }
         for tbl, spec in SYSTEM_TABLE_SPECS.items()
     ]
+    exec_dbu_stage1_2 = round(warehouse_dbu_per_hour * (45.0 / 3600.0), 4)
+    idle_tail_dbu = round(warehouse_dbu_per_hour * (auto_stop_mins / 60.0), 4)
+    worst_case_dbu = round(exec_dbu_stage1_2 + idle_tail_dbu, 4)
     return {
         "workspace_id": ws,
         "cloud": cloud_norm,
@@ -343,9 +358,31 @@ def build_retrieval_cost_plan(
         "execution_status": "APPROVAL_REQUIRED",
         "executed": False,
         "warehouse_auto_start_prohibited": True,
+        "statement_timeout_seconds": 30,
+        "on_wait_timeout": "CANCEL",
+        "max_retries": 0,
+        "limit_is_not_cost_cap": True,
         "estimated_query_count": len(queries),
+        "staged_summary": {
+            "stage_1_billing_core": [q["table"] for q in queries if q["stage"] == 1],
+            "stage_2_ai_token_economics": [q["table"] for q in queries if q["stage"] == 2],
+            "stage_3_compute_lakeflow_query": [q["table"] for q in queries if q["stage"] == 3],
+        },
         "row_limit_per_query": validate_limit(limit),
-        "estimated_dbu_per_verification_run": "0.00 (no SQL executed; Serverless 2X-Small verification capped at <= 0.05 DBU upon explicit approval)",
+        "dbu_cost_model": {
+            "warehouse_size": "2X-Small Serverless",
+            "warehouse_dbu_per_hour": warehouse_dbu_per_hour,
+            "auto_stop_mins": auto_stop_mins,
+            "marginal_execution_dbu_if_already_running": exec_dbu_stage1_2,
+            "idle_tail_exposure_dbu": idle_tail_dbu,
+            "worst_case_dbu_with_idle_window": worst_case_dbu,
+            "incurred_dbu_so_far": 0.0,
+            "note": (
+                "LIMIT 100 restricts returned rows only and is NOT a cost cap. "
+                "0.05 DBU reflects ~45s marginal execution on an already-RUNNING 2X-Small Serverless warehouse (4 DBU/hr); "
+                f"a {auto_stop_mins}-minute auto-stop idle tail adds {idle_tail_dbu} DBU if the warehouse is started or kept warm."
+            ),
+        },
         "double_counting_guardrail": (
             "system.billing.usage is the sole authoritative DBU spend ledger; "
             "system.billing.attributed_cost is allocation-only; "
