@@ -32,16 +32,21 @@
 
 - **Disabled Subscription Enforcement:** Wired `classify_subscription_state()` into `GET /api/v1/azure-live/{connection_id}/subscriptions/{subscription_id}/cost` (`azure_live.py`), returning `HTTP 409 SUBSCRIPTION_DISABLED` while preserving `historical_evidence_available=True`.
 - **Azure Billing CSV Import:** Added `AzureBillingCsvImporter` (`services/billing/azure_csv_importer.py`) and `POST /api/v1/azure-live/{connection_id}/subscriptions/{subscription_id}/billing/import-csv` with SHA-256 idempotency, row quarantine, `file_import` provenance, and verified-token-unit gating (`None` for non-token units).
-- **Azure 21 vs 20 Resource Reconciliation:** CLI resource ID list was not supplied yet; `reconcile_inventories()` remains ready and unforced.
+- **Azure 21 vs 20 Resource Reconciliation (Resolved from CLI ID List):**
+  - `20` CLI resources reside in `rg-deaccelerator-dev` (including `/databases/master` and `/virtualNetworkLinks/ljnfq7rodaq7u`).
+  - `1` CLI resource resides in `bizmetric-central-platform-genai`: `/subscriptions/9636348b-8445-4441-94d2-f6191f131721/resourceGroups/bizmetric-central-platform-genai/providers/Microsoft.Web/sites/FinopsBackendApp`.
+  - **Cause:** `rg-deaccelerator-dev`-scoped discovery yields `20`, whereas subscription-wide `az resource list` yields `21`.
+- **Databricks 7 AI Invocation Records:** All `7` rows in `databricks_ai_invocation_records` are FinOps UI Groq (`openai/gpt-oss-120b`, `metadata_only`) optimization calls for workspace `2250283018608626` (`1` `succeeded` with `3,697` prompt + `2,048` completion = `5,745` tokens, `5,077` ms; `6` `cached` with `NULL` tokens) — not Databricks Model Serving workload inference.
 - **API Cost Register:** `docs/FinOps_Cloud_API_Cost_Register.xlsx` is **missing** on disk and was not fabricated.
 
 ---
 
-## 4. Verification & Remaining Paid Approvals
+## 4. Live Acceptance, Regression & Remaining Paid Approvals
 
-- **Backend `pytest`:** `46/46` passed (`test_phase_u6_3f_historical_integrity.py` `4/4`, `U6.3` `28/28`, `T1.1A`/`T1.2`/`T1.1`/`T1` `14/14`).
-- **Static Checks:** `ruff check` & `mypy` (`4` source files) passed.
+- **AWS Auth (`aws sts get-caller-identity --profile finops-dev`):** Verified `435305479688` (`arn:aws:iam::435305479688:user/pratik.bingewar@bizmetric.com`).
+- **Backend Regression:** `46/46` (`U6.3F` + `U6.3` + `T1`) passed; in the `76`-test extended run (`aws_phase2`, `u4`, `monitoring`, `u6_3f`, `u6_3`, `t1`), `71` passed (including all `3` previously-expired-AWS tests) and `5` legacy monitoring tests failed because they still asserted the removed synthetic `math.sin` / `"healthy"` fixtures.
+- **Live Playwright Browser Acceptance (`http://localhost:3000`, permitted system Chrome):** `hierarchyHas48=true`, `costHasNo115=true`, `tokenHas67_95=true`, `tokenHas55_619_819=true`, `tokenHasClaudeOpus5=true`, `tokenHasGpt6Astra=true`, `mobileOverflow=false`, `pageErrors=[]`, `apiErrors=[]`.
 - **Remaining External/Paid Approvals:**
-  1. Re-authenticate `aws login --profile finops-dev` for live AWS regression (`U6.3` / `U6.2` / `U6.1` / `T1.3` live browser runs).
-  2. Supply Azure CLI resource ID list (`az resource list --query "[].id" -o tsv`) to close `21 vs 20`.
-  3. Approve bounded Azure Cost Management query (`$0.00`, subject to `Retry-After`) or supply Azure CSV export, and approve Databricks `system.billing.usage` SQL warehouse execution.
+  1. Supply Azure Cost Management CSV export or approve bounded Azure CM query (`$0.00`, subject to `Retry-After`).
+  2. Approve Databricks `system.billing.usage` SQL warehouse execution.
+
