@@ -8,8 +8,6 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from cloud_recommender.core.auth import AuthenticatedUser, get_current_user, owner_key_for
-
-CurrentUser = Annotated[AuthenticatedUser, Depends(get_current_user)]
 from cloud_recommender.db.session import get_db_session
 from cloud_recommender.schemas.workload_optimization import (
     CapabilityMatrixResponse,
@@ -26,11 +24,34 @@ from cloud_recommender.services.workload_optimization.capability_matrix import (
     get_provider_capability_matrix,
 )
 
+CurrentUser = Annotated[AuthenticatedUser, Depends(get_current_user)]
+
 router = APIRouter(prefix="/workload-optimization", tags=["Workload Optimization"])
 
 
 def get_workload_service() -> UnifiedWorkloadOptimizationService:
     return UnifiedWorkloadOptimizationService()
+
+
+@router.post("/resource-rightsizing")
+async def evaluate_resource_rightsizing(
+    payload: dict,
+    user: CurrentUser,
+) -> dict:
+    """Evaluate unified multi-cloud resource optimization & rightsizing (advisory, read-only)."""
+    from cloud_recommender.services.workload_optimization.resource_optimization_service import (
+        OptimizationThresholds,
+        ResourceEvidenceInput,
+        UnifiedResourceOptimizationService,
+    )
+
+    _ = user
+    raw_resources = payload.get("resources") or []
+    raw_thresholds = payload.get("thresholds")
+    resources = [ResourceEvidenceInput(**r) for r in raw_resources]
+    thresholds = OptimizationThresholds(**raw_thresholds) if isinstance(raw_thresholds, dict) else None
+    report = UnifiedResourceOptimizationService().evaluate(resources, thresholds)
+    return report.model_dump(mode="json")
 
 
 @router.get("/capabilities", response_model=CapabilityMatrixResponse)
