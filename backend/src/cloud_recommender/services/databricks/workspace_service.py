@@ -169,18 +169,36 @@ class DatabricksWorkspaceService:
             or "05ed10a52697a344"
         ).strip()
 
+        is_prod_env = (settings.app_env or "").strip().lower() in ("production", "prod")
+        raw_azure_profile = (settings.databricks_profile or "").strip()
+        azure_profile = (
+            None
+            if is_prod_env
+            else (
+                os.environ.get("DATABRICKS_AZURE_CLI_PROFILE")
+                or (
+                    raw_azure_profile
+                    if raw_azure_profile and raw_azure_profile != "azure-dev"
+                    else "azure-databricks-finops"
+                )
+            )
+        )
         registry: dict[str, dict[str, Any]] = {
             "databricks-azure-dev": {
                 "connection_id": "databricks-azure-dev",
                 "workspace_id": dev_id,
-                "workspace_name": "Azure Databricks Dev",
+                "workspace_name": "adb-deaccelerator-dev" if dev_id == "642006393507276" else "Azure Databricks Dev",
                 "workspace_url": dev_host,
                 "cloud": DatabricksCloud.AZURE,
-                "region": "northcentralus",
-                "auth_method": self._effective_auth_method_label(
-                    settings, settings.databricks_profile, environment="development"
+                "region": "centralindia" if dev_id == "642006393507276" else "northcentralus",
+                "auth_method": (
+                    f"cli-profile ({azure_profile})"
+                    if azure_profile
+                    else self._effective_auth_method_label(
+                        settings, settings.databricks_profile, environment="development"
+                    )
                 ),
-                "profile_name": settings.databricks_profile,
+                "profile_name": azure_profile,
                 "warehouse_id": dev_warehouse or None,
                 "environment": "development",
                 "status": DatabricksConnectionStatus.READY_TO_CONNECT,
@@ -238,6 +256,7 @@ class DatabricksWorkspaceService:
             "updated_at": datetime.now(UTC),
         }
 
+        seen_workspace_ids = {v["workspace_id"] for v in registry.values()}
         raw_extra = (settings.databricks_workspaces_json or "").strip()
         if raw_extra:
             try:
@@ -248,6 +267,9 @@ class DatabricksWorkspaceService:
                             continue
                         cid = str(item.get("connection_id") or "").strip()
                         wid = str(item.get("workspace_id") or "").strip()
+                        if not cid or not wid or wid in seen_workspace_ids:
+                            continue
+                        seen_workspace_ids.add(wid)
                         wurl = str(item.get("workspace_url") or "").strip().rstrip("/")
                         if not (cid and wid and wurl):
                             continue

@@ -258,3 +258,69 @@ async def test_live_d5_compute_metadata_and_persisted_http_endpoints():
             assert r_gate.json()["status"] == "APPROVAL_REQUIRED"
     finally:
         await close_db_engine()
+
+
+def test_system_tables_retrieval_plan_and_double_counting_guard() -> None:
+    """Verify all 15 prioritized system tables produce non-executing SQL plans and never double-count."""
+    from cloud_recommender.services.databricks.billing_sql import (
+        SYSTEM_TABLE_SPECS,
+        build_retrieval_cost_plan,
+        reconcile_non_double_counted_spend,
+    )
+
+    assert len(SYSTEM_TABLE_SPECS) == 15
+    plan = build_retrieval_cost_plan(
+        workspace_id="642006393507276",
+        cloud="AZURE",
+        warehouse_id="05ed10a52697a344",
+        warehouse_state="RUNNING",
+        start_date="2026-11-01",
+        end_date="2026-12-04",
+        limit=100,
+    )
+    assert plan["executed"] is False
+    assert plan["execution_status"] == "APPROVAL_REQUIRED"
+    assert plan["warehouse_auto_start_prohibited"] is True
+    assert plan["estimated_query_count"] == 15
+    assert all("SELECT * " not in q["sql"] for q in plan["queries"])
+
+    # Double-counting guard: missing usage keeps total None; attributed_cost is never added to usage
+    res_null = reconcile_non_double_counted_spend(None, Decimal("12.50"), Decimal("1.00"))
+    assert res_null["total_combined_spend_usd"] is None
+    assert res_null["double_counting_prevented"] is True
+
+    res_ok = reconcile_non_double_counted_spend(Decimal("100.00"), Decimal("85.00"), Decimal("5.00"))
+    assert res_ok["total_combined_spend_usd"] == Decimal("105.00")
+
+
+def test_azure_workspace_registry_dedup_and_profile() -> None:
+    """Verify Azure Databricks selects azure-databricks-finops and deduplicates same workspace_id."""
+    import json
+
+    from cloud_recommender.core.config import Settings
+    from cloud_recommender.services.databricks.workspace_service import DatabricksWorkspaceService
+
+    settings = Settings(
+        app_env="development",
+        databricks_profile="azure-dev",
+        databricks_workspaces_json=json.dumps(
+            [
+                {
+                    "connection_id": "azure-deaccelerator-finops",
+                    "workspace_id": "642006393507276",
+                    "workspace_name": "Duplicate",
+                    "workspace_url": "https://adb-642006393507276.16.azuredatabricks.net",
+                    "cloud": "azure",
+                }
+            ]
+        ),
+    )
+    svc = DatabricksWorkspaceService(settings=settings)
+    conns = svc.list_connections()
+    ws_ids = [c.workspace_id for c in conns]
+    assert ws_ids.count("642006393507276") == 1
+    az_conn = next(c for c in conns if c.workspace_id == "642006393507276")
+    assert az_conn.profile_name == "azure-databricks-finops"
+    assert az_conn.region == "centralindia"
+    assert az_conn.warehouse_id == "05ed10a52697a344"
+

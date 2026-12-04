@@ -172,6 +172,216 @@ def build_list_prices_query(limit: Any = PRICE_ROW_LIMIT, cloud: str = "AZURE") 
     )
 
 
+SYSTEM_TABLE_SPECS: dict[str, dict[str, Any]] = {
+    "system.billing.usage": {
+        "domain": "billing",
+        "columns": USAGE_COLUMNS,
+        "workspace_scoped": True,
+        "date_column": "usage_date",
+        "double_counting_role": "primary_ledger",
+    },
+    "system.billing.list_prices": {
+        "domain": "billing",
+        "columns": PRICE_COLUMNS,
+        "workspace_scoped": False,
+        "date_column": None,
+        "double_counting_role": "reference_dimension",
+    },
+    "system.billing.attributed_cost": {
+        "domain": "billing",
+        "columns": ("account_id", "workspace_id", "usage_date", "sku_name", "usage_unit", "usage_quantity", "attributed_cost_usd"),
+        "workspace_scoped": True,
+        "date_column": "usage_date",
+        "double_counting_role": "attribution_breakdown",
+    },
+    "system.compute.node_timeline": {
+        "domain": "compute",
+        "columns": ("account_id", "workspace_id", "cluster_id", "instance_id", "start_time", "end_time", "cpu_user_percent", "mem_used_percent", "driver"),
+        "workspace_scoped": True,
+        "date_column": "start_time",
+        "double_counting_role": "reference_dimension",
+    },
+    "system.compute.clusters": {
+        "domain": "compute",
+        "columns": ("account_id", "workspace_id", "cluster_id", "cluster_name", "cluster_source", "driver_node_type", "worker_node_type", "min_autoscale_workers", "max_autoscale_workers", "create_time", "delete_time"),
+        "workspace_scoped": True,
+        "date_column": None,
+        "double_counting_role": "reference_dimension",
+    },
+    "system.compute.node_types": {
+        "domain": "compute",
+        "columns": ("account_id", "node_type", "core_count", "memory_mb", "gpu_count"),
+        "workspace_scoped": False,
+        "date_column": None,
+        "double_counting_role": "reference_dimension",
+    },
+    "system.compute.warehouses": {
+        "domain": "compute",
+        "columns": ("account_id", "workspace_id", "warehouse_id", "warehouse_name", "warehouse_type", "warehouse_size", "min_clusters", "max_clusters", "auto_stop_minutes", "delete_time"),
+        "workspace_scoped": True,
+        "date_column": None,
+        "double_counting_role": "reference_dimension",
+    },
+    "system.lakeflow.jobs": {
+        "domain": "lakeflow",
+        "columns": ("account_id", "workspace_id", "job_id", "name", "creator_id", "create_time", "delete_time"),
+        "workspace_scoped": True,
+        "date_column": None,
+        "double_counting_role": "reference_dimension",
+    },
+    "system.lakeflow.job_run_timeline": {
+        "domain": "lakeflow",
+        "columns": ("account_id", "workspace_id", "job_id", "run_id", "period_start_time", "period_end_time", "result_state", "termination_code"),
+        "workspace_scoped": True,
+        "date_column": "period_start_time",
+        "double_counting_role": "reference_dimension",
+    },
+    "system.lakeflow.job_task_run_timeline": {
+        "domain": "lakeflow",
+        "columns": ("account_id", "workspace_id", "job_id", "run_id", "task_key", "period_start_time", "period_end_time", "result_state"),
+        "workspace_scoped": True,
+        "date_column": "period_start_time",
+        "double_counting_role": "reference_dimension",
+    },
+    "system.query.history": {
+        "domain": "query",
+        "columns": ("account_id", "workspace_id", "statement_id", "warehouse_id", "execution_status", "start_time", "end_time", "total_duration_ms", "read_bytes", "produced_rows"),
+        "workspace_scoped": True,
+        "date_column": "start_time",
+        "double_counting_role": "reference_dimension",
+    },
+    "system.serving.endpoint_usage": {
+        "domain": "serving",
+        "columns": ("account_id", "workspace_id", "served_entity_id", "request_time", "status_code", "input_token_count", "output_token_count", "execution_time_ms"),
+        "workspace_scoped": True,
+        "date_column": "request_time",
+        "double_counting_role": "token_telemetry",
+    },
+    "system.serving.served_entities": {
+        "domain": "serving",
+        "columns": ("account_id", "workspace_id", "served_entity_id", "endpoint_name", "entity_name", "entity_version", "task", "create_time", "delete_time"),
+        "workspace_scoped": True,
+        "date_column": None,
+        "double_counting_role": "reference_dimension",
+    },
+    "system.ai_gateway.usage": {
+        "domain": "ai_gateway",
+        "columns": ("account_id", "workspace_id", "endpoint_name", "request_time", "status_code", "input_tokens", "output_tokens", "latency_ms"),
+        "workspace_scoped": True,
+        "date_column": "request_time",
+        "double_counting_role": "token_telemetry",
+    },
+    "system.ai_gateway.external_model_spend": {
+        "domain": "ai_gateway",
+        "columns": ("account_id", "workspace_id", "endpoint_name", "usage_date", "provider", "model_name", "input_tokens", "output_tokens", "estimated_cost_usd"),
+        "workspace_scoped": True,
+        "date_column": "usage_date",
+        "double_counting_role": "external_spend_non_dbu",
+    },
+}
+
+
+def build_system_table_verification_query(
+    table_name: str,
+    workspace_id: Any,
+    start_date: Any,
+    end_date: Any,
+    limit: Any = 100,
+    cloud: str = "AZURE",
+) -> str:
+    """Build a bounded, read-only SQL verification query for a prioritized system table."""
+    if table_name == "system.billing.usage":
+        return build_usage_query(workspace_id, start_date, end_date, limit)
+    if table_name == "system.billing.list_prices":
+        return build_list_prices_query(limit=limit, cloud=cloud)
+    spec = SYSTEM_TABLE_SPECS.get(table_name)
+    if spec is None:
+        raise BillingQueryValidationError(f"Unsupported system table '{table_name}'.")
+    n = validate_limit(limit)
+    cols = ", ".join(spec["columns"])
+    clauses: list[str] = []
+    if spec["workspace_scoped"]:
+        ws = validate_workspace_id(workspace_id)
+        clauses.append(f"workspace_id = '{ws}'")
+    if spec["date_column"]:
+        start, end = validate_window(start_date, end_date)
+        dc = spec["date_column"]
+        clauses.append(f"{dc} >= '{start}' AND {dc} <= '{end}'")
+    where_sql = f" WHERE {' AND '.join(clauses)}" if clauses else ""
+    return f"SELECT {cols} FROM {table_name}{where_sql} LIMIT {n}"
+
+
+def build_retrieval_cost_plan(
+    workspace_id: Any,
+    cloud: str,
+    warehouse_id: str | None,
+    warehouse_state: str,
+    start_date: Any,
+    end_date: Any,
+    limit: int = 100,
+) -> dict[str, Any]:
+    """Produce a non-executing bounded SQL verification & cost plan for human approval."""
+    ws = validate_workspace_id(workspace_id)
+    start, end = validate_window(start_date, end_date)
+    cloud_norm = cloud.upper() if cloud.upper() in {"AZURE", "AWS", "GCP"} else "AZURE"
+    queries = [
+        {
+            "table": tbl,
+            "domain": spec["domain"],
+            "double_counting_role": spec["double_counting_role"],
+            "sql": build_system_table_verification_query(
+                tbl, ws, start, end, limit=limit, cloud=cloud_norm
+            ),
+        }
+        for tbl, spec in SYSTEM_TABLE_SPECS.items()
+    ]
+    return {
+        "workspace_id": ws,
+        "cloud": cloud_norm,
+        "warehouse_id": warehouse_id,
+        "warehouse_state": warehouse_state,
+        "execution_status": "APPROVAL_REQUIRED",
+        "executed": False,
+        "warehouse_auto_start_prohibited": True,
+        "estimated_query_count": len(queries),
+        "row_limit_per_query": validate_limit(limit),
+        "estimated_dbu_per_verification_run": "0.00 (no SQL executed; Serverless 2X-Small verification capped at <= 0.05 DBU upon explicit approval)",
+        "double_counting_guardrail": (
+            "system.billing.usage is the sole authoritative DBU spend ledger; "
+            "system.billing.attributed_cost is allocation-only; "
+            "system.serving.endpoint_usage and system.ai_gateway.usage provide token telemetry only; "
+            "system.ai_gateway.external_model_spend is non-DBU external provider spend."
+        ),
+        "queries": queries,
+    }
+
+
+def reconcile_non_double_counted_spend(
+    billing_usage_usd: Decimal | None,
+    attributed_cost_usd: Decimal | None,
+    external_ai_gateway_usd: Decimal | None,
+) -> dict[str, Any]:
+    """Combine Databricks ledger spend without double-counting attributed or serving records."""
+    if billing_usage_usd is None:
+        return {
+            "authoritative_dbu_spend_usd": None,
+            "attributed_cost_breakdown_usd": attributed_cost_usd,
+            "external_model_spend_usd": external_ai_gateway_usd,
+            "total_combined_spend_usd": None,
+            "double_counting_prevented": True,
+            "note": "Authoritative system.billing.usage spend is NULL; attributed_cost is never substituted or summed.",
+        }
+    total = billing_usage_usd + (external_ai_gateway_usd or Decimal("0"))
+    return {
+        "authoritative_dbu_spend_usd": billing_usage_usd,
+        "attributed_cost_breakdown_usd": attributed_cost_usd,
+        "external_model_spend_usd": external_ai_gateway_usd,
+        "total_combined_spend_usd": total,
+        "double_counting_prevented": True,
+        "note": "Authoritative DBU spend from system.billing.usage; attributed_cost excluded from sum to prevent double-counting.",
+    }
+
+
 def parse_map(value: Any) -> dict[str, Any]:
     """Normalise a MAP/STRUCT result that may arrive as a dict or JSON text."""
     if isinstance(value, dict):

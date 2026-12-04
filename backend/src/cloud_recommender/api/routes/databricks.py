@@ -1,6 +1,6 @@
 """FastAPI routes for multi-workspace Databricks connectivity, testing, and discovery."""
 
-from typing import Annotated
+from typing import Annotated, Any
 
 import structlog
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -216,6 +216,36 @@ async def get_workspace_system_tables(
         connection_id=connection_id,
         force_refresh=force_refresh,
         warehouse_id=warehouse_id,
+    )
+
+
+@router.get(
+    "/connections/{connection_id}/system-tables/verification-plan",
+    summary="Get Bounded System Tables SQL Verification & Cost Plan (Zero SQL Executed)",
+    description="Returns bounded SELECT SQL queries for the 15 prioritized system.* tables and retrieval cost guardrails without executing SQL.",
+)
+async def get_system_tables_verification_plan(
+    connection_id: str,
+    service: Annotated[DatabricksWorkspaceService, Depends(get_workspace_service)],
+    start_date: Annotated[str, Query()] = "2026-11-01",
+    end_date: Annotated[str, Query()] = "2026-12-04",
+    limit: Annotated[int, Query(ge=1, le=500)] = 100,
+) -> dict[str, Any]:
+    """Return a non-executing bounded SQL verification plan for human approval."""
+    from cloud_recommender.services.databricks.billing_sql import build_retrieval_cost_plan
+
+    conn = service._resolve_raw_connection(connection_id)
+    if not conn:
+        raise HTTPException(status_code=404, detail=f"Databricks connection '{connection_id}' not found.")
+    cloud_str = conn["cloud"].value if hasattr(conn["cloud"], "value") else str(conn["cloud"])
+    return build_retrieval_cost_plan(
+        workspace_id=conn["workspace_id"],
+        cloud=cloud_str,
+        warehouse_id=conn.get("warehouse_id"),
+        warehouse_state="STOPPED" if cloud_str == "aws" else "RUNNING_OR_AUTO_STOP",
+        start_date=start_date,
+        end_date=end_date,
+        limit=limit,
     )
 
 

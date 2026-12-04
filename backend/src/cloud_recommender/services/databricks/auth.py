@@ -585,6 +585,25 @@ class DatabricksAuthService:
             )
             return WorkspaceClient(config=sdk_config)
 
+        # Priority 3: Explicit Databricks CLI Profile (non-production, when azure-cli is not forced)
+        if profile and profile.strip() and not is_production and configured_auth not in ("azure-cli", "azure_cli", "cli"):
+            cli_bin = find_databricks_cli_executable(active_settings)
+            if cli_bin:
+                logger.info(
+                    "databricks_auth_using_cli_profile",
+                    host=host_clean,
+                    profile=profile.strip(),
+                    cli_path=cli_bin,
+                )
+                sdk_config = Config(
+                    host=host_clean,
+                    profile=profile.strip(),
+                    databricks_cli_path=cli_bin,
+                    auth_type="databricks-cli",
+                )
+                return WorkspaceClient(config=sdk_config)
+            return WorkspaceClient(host=host_clean, profile=profile.strip())
+
         dev_ws_id = (
             active_settings.databricks_dev_workspace_id
             or active_settings.databricks_workspace_id
@@ -592,7 +611,7 @@ class DatabricksAuthService:
         ).strip()
         is_dev_workspace = dev_ws_id in host_clean or "642006393507276" in host_clean
 
-        # Priority 3: DEV_LOCAL / Azure CLI Delegated Auth
+        # Priority 4: DEV_LOCAL / Azure CLI Delegated Auth
         wants_azure_cli = (
             configured_auth in ("azure-cli", "azure_cli", "cli")
             or (
@@ -605,6 +624,7 @@ class DatabricksAuthService:
                 is_dev_workspace
                 and not is_production
                 and configured_auth not in ("oauth", "oauth-m2m")
+                and not profile
             )
         )
 
