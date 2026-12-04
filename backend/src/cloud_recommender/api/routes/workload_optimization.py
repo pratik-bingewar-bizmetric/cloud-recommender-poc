@@ -54,6 +54,25 @@ async def evaluate_resource_rightsizing(
     return report.model_dump(mode="json")
 
 
+@router.post("/ai-intelligence/analyze")
+async def analyze_with_unified_ai(
+    payload: dict,
+    user: CurrentUser,
+) -> dict:
+    """Explicitly trigger or inspect cached Unified Groq AI recommendations (never auto-called)."""
+    from cloud_recommender.services.ai.unified_ai_intelligence_service import (
+        UnifiedAiAnalysisRequest,
+        UnifiedAiIntelligenceService,
+    )
+
+    req = UnifiedAiAnalysisRequest(
+        tenant_id=user.tid or "default",
+        **{k: v for k, v in payload.items() if k != "tenant_id"},
+    )
+    res = await UnifiedAiIntelligenceService().analyze(req)
+    return res.model_dump(mode="json")
+
+
 @router.get("/capabilities", response_model=CapabilityMatrixResponse)
 async def get_capabilities(_user: CurrentUser) -> CapabilityMatrixResponse:
     """Return the authoritative multi-cloud workload optimization capability matrix."""
