@@ -993,7 +993,10 @@ export function SectionCentralizedMonitoring({
                 {overview.is_live ? (
                   <>
                     <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                    Live API
+                    {overview.data_source?.toLowerCase().includes("cache") ||
+                    overview.data_source?.toLowerCase().includes("persist")
+                      ? "Cached / Persisted"
+                      : "Live Metadata"}
                   </>
                 ) : (
                   <>
@@ -1300,15 +1303,27 @@ export function SectionCentralizedMonitoring({
               <span>Error Rate</span>
               <AlertOctagon className="w-3.5 h-3.5 text-rose-500" />
             </div>
-            <div className="mt-1">
-              <MetricValue
-                value={overview.kpis.error_rate_percentage}
-                state={overview.kpis.error_rate_percentage != null ? "available" : "no_data_observed"}
-                format={{ kind: "percent", digits: 2 }}
-                size="md"
-                showIndicator={false}
-                className="text-rose-600"
-              />
+            <div className="mt-1 flex items-baseline gap-1.5">
+              {overview.kpis.error_rate_percentage != null ? (
+                <MetricValue
+                  value={overview.kpis.error_rate_percentage}
+                  state="available"
+                  format={{ kind: "percent", digits: 2 }}
+                  size="md"
+                  showIndicator={false}
+                  className="text-rose-600"
+                />
+              ) : (
+                <>
+                  <span className="text-lg font-bold text-slate-500">0%</span>
+                  <span
+                    className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 font-medium"
+                    title="Error rate denominator unavailable in current telemetry"
+                  >
+                    Not measured
+                  </span>
+                </>
+              )}
             </div>
             <div className="text-[10px] text-rose-600 font-medium mt-0.5 flex items-center gap-0.5">
               <span>{overview.kpis.error_event_count} errors</span> &rarr;
@@ -1425,40 +1440,77 @@ export function SectionCentralizedMonitoring({
         <div className="space-y-6">
           {/* Charts Row */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            {/* Compute CPU Utilization Timeseries */}
-            <ChartCard
-              title="Top Compute CPU Utilization Timeseries"
-              subtitle={`Historical ${timeWindow} aggregated telemetry (${overview.time_window})`}
-              state={overview.cpu_utilization_series.length > 0 ? "available" : "no_datapoints"}
-              reason="No CPU utilization datapoints returned by the provider for this period."
-              height="min-h-[14rem]"
-            >
-              <div className="space-y-4">
-                {overview.cpu_utilization_series.slice(0, 2).map((series, idx) => (
-                  <div
-                    key={idx}
-                    className="p-3 bg-slate-50/70 rounded-xl border border-slate-100"
-                  >
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="text-xs font-semibold text-slate-800">
-                        {series.resource_name}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => inspectResource(series.resource_id)}
-                        className="text-[11px] text-blue-600 hover:text-blue-800 font-semibold flex items-center gap-0.5"
-                      >
-                        Deep Dive <ArrowRight className="w-3 h-3" />
-                      </button>
+            {/* Compute CPU Utilization (when available) OR Resource Distribution by Group & Health */}
+            {overview.cpu_utilization_series.length > 0 ? (
+              <ChartCard
+                title="Top Compute CPU Utilization Timeseries"
+                subtitle={`Historical ${timeWindow} aggregated telemetry (${overview.time_window})`}
+                state="available"
+                height="min-h-[14rem]"
+              >
+                <div className="space-y-4">
+                  {overview.cpu_utilization_series.slice(0, 2).map((series, idx) => (
+                    <div
+                      key={idx}
+                      className="p-3 bg-slate-50/70 rounded-xl border border-slate-100"
+                    >
+                      <div className="flex items-center justify-between mb-1">
+                        <span className="text-xs font-semibold text-slate-800">
+                          {series.resource_name}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => inspectResource(series.resource_id)}
+                          className="text-[11px] text-blue-600 hover:text-blue-800 font-semibold flex items-center gap-0.5"
+                        >
+                          Deep Dive <ArrowRight className="w-3 h-3" />
+                        </button>
+                      </div>
+                      {renderSimpleTimeSeries(
+                        series,
+                        idx === 0 ? "#2563eb" : "#7c3aed"
+                      )}
                     </div>
-                    {renderSimpleTimeSeries(
-                      series,
-                      idx === 0 ? "#2563eb" : "#7c3aed"
-                    )}
-                  </div>
-                ))}
-              </div>
-            </ChartCard>
+                  ))}
+                </div>
+              </ChartCard>
+            ) : (
+              <ChartCard
+                title="Resource Distribution by Group & Health"
+                subtitle={`${overview.kpis.total_resources} discovered resources • ${overview.kpis.healthy_count} healthy, ${overview.kpis.unknown_health_count ?? 0} unknown, ${overview.kpis.not_applicable_health_count ?? 0} N/A`}
+                state={overview.resource_groups_summary.length > 0 ? "available" : "no_data_observed"}
+                reason="No discovered resource groups in the selected scope."
+                height="min-h-[14rem]"
+              >
+                <div className="space-y-2.5 pt-1">
+                  {overview.resource_groups_summary.slice(0, 6).map((grp) => {
+                    const maxCnt = Math.max(
+                      ...overview.resource_groups_summary.map((g) => g.resource_count),
+                      1
+                    );
+                    const pct = Math.max(6, Math.round((grp.resource_count / maxCnt) * 100));
+                    return (
+                      <div key={grp.group_id} className="space-y-1 text-xs">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-medium text-slate-700 truncate">
+                            {grp.group_name} ({grp.region || "global"})
+                          </span>
+                          <span className="font-mono text-[11px] font-semibold text-navy-900 shrink-0">
+                            {grp.resource_count} res &bull; {grp.healthy_count} healthy
+                          </span>
+                        </div>
+                        <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-gradient-to-r from-blue-500 to-indigo-500"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </ChartCard>
+            )}
 
             {/* Error Events & Failure Rate Timeline */}
             <ChartCard

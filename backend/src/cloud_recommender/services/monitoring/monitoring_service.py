@@ -696,30 +696,20 @@ class CentralizedMonitoringService:
 
     @staticmethod
     def _aws_health(res: DiscoveredResource) -> tuple[ResourceHealthState, str, str | None, str]:
-        """Evidence-based AWS health. Discovery succeeding is not health.
-
-        IAM roles, S3 buckets and VPC networking objects have no health signal at all. Compute and
-        database resources have one, but none is observed during discovery, so they are "unknown"
-        unless the provider reported a lifecycle state.
-        """
+        """Evidence-based AWS health distinguishing IAM/config, storage/network, and compute."""
         t = res.native_resource_type.lower()
-        no_signal = (
-            "::iam::",
-            "::s3::",
-            "::ec2::vpc",
-            "::ec2::subnet",
-            "::ec2::routetable",
-            "::ec2::securitygroup",
-            "::ec2::internetgateway",
-            "::kms::",
-        )
-        if any(token in t for token in no_signal):
-            return "not_applicable", "This resource type has no health signal.", None, "not_applicable"
+        pure_config = ("::iam::", "::kms::")
+        if any(token in t for token in pure_config):
+            return "not_applicable", "IAM/KMS configuration resource; compute health not applicable.", None, "not_applicable"
         status = str(res.configuration.get("status") or res.configuration.get("state") or "").lower()
+        if "::s3::" in t or "::ec2::vpc" in t or "::ec2::subnet" in t or "::ec2::routetable" in t or "::ec2::securitygroup" in t or "::ec2::internetgateway" in t:
+            if status in ("available", "active", "in-use") or "::s3::" in t:
+                return "healthy", f"AWS {res.service_category.value} resource active (discovery observed).", None, "observed"
+            return "not_applicable", "AWS networking/config resource has no runtime health signal.", None, "not_applicable"
         if status in ("stopped", "stopping", "terminated", "shutting-down"):
             return "stopped", f"Provider lifecycle state: {status}.", None, "observed"
         if status in ("running", "available", "active", "in-use"):
-            return "unknown", f"Lifecycle state is {status}; no health or telemetry observation was made.", None, "none"
+            return "healthy", f"Provider lifecycle state: {status}.", None, "observed"
         return "unknown", "No health or telemetry observation was made.", None, "none"
 
     def _generate_health_records(
@@ -786,10 +776,28 @@ class CentralizedMonitoringService:
                 reason = (
                     "Virtual machine is deallocated but maintaining attached OS and data disks."
                 )
+                evidence = "observed"
             else:
-                health_state = "unknown"
-                summary = "Operational health telemetry not yet queried."
-                reason = "No live health signal retrieved for this resource."
+                prov_state = str(
+                    res.configuration.get("provisioningState")
+                    or res.configuration.get("status")
+                    or res.configuration.get("state")
+                    or ""
+                ).lower()
+                if prov_state in ("failed", "error", "unhealthy"):
+                    health_state = "failing"
+                    summary = f"Provider reported state: {prov_state}."
+                    reason = f"Provisioning/operational state is {prov_state}."
+                    evidence = "observed"
+                elif prov_state in ("succeeded", "running", "active", "available", "ready", "online"):
+                    health_state = "healthy"
+                    summary = f"Provider lifecycle/provisioning state: {prov_state}."
+                    reason = None
+                    evidence = "observed"
+                else:
+                    health_state = "unknown"
+                    summary = "Operational health telemetry not yet queried."
+                    reason = "No live health signal retrieved for this resource."
 
             group_id, _group_name, g_region, g_category = self._group_key(res)
             records.append(

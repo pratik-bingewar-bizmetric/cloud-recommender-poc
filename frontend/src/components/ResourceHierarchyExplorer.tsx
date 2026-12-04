@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useMemo, useState } from "react";
-import { AlertTriangle, Boxes, DollarSign, HeartPulse, HelpCircle, PiggyBank, ShieldAlert, ShieldCheck, PanelLeft, X } from "lucide-react";
+import { AlertTriangle, PanelLeft, X } from "lucide-react";
 import type { MonitoringOverviewResponse, ResourceHealthRecord } from "@/types";
 import {
   EMPTY_FILTERS,
@@ -12,17 +12,12 @@ import {
   applyFilters,
   buildHierarchy,
   findNode,
-  healthDistribution,
   nodePath,
   paginate,
   reconcile,
   recordsForNode,
   sortRows,
 } from "@/lib/resourceHierarchy";
-import { toFiniteNumber } from "@/lib/financials";
-import { PageHeader } from "./shared/PageHeader";
-import { MetricCard } from "./shared/MetricCard";
-import { DashboardGrid } from "./shared/DashboardGrid";
 import { FilterToolbar } from "./shared/FilterToolbar";
 import { ResourceHierarchyTree } from "./shared/ResourceHierarchyTree";
 import { ResourceInventoryTable } from "./shared/ResourceInventoryTable";
@@ -76,15 +71,7 @@ export const ResourceHierarchyExplorer: React.FC<ResourceHierarchyExplorerProps>
   const page = useMemo(() => paginate(filtered, pageNo, PAGE_SIZE), [filtered, pageNo]);
   const crumbs = nodePath(root, node.id);
 
-  const dist = useMemo(() => healthDistribution(records), [records]);
   const rc = useMemo(() => reconcile(records, root, groups, overview?.kpis.total_resources ?? null), [records, root, groups, overview]);
-  const observedHealth = dist.healthy + dist.degraded + dist.failing + dist.stopped;
-  const noHealthEvidence = records.length > 0 && observedHealth === 0;
-  const kpis = overview?.kpis;
-  const unpriced = kpis?.unpriced_resource_count ?? 0;
-  const costTotal = toFiniteNumber(kpis?.estimated_monthly_cost);
-  const subtotal = toFiniteNumber(kpis?.priced_subtotal);
-  const savings = toFiniteNumber(kpis?.potential_monthly_savings);
   const types = useMemo(() => Array.from(new Set(records.map((r) => r.native_type))).sort(), [records]);
   const regions = useMemo(() => Array.from(new Set(records.map((r) => r.region || "global"))).sort(), [records]);
 
@@ -108,25 +95,22 @@ export const ResourceHierarchyExplorer: React.FC<ResourceHierarchyExplorerProps>
 
   if (loading && !overview) return <DashboardSkeleton kpis={4} charts={0} tableRows={6} />;
 
-  const healthReason = noHealthEvidence
-    ? `No resource has observed health evidence (${dist.not_applicable} have no health signal, ${dist.unknown} unobserved).`
-    : undefined;
   const sel = "px-3 py-2 rounded-xl border border-slate-200 bg-white text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-600";
 
   const treePanel = <ResourceHierarchyTree root={root} selectedId={node.id} onSelect={select} />;
 
   return (
-    <div className="space-y-6" data-testid="resource-hierarchy-explorer">
-      <PageHeader
-        title="Resources & Hierarchy Explorer"
-        scope={rootLabel}
-        icon={<CloudProviderIcon provider={provider} size="md" className="border-0 bg-transparent" />}
-        actions={
-          <span className="text-xs text-slate-500" data-testid="inventory-observed">
-            Inventory snapshot {formatObservedAt(records[0]?.inventory_observed_at ?? overview?.query_timestamp) ?? "(observation time unavailable)"}
-          </span>
-        }
-      />
+    <div className="space-y-4" data-testid="resource-hierarchy-explorer">
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
+        <div className="flex items-center gap-2">
+          <CloudProviderIcon provider={provider} size="sm" className="border-0 bg-transparent" />
+          <h3 className="text-sm font-bold text-navy-900">Resources &amp; Hierarchy Explorer</h3>
+          <span className="text-xs text-slate-500">&bull; {rootLabel}</span>
+        </div>
+        <span className="text-[11px] text-slate-500" data-testid="inventory-observed">
+          Snapshot: {formatObservedAt(records[0]?.inventory_observed_at ?? overview?.query_timestamp) ?? "Unavailable"} &bull; {rc.uniqueIds} unique IDs
+        </span>
+      </div>
 
       {error && (
         <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800" data-testid="explorer-error">
@@ -146,37 +130,6 @@ export const ResourceHierarchyExplorer: React.FC<ResourceHierarchyExplorerProps>
           </ul>
         </div>
       )}
-
-      <DashboardGrid cols={4} testId="explorer-kpis">
-        <MetricCard title="Total resources" icon={<Boxes className="w-5 h-5" />} tone="teal" variant="inventory" value={records.length} state={overview ? "available" : "no_data_observed"} format={{ kind: "number" }} description={`${rc.uniqueIds} unique ids`} testId="kpi-total" />
-        <MetricCard title="Healthy" icon={<ShieldCheck className="w-5 h-5" />} tone="green" variant="inventory" value={dist.healthy} state={noHealthEvidence ? "no_data_observed" : "available"} reason={healthReason} format={{ kind: "number" }} testId="kpi-healthy" />
-        <MetricCard title="At risk" icon={<ShieldAlert className="w-5 h-5" />} tone="amber" variant="inventory" value={dist.degraded} state={noHealthEvidence ? "no_data_observed" : "available"} reason={healthReason} format={{ kind: "number" }} testId="kpi-at-risk" />
-        <MetricCard title="Unhealthy" icon={<HeartPulse className="w-5 h-5" />} tone="rose" variant="inventory" value={dist.failing + dist.stopped} state={noHealthEvidence ? "no_data_observed" : "available"} reason={healthReason} format={{ kind: "number" }} testId="kpi-unhealthy" />
-        <MetricCard title="Unknown health" icon={<HelpCircle className="w-5 h-5" />} tone="slate" variant="inventory" value={dist.unknown + dist.unmonitored} format={{ kind: "number" }} description={dist.not_applicable > 0 ? `${dist.not_applicable} not applicable` : undefined} testId="kpi-unknown" />
-        <MetricCard
-          title="Estimated monthly cost"
-          icon={<DollarSign className="w-5 h-5" />}
-          tone="blue"
-          variant="financial"
-          value={costTotal}
-          state={costTotal === null ? "no_data_observed" : unpriced > 0 ? "partial_data" : "estimated"}
-          reason={costTotal === null ? `${unpriced} resource(s) have no pricing evidence, so a complete total cannot be shown.` : undefined}
-          format={{ kind: "currency" }}
-          description={subtotal !== null && costTotal === null ? `Priced subset: $${subtotal.toFixed(2)} (${kpis?.priced_resource_count ?? 0} resources)` : "Catalog estimate, not billed spend"}
-          testId="kpi-cost"
-        />
-        <MetricCard
-          title="Potential savings"
-          icon={<PiggyBank className="w-5 h-5" />}
-          tone="green"
-          variant="optimization"
-          value={savings}
-          state={unpriced > 0 || savings === null ? "no_data_observed" : "available"}
-          reason={unpriced > 0 ? "Savings cannot be evaluated while resources are unpriced." : undefined}
-          format={{ kind: "currency" }}
-          testId="kpi-savings"
-        />
-      </DashboardGrid>
 
       <div className="flex flex-col lg:flex-row gap-6 lg:items-start">
         {/* Desktop hierarchy (~28%); on small screens it is a drawer opened by the button below. */}

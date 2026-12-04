@@ -5,6 +5,7 @@ import {
   DatabricksOptimizationAnalysisResponse,
   DatabricksOptimizationRecommendation,
 } from "@/types";
+import { downloadRecommendationsExcel } from "@/lib/excelExport";
 import {
   Sparkles,
   RefreshCw,
@@ -268,6 +269,39 @@ export function DatabricksAiOptimizationSection({
               <option value="deterministic">Deterministic</option>
               <option value="ai_enriched">AI-Enriched</option>
             </select>
+            <button
+              type="button"
+              disabled={filteredRecs.length === 0}
+              onClick={() =>
+                downloadRecommendationsExcel(
+                  filteredRecs.map((r) => ({
+                    provider: "DATABRICKS",
+                    scope: data?.workspace_id ?? "unknown",
+                    resource_identity: r.job_name || r.job_id || r.recommendation_id,
+                    category: r.category,
+                    priority: r.priority,
+                    confidence: String(r.confidence_score ?? "medium"),
+                    current_configuration: r.complexity_level ?? "N/A",
+                    observed_evidence: r.evidence_summary,
+                    recommended_changes: r.proposed_change,
+                    estimated_savings: r.estimated_monthly_savings_usd ?? null,
+                    currency: "USD",
+                    savings_assumptions: r.assumptions.join("; "),
+                    risks: r.risks_and_tradeoffs.join("; "),
+                    implementation_steps: r.implementation_steps.join(" | "),
+                    data_source: r.source_type,
+                    recommendation_timestamp: data?.generated_at ?? new Date().toISOString(),
+                    availability_status: r.estimated_monthly_savings_usd != null ? "available" : "unavailable",
+                  })),
+                  "databricks-optimization",
+                  "Databricks Optimization"
+                )
+              }
+              data-testid="databricks-download-excel"
+              className="px-2.5 py-1 rounded border border-slate-200 bg-slate-50 hover:bg-slate-100 text-navy-900 font-semibold disabled:opacity-50"
+            >
+              Download Excel
+            </button>
           </div>
         </div>
 

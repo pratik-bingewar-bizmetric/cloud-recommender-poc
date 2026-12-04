@@ -6,6 +6,10 @@ import { MetricCard } from "../shared/MetricCard";
 import { ChartCard } from "../shared/ChartCard";
 import { DonutChart } from "../shared/DonutChart";
 import { AIAnalysisWorkflow } from "../shared/AIAnalysisWorkflow";
+import {
+  UnifiedRecommendationItem,
+  UnifiedRecommendationsCenter,
+} from "../shared/UnifiedRecommendationsCenter";
 import { formatKnownValue } from "@/lib/availability";
 import {
   Activity,
@@ -445,7 +449,72 @@ export const AwsAiTokenFinopsPanel: React.FC<AwsAiTokenFinopsPanelProps> = ({ co
     ? "complete"
     : "idle";
 
-  const activeRecSet = recs?.groq ?? recs?.deterministic ?? null;
+  const unifiedRecItems = useMemo<UnifiedRecommendationItem[]>(() => {
+    const out: UnifiedRecommendationItem[] = [];
+    const mapAiRec = (
+      r: AwsAiRecommendation,
+      source: "rule_based" | "groq_ai",
+      sourceLabel: string
+    ): UnifiedRecommendationItem => ({
+      id: `${source}-${r.recommendation_id}`,
+      title: r.title,
+      category: r.category,
+      priority: r.priority,
+      confidence: r.confidence,
+      source,
+      sourceLabel,
+      summary: r.executive_summary || r.observed_problem,
+      savingsUsd: r.estimated_savings_usd != null ? Number(r.estimated_savings_usd) : null,
+      savingsLabel: r.estimated_savings_usd != null ? fmtUsd(r.estimated_savings_usd, 2) : null,
+      evidenceCoverage: r.evidence_period || "Persisted Sept 2026",
+      baseline: r.baseline_cost_usd != null ? `Baseline ${fmtUsd(r.baseline_cost_usd, 4)}` : r.observed_problem,
+      proposedChange: r.business_impact || r.executive_summary,
+      estimatedImpact:
+        r.estimated_savings_usd != null
+          ? `${fmtUsd(r.estimated_savings_usd, 2)}/mo hypothetical (${r.estimated_savings_percent ?? "scenario"}%)`
+          : "Hypothetical impact (unquantified)",
+      implementationSteps: r.implementation_steps ?? [],
+      risks: r.technical_risks ?? [],
+      evidenceSources: r.supporting_evidence_ids ?? [],
+      assumptions: r.assumptions ?? [],
+      resourceIdentity: (r.affected_models ?? []).join(", ") || "AWS Bedrock",
+      timestamp: recs?.groq?.created_at ?? recs?.deterministic?.created_at ?? new Date().toISOString(),
+      availabilityStatus: r.recommendation_status,
+    });
+
+    for (const r of recs?.groq?.recommendations ?? []) {
+      out.push(mapAiRec(r, "groq_ai", `Groq (${recs?.groq?.model ?? "gpt-oss-120b"})`));
+    }
+    for (const r of recs?.deterministic?.recommendations ?? []) {
+      out.push(mapAiRec(r, "rule_based", "Rule-Based"));
+    }
+    for (const ev of data?.optimization_recommendations ?? []) {
+      out.push({
+        id: `ev-${ev.recommendation_id}`,
+        title: `${ev.category}: ${ev.affected_workload_or_model}`,
+        category: ev.category,
+        priority: ev.confidence === "high" ? "high" : "medium",
+        confidence: ev.confidence,
+        source: "evidence_based",
+        sourceLabel: "Evidence-Based",
+        summary: ev.identified_issue,
+        savingsUsd: ev.estimated_savings_usd != null ? Number(ev.estimated_savings_usd) : null,
+        savingsLabel: ev.estimated_savings_usd != null ? fmtUsd(ev.estimated_savings_usd, 2) : null,
+        evidenceCoverage: ev.current_evidence,
+        baseline: ev.current_evidence,
+        proposedChange: ev.proposed_change,
+        estimatedImpact: ev.financial_calculation,
+        implementationSteps: ev.implementation_steps ?? [],
+        risks: ev.risk ? [ev.risk] : [],
+        evidenceSources: [ev.analysis_source],
+        assumptions: ev.limitations ? [ev.limitations] : [],
+        resourceIdentity: ev.affected_workload_or_model,
+        timestamp: data?.last_synced_at ?? new Date().toISOString(),
+        availabilityStatus: "available",
+      });
+    }
+    return out;
+  }, [recs, data?.optimization_recommendations, data?.last_synced_at]);
 
   return (
     <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs space-y-5 overflow-x-hidden" data-testid="aws-token-panel">
@@ -893,50 +962,21 @@ export const AwsAiTokenFinopsPanel: React.FC<AwsAiTokenFinopsPanelProps> = ({ co
                     </ChartCard>
                   </div>
 
-                  {/* Design 04 Saved AI Optimization Recommendations Strip */}
-                  {activeRecSet && activeRecSet.recommendations.length > 0 && (
-                    <div className="rounded-2xl border border-slate-200/90 bg-slate-50/40 p-4 space-y-3" data-testid="aws-token-hero-recs">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-2">
-                          <Sparkles className="w-4 h-4 text-violet-600" />
-                          <span className="text-sm font-bold text-navy-900">AI Optimization Recommendations</span>
-                          <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-violet-100 text-violet-800">
-                            {recs?.groq ? `Generated by Groq (${recs.groq.model})` : "Deterministic Engine"}
-                          </span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => setMode("scenarios")}
-                          className="text-xs font-semibold text-brand-700 hover:text-brand-900"
-                        >
-                          Open Interactive Simulator &amp; Full Evidence &rarr;
-                        </button>
-                      </div>
-                      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
-                        {activeRecSet.recommendations.slice(0, 4).map((r) => (
-                          <div key={r.recommendation_id} className="p-3.5 rounded-xl border border-slate-200 bg-white space-y-2 flex flex-col justify-between">
-                            <div className="space-y-1">
-                              <div className="flex items-start justify-between gap-2">
-                                <div className="text-xs font-bold text-navy-900 leading-snug">{r.title}</div>
-                                {r.estimated_savings_usd != null && (
-                                  <span className="px-2 py-0.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 font-mono text-[11px] font-bold shrink-0">
-                                    {fmtUsd(r.estimated_savings_usd, 2)}
-                                  </span>
-                                )}
-                              </div>
-                              <p className="text-[11px] text-slate-600 line-clamp-2">{r.executive_summary}</p>
-                            </div>
-                            <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
-                              <span className={`px-1.5 py-0.5 rounded border font-semibold uppercase ${PRIORITY_TONE[r.priority] ?? PRIORITY_TONE.low}`}>
-                                Priority: {r.priority}
-                              </span>
-                              <span className="px-1.5 py-0.5 rounded border border-blue-200 bg-blue-50 text-blue-700 font-semibold">
-                                Confidence: {r.confidence}
-                              </span>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
+                  {/* U6.10 Unified AI & Evidence-Based Optimization Center */}
+                  {unifiedRecItems.length > 0 && (
+                    <div data-testid="aws-token-hero-recs">
+                      <UnifiedRecommendationsCenter
+                        provider="aws"
+                        scope={connectionId}
+                        items={unifiedRecItems}
+                        onOpenAiGenerate={() => {
+                          setMode("scenarios");
+                          window.setTimeout(
+                            () => recsSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }),
+                            80
+                          );
+                        }}
+                      />
                     </div>
                   )}
 
