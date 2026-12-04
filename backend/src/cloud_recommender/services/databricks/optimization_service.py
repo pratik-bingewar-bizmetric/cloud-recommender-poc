@@ -927,6 +927,147 @@ def generate_deterministic_recommendations(
             generated_at=now,
         )
 
+    # Rule 10: SQL Warehouse & Serverless vs Classic Compute Evaluation
+    warehouse_items = getattr(compute_resp, "warehouses", None) or [
+        s for s in getattr(compute_resp, "snapshots", []) if "warehouse" in str(getattr(s, "compute_type", "")).lower()
+    ]
+    for wh in warehouse_items:
+        wh_id = (
+            getattr(wh, "warehouse_id", None)
+            or getattr(wh, "cluster_id", None)
+            or getattr(wh, "compute_id", None)
+            or getattr(wh, "id", "warehouse")
+        )
+        auto_stop = getattr(wh, "auto_termination_minutes", None)
+        if auto_stop is None:
+            auto_stop = getattr(wh, "auto_stop_minutes", None)
+        if auto_stop is None:
+            auto_stop = getattr(wh, "auto_stop_mins", None)
+        is_serverless = getattr(wh, "enable_serverless", None)
+        if is_serverless is None:
+            is_serverless = getattr(wh, "enable_serverless_compute", None)
+        wh_name = getattr(wh, "compute_name", None) or getattr(wh, "name", wh_id)
+        if (auto_stop is not None and auto_stop > 10) or is_serverless is False:
+            rec_id = _make_rec_id("DBX-OPT-010", str(wh_id))
+            recommendations[rec_id] = OptimizationRecommendation(
+                recommendation_id=rec_id,
+                rule_id="DBX-OPT-010",
+                title=f"Optimize SQL Warehouse '{wh_name}' auto-stop & serverless sizing",
+                category="cost_optimization",
+                priority="Medium",
+                confidence_score=0.85,
+                source_type="deterministic",
+                job_id=None,
+                job_name=None,
+                complexity_level=None,
+                evidence_summary=(
+                    f"Warehouse {wh_id} ({getattr(wh, 'cluster_size', 'unknown')}, "
+                    f"serverless={is_serverless}, auto_stop_mins={auto_stop})."
+                ),
+                evidence_references=[
+                    EvidenceReference(
+                        source_layer="D5",
+                        entity_type="warehouse",
+                        entity_id=str(wh_id),
+                        summary=f"state={getattr(wh, 'state', 'unknown')}, auto_stop_mins={auto_stop}",
+                        observed_at=compute_resp.retrieved_at,
+                    )
+                ],
+                affected_tasks=[],
+                affected_clusters=[str(wh_id)],
+                affected_paths=[],
+                problem_statement=(
+                    "Extended warehouse auto-stop windows or classic non-serverless SQL compute increase idle DBU exposure."
+                ),
+                proposed_change=(
+                    "Set auto-stop to 5 minutes and evaluate Serverless 2X-Small / Small sizing against query concurrency."
+                ),
+                implementation_steps=[
+                    "Review peak concurrent queries in system.query.history once approved.",
+                    "Set auto_stop_mins=5 after BI stakeholder sign-off.",
+                ],
+                code_comparison=None,
+                estimated_monthly_savings_usd=None,
+                savings_basis="Unavailable without verified system.billing.usage and list_prices.",
+                estimated_runtime_change=None,
+                assumptions=["BI query latency SLA tolerates 5-minute serverless warm-up."],
+                risks_and_tradeoffs=["Shorter auto-stop may incur cold-start delay if classic compute is used."],
+                implementation_effort="Low",
+                requires_human_approval=True,
+                validation_steps=["Verify warehouse auto_stop_mins=5 in Databricks SQL Warehouses UI."],
+                rollback_plan="Restore previous auto_stop_mins configuration.",
+                analysis_mode="deterministic_only",
+                provider=None,
+                model=None,
+                prompt_version=None,
+                rule_version=RULE_VERSION,
+                evidence_version=evidence_version,
+                cache_key=f"dbx-opt-010-{wh_id}",
+                cache_hit=False,
+                generated_at=now,
+            )
+
+    # Rule 11: Model Serving & AI Gateway Governance (when billing/usage telemetry is unavailable)
+    if cost_resp.billing_coverage != TelemetryCoverageStatus.AVAILABLE:
+        rec_id = _make_rec_id("DBX-OPT-011", workspace_id)
+        recommendations[rec_id] = OptimizationRecommendation(
+            recommendation_id=rec_id,
+            rule_id="DBX-OPT-011",
+            title="Audit Model Serving & AI Gateway endpoints for scale-to-zero and token attribution",
+            category="governance",
+            priority="Medium",
+            confidence_score=0.9,
+            source_type="deterministic",
+            job_id=None,
+            job_name=None,
+            complexity_level=None,
+            evidence_summary=(
+                "Model Serving endpoint readiness (READY) reflects configuration only; "
+                "system.serving.endpoint_usage and system.ai_gateway.usage are required to quantify active tokens or savings."
+            ),
+            evidence_references=[
+                EvidenceReference(
+                    source_layer="D5",
+                    entity_type="serving_governance",
+                    entity_id=workspace_id,
+                    summary=f"billing_coverage={cost_resp.billing_coverage.value}",
+                    observed_at=cost_resp.retrieved_at,
+                )
+            ],
+            affected_tasks=[],
+            affected_clusters=[],
+            affected_paths=[],
+            problem_statement=(
+                "READY serving endpoints cannot be assumed active or cost-free; provisioned throughput endpoints without scale-to-zero incur continuous DBUs."
+            ),
+            proposed_change=(
+                "Verify scale-to-zero settings on non-critical endpoints and approve bounded system.serving.endpoint_usage queries."
+            ),
+            implementation_steps=[
+                "Inspect served_entities scale_to_zero_enabled across discovered endpoints.",
+                "Approve Stage 2 system.serving.* and system.ai_gateway.* verification queries.",
+            ],
+            code_comparison=None,
+            estimated_monthly_savings_usd=None,
+            savings_basis=savings_basis_unavailable,
+            estimated_runtime_change=None,
+            assumptions=["Endpoint usage telemetry is available in Unity Catalog system.serving."],
+            risks_and_tradeoffs=["Scale-to-zero introduces cold-start latency on infrequent inference calls."],
+            implementation_effort="Low",
+            requires_human_approval=True,
+            validation_steps=["Confirm non-zero vs zero request counts in system.serving.endpoint_usage."],
+            rollback_plan="Disable scale-to-zero on latency-critical production endpoints.",
+            analysis_mode="deterministic_only",
+            provider=None,
+            model=None,
+            prompt_version=None,
+            rule_version=RULE_VERSION,
+            evidence_version=evidence_version,
+            cache_key=cache_key,
+            cache_hit=False,
+            generated_at=now,
+        )
+
     ordered = sorted(
         recommendations.values(),
         key=lambda r: (
