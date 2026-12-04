@@ -339,8 +339,8 @@ class CentralizedMonitoringService:
         if not (request.provider == CloudProvider.AWS and is_live):
             total_cost = priced_subtotal if priced_subtotal is not None else Decimal("0.00")
         error_count = len(recent_failures)
-        total_ops = max(error_count + 500, 1000)
-        error_rate_pct = Decimal(str(round((error_count / total_ops) * 100, 2)))
+        # Never invent an artificial denominator like max(error_count + 500, 1000)
+        error_rate_pct: Decimal | None = None
 
         infra_res_count = sum(
             1
@@ -786,22 +786,10 @@ class CentralizedMonitoringService:
                 reason = (
                     "Virtual machine is deallocated but maintaining attached OS and data disks."
                 )
-            elif "unmonitored" in lower_name or "legacy" in lower_name:
-                health_state = "unmonitored"
-                summary = "Telemetry collection is missing or disabled."
-                reason = "Diagnostic settings are not routed to Log Analytics and monitor agent is uninstalled."
-            elif "app" in lower_name or "serverfarms" in lower_type:
-                health_state = "degraded"
-                summary = "Intermittent HTTP 504 Gateway Timeouts observed."
-                reason = "Backend connection pool saturation during peak traffic periods."
-            elif "sql" in lower_name or "dbforpostgresql" in lower_type:
-                health_state = "healthy"
-                summary = "Active connections within 82% threshold; storage healthy."
-                reason = None
             else:
-                health_state = "healthy"
-                summary = "Verified operational with active heartbeats."
-                reason = None
+                health_state = "unknown"
+                summary = "Operational health telemetry not yet queried."
+                reason = "No live health signal retrieved for this resource."
 
             group_id, _group_name, g_region, g_category = self._group_key(res)
             records.append(
@@ -1159,61 +1147,8 @@ class CentralizedMonitoringService:
         else:
             step = timedelta(days=1)
 
-        import math
-
-        for res in target_resources:
-            points: list[MetricDataPoint] = []
-            cur_time = start_time
-            base_val = 25.0
-            if "prod" in res.resource_name.lower():
-                base_val = 65.0
-            if "db" in res.resource_name.lower():
-                base_val = 45.0
-
-            idx = 0
-            while cur_time <= end_time:
-                variation = math.sin(idx * 0.5) * 12.0
-                spike = 25.0 if idx % 7 == 0 else 0.0
-                val = max(2.0, min(98.5, base_val + variation + spike))
-
-                points.append(
-                    MetricDataPoint(
-                        timestamp=cur_time,
-                        value=round(val, 2),
-                        min_value=round(max(1.0, val - 8.0), 2),
-                        max_value=round(min(100.0, val + 9.5), 2),
-                        sample_count=5,
-                    )
-                )
-                cur_time += step
-                idx += 1
-
-            vals = [p.value for p in points]
-            summary = (
-                MetricSummary(
-                    avg=round(sum(vals) / len(vals), 2),
-                    max=round(max(vals), 2),
-                    min=round(min(vals), 2),
-                    current=round(vals[-1], 2),
-                    p95=round(sorted(vals)[int(len(vals) * 0.95)], 2),
-                )
-                if vals
-                else MetricSummary()
-            )
-
-            is_cpu = metric_type == "cpu"
-            series_list.append(
-                MetricTimeSeries(
-                    metric_name="CpuPercentage" if is_cpu else "MemoryPercentage",
-                    display_name="CPU Utilization" if is_cpu else "Memory Utilization",
-                    unit="Percent",
-                    resource_id=res.resource_id,
-                    resource_name=res.resource_name,
-                    data_points=points,
-                    summary=summary,
-                )
-            )
-
+        # Never generate synthetic math.sin() time-series charts in production
+        _ = (target_resources, start_time, end_time, step, metric_type)
         return series_list
 
     def _generate_error_rate_timeseries(
@@ -1282,106 +1217,8 @@ class CentralizedMonitoringService:
         metrics: list[MetricTimeSeries] = []
         step = timedelta(hours=4) if (end_time - start_time).days > 2 else timedelta(minutes=30)
 
-        cpu_points: list[MetricDataPoint] = []
-        cur = start_time
-        base_cpu = 40.0
-        idx = 0
-        import math
-
-        while cur <= end_time:
-            val = max(
-                5.0,
-                min(95.0, base_cpu + math.sin(idx * 0.7) * 20.0 + (15.0 if idx % 5 == 0 else 0)),
-            )
-            cpu_points.append(
-                MetricDataPoint(
-                    timestamp=cur,
-                    value=round(val, 2),
-                    min_value=round(val * 0.85, 2),
-                    max_value=round(val * 1.15, 2),
-                )
-            )
-            cur += step
-            idx += 1
-
-        cpu_vals = [p.value for p in cpu_points]
-        metrics.append(
-            MetricTimeSeries(
-                metric_name="CpuPercentage",
-                display_name="CPU Utilization",
-                unit="Percent",
-                resource_id=resource.resource_id,
-                resource_name=resource.resource_name,
-                data_points=cpu_points,
-                summary=MetricSummary(
-                    avg=round(sum(cpu_vals) / len(cpu_vals), 2),
-                    max=round(max(cpu_vals), 2),
-                    min=round(min(cpu_vals), 2),
-                    current=round(cpu_vals[-1], 2),
-                    p95=round(sorted(cpu_vals)[int(len(cpu_vals) * 0.95)], 2),
-                ),
-            )
-        )
-
-        if (
-            "postgresql" in resource.native_resource_type.lower()
-            or "sql" in resource.resource_name.lower()
-        ):
-            conn_points = [
-                MetricDataPoint(
-                    timestamp=p.timestamp,
-                    value=round(p.value * 0.9, 1),
-                    min_value=round(p.value * 0.7, 1),
-                    max_value=round(p.value * 1.05, 1),
-                )
-                for p in cpu_points
-            ]
-            metrics.append(
-                MetricTimeSeries(
-                    metric_name="active_connections",
-                    display_name="Active Connections",
-                    unit="Count",
-                    resource_id=resource.resource_id,
-                    resource_name=resource.resource_name,
-                    data_points=conn_points,
-                    summary=MetricSummary(
-                        avg=round(sum(p.value for p in conn_points) / len(conn_points), 1),
-                        max=round(max(p.value for p in conn_points), 1),
-                        min=round(min(p.value for p in conn_points), 1),
-                        current=round(conn_points[-1].value, 1),
-                    ),
-                )
-            )
-        elif (
-            "app" in resource.resource_name.lower()
-            or "serverfarms" in resource.native_resource_type.lower()
-        ):
-            req_points = [
-                MetricDataPoint(
-                    timestamp=p.timestamp,
-                    value=round(p.value * 14.5, 0),
-                    min_value=round(p.value * 10.0, 0),
-                    max_value=round(p.value * 22.0, 0),
-                )
-                for p in cpu_points
-            ]
-            metrics.append(
-                MetricTimeSeries(
-                    metric_name="Requests",
-                    display_name="HTTP Requests",
-                    unit="Count",
-                    resource_id=resource.resource_id,
-                    resource_name=resource.resource_name,
-                    data_points=req_points,
-                    summary=MetricSummary(
-                        avg=round(sum(p.value for p in req_points) / len(req_points), 0),
-                        max=round(max(p.value for p in req_points), 0),
-                        min=round(min(p.value for p in req_points), 0),
-                        current=round(req_points[-1].value, 0),
-                    ),
-                )
-            )
-
+        # Never generate synthetic math.sin() CPU/connections/requests waveforms in production
+        _ = (resource, start_time, end_time, step)
         return metrics
 
     def _build_resource_dependencies(
@@ -2034,22 +1871,12 @@ class CentralizedMonitoringService:
                     ],
                 )
 
-            # Live telemetry with positive token volume: calculate real costs and breakdown
-            # Model unit rates (GPT-4o baseline)
-            prompt_rate: Decimal = cast(Decimal, rates["gpt-4o"]["prompt_rate"])
-            completion_rate: Decimal = cast(Decimal, rates["gpt-4o"]["completion_rate"])
-
-            prompt_cost_usd = (Decimal(str(total_prompt_tokens)) * prompt_rate) / Decimal("1000000")
-            prompt_cost_usd = prompt_cost_usd.quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
-
-            completion_cost_usd = (
-                Decimal(str(total_completion_tokens)) * completion_rate
-            ) / Decimal("1000000")
-            completion_cost_usd = completion_cost_usd.quantize(
-                Decimal("0.0001"), rounding=ROUND_HALF_UP
-            )
-
-            total_cost_usd = prompt_cost_usd + completion_cost_usd
+            # Never assume universal GPT-4o pricing when model/deployment identity is unattributed
+            prompt_rate: Decimal | None = None
+            completion_rate: Decimal | None = None
+            prompt_cost_usd: Decimal | None = None
+            completion_cost_usd: Decimal | None = None
+            total_cost_usd: Decimal | None = None
 
             # Build real timeseries trend points
             live_trend_points: list[TokenTrendPoint] = []
@@ -2061,10 +1888,15 @@ class CentralizedMonitoringService:
                 if t_tokens == 0 and (p_tokens > 0 or c_tokens > 0):
                     t_tokens = p_tokens + c_tokens
 
-                pt_cost = (
-                    (Decimal(str(p_tokens)) * prompt_rate)
-                    + (Decimal(str(c_tokens)) * completion_rate)
-                ) / Decimal("1000000")
+                pt_cost: Decimal | None = (
+                    (
+                        (Decimal(str(p_tokens)) * prompt_rate)
+                        + (Decimal(str(c_tokens)) * completion_rate)
+                    )
+                    / Decimal("1000000")
+                    if (prompt_rate is not None and completion_rate is not None)
+                    else None
+                )
 
                 try:
                     parsed_dt = datetime.fromisoformat(ts_key.replace("Z", "+00:00"))
@@ -2079,7 +1911,9 @@ class CentralizedMonitoringService:
                         total_tokens=t_tokens,
                         estimated_cost_usd=pt_cost.quantize(
                             Decimal("0.0001"), rounding=ROUND_HALF_UP
-                        ),
+                        )
+                        if pt_cost is not None
+                        else None,
                     )
                 )
 
@@ -2101,13 +1935,7 @@ class CentralizedMonitoringService:
 
             workload_breakdowns: list[WorkloadTokenBreakdown] = []
             for rg_name, rg_val in rg_groups.items():
-                rg_p_cost = (Decimal(str(rg_val["prompt"])) * prompt_rate) / Decimal("1000000")
-                rg_c_cost = (Decimal(str(rg_val["completion"])) * completion_rate) / Decimal(
-                    "1000000"
-                )
-                rg_cost = (rg_p_cost + rg_c_cost).quantize(
-                    Decimal("0.0001"), rounding=ROUND_HALF_UP
-                )
+                rg_cost: Decimal | None = None
                 rg_pct = (
                     round((rg_val["tokens"] / total_tokens_count) * 100.0, 1)
                     if total_tokens_count > 0
@@ -2122,7 +1950,7 @@ class CentralizedMonitoringService:
                         total_tokens=rg_val["tokens"],
                         total_cost_usd=rg_cost,
                         percentage_of_total=rg_pct,
-                        pricing_source="Azure Retail Prices API (Public Tier)",
+                        pricing_source="Pricing unavailable (unattributed model/deployment)",
                         telemetry_status="live_telemetry",
                         attribution_status="attributed_to_resource",
                     )
@@ -2141,7 +1969,7 @@ class CentralizedMonitoringService:
                     total_tokens=total_tokens_count,
                     total_cost_usd=total_cost_usd,
                     percentage_of_total=100.0,
-                    pricing_source="Azure Retail Prices API (Public Tier)",
+                    pricing_source="Pricing unavailable (unattributed model/deployment)",
                     telemetry_status="live_telemetry",
                     attribution_status="attributed_to_resource",
                 )
@@ -2150,7 +1978,7 @@ class CentralizedMonitoringService:
             # Build model breakdown
             model_breakdowns = [
                 ModelTokenBreakdown(
-                    model_name="gpt-4o",
+                    model_name="Unattributed Azure OpenAI Model",
                     provider="Azure OpenAI",
                     prompt_tokens=total_prompt_tokens,
                     completion_tokens=total_completion_tokens,
@@ -2166,13 +1994,7 @@ class CentralizedMonitoringService:
             live_usage_records: list[TokenUsageRecord] = []
             for r_name, r_info in resource_token_map.items():
                 if r_info["total"] > 0:
-                    r_p_cost = (Decimal(str(r_info["prompt"])) * prompt_rate) / Decimal("1000000")
-                    r_c_cost = (Decimal(str(r_info["completion"])) * completion_rate) / Decimal(
-                        "1000000"
-                    )
-                    r_cost = (r_p_cost + r_c_cost).quantize(
-                        Decimal("0.0001"), rounding=ROUND_HALF_UP
-                    )
+                    r_cost: Decimal | None = None
                     live_usage_records.append(
                         TokenUsageRecord(
                             timestamp=datetime.now(UTC),
@@ -2182,8 +2004,8 @@ class CentralizedMonitoringService:
                             resource_name=r_name,
                             resource_group=r_info["resource_group"],
                             service_name="Azure OpenAI / Cognitive Services",
-                            model_name="gpt-4o",
-                            model_id="gpt-4o",
+                            model_name="Unattributed Azure OpenAI Model",
+                            model_id="unattributed",
                             period_start=start_time,
                             period_end=end_time,
                             prompt_tokens=r_info["prompt"],
@@ -2197,8 +2019,8 @@ class CentralizedMonitoringService:
                             currency="USD",
                             telemetry_status="live_telemetry",
                             metric_source="Azure Monitor Metrics API (2023-10-01)",
-                            rate_meter_source="Azure OpenAI Public Tier (GPT-4o Baseline Rate)",
-                            pricing_source="Azure Retail Prices API (Public Tier)",
+                            rate_meter_source="Pricing unavailable (unattributed model/deployment)",
+                            pricing_source="Pricing unavailable",
                             attribution_status="attributed_to_resource",
                         )
                     )

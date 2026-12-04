@@ -77,8 +77,8 @@ Backend (mock transport only): lifecycle 3, reconciliation 3, throttle guard 5, 
 | Truthful Azure token status (no-eligible / provider-error / unsupported / permission) | IMPLEMENTED / TEST VERIFIED |
 | Metric-definition discovery before queries | IMPLEMENTED / TEST VERIFIED; NOT LIVE VERIFIED |
 | Cost Management 429 handling (throttled state, cooldown, dedupe, preserved evidence) | IMPLEMENTED / TEST VERIFIED; NOT LIVE VERIFIED |
-| Subscription lifecycle classifier | IMPLEMENTED / TEST VERIFIED; route + card wiring NOT IMPLEMENTED |
+| Subscription lifecycle classifier | IMPLEMENTED / TEST VERIFIED; wired into `azure_live` Cost Management route in U6.3F (`409 SUBSCRIPTION_DISABLED`) |
 | Inventory reconciliation (21 vs 20) | IMPLEMENTED / TEST VERIFIED; the live comparison is UNRESOLVED |
-| Historical Azure AI billing recovery / normalization / attribution / reconciliation | NOT IMPLEMENTED (blocked by 429 + approval) |
+| Historical Azure AI billing recovery / normalization / attribution / reconciliation | CSV import (`AzureBillingCsvImporter` + `POST .../billing/import-csv`) **IMPLEMENTED / TEST VERIFIED** in U6.3F; live Cost Management query blocked by 429 + approval |
 | Azure operational token telemetry | BLOCKED (no eligible AI resource) |
 | Databricks / external LLM consumption | NOT IMPLEMENTED (U6.5–U6.8) |

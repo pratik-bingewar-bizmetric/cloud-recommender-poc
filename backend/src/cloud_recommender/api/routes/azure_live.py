@@ -12,7 +12,7 @@ from typing import Annotated
 
 import httpx
 import structlog
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Response, status
 
 from cloud_recommender.api.connection_deps import (
     get_azure_http_transport,
@@ -36,6 +36,7 @@ from cloud_recommender.services.azure_live.credentials import (
     acquire_service_principal_token,
 )
 from cloud_recommender.services.azure_live.data_service import COST_PERIODS, AzureLiveDataService
+from cloud_recommender.services.azure_live.lifecycle import classify_subscription_state
 from cloud_recommender.services.azure_live.session_store import (
     AzureSession,
     AzureSessionStore,
@@ -393,7 +394,49 @@ async def get_cost(
             },
         )
     service = await _owned_service(connection_id, user, settings, store, transport, manager)
+    subs_domain = await service.subscriptions()
+    matched_sub = next(
+        (s for s in (subs_domain.items or []) if str(s.get("subscription_id", "")).lower() == sub.lower()),
+        None,
+    )
+    if matched_sub is not None:
+        lifecycle = classify_subscription_state(matched_sub.get("state"))
+        if not lifecycle.supports_financial_sync:
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "error_code": "SUBSCRIPTION_DISABLED",
+                    "message": lifecycle.reason,
+                    "historical_evidence_available": lifecycle.historical_evidence_available,
+                },
+            )
     return await service.cost(sub, period)
+
+
+@router.post("/{connection_id}/subscriptions/{subscription_id}/billing/import-csv")
+async def import_azure_billing_csv(
+    connection_id: str,
+    subscription_id: str,
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    store: Annotated[AzureSessionStore, Depends(get_session_store)],
+    manager: Annotated[ConnectionManager, Depends(get_connection_manager)],
+    transport: Annotated[httpx.AsyncBaseTransport | None, Depends(get_azure_http_transport)],
+    csv_content: str = Body(..., media_type="text/plain"),
+) -> dict[str, object]:
+    """Idempotently import provider-generated Azure billing CSV for an owned connection/subscription."""
+    from cloud_recommender.services.billing.azure_csv_importer import AzureBillingCsvImporter
+
+    sub = require_guid(subscription_id, "subscription_id")
+    await _owned_service(connection_id, user, settings, store, transport, manager)
+    importer = AzureBillingCsvImporter()
+    res = importer.import_csv(
+        csv_content,
+        owner_key=owner_key_for(user),
+        connection_id=connection_id,
+        expected_subscription_id=sub,
+    )
+    return res.model_dump(mode="json")
 
 
 @router.get(

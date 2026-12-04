@@ -268,6 +268,10 @@ class Settings(BaseSettings):
         default="azure-dev",
         description="Databricks CLI profile fallback for local development",
     )
+    databricks_aws_cli_profile: str | None = Field(
+        default=None,
+        description="Optional AWS CLI profile for Databricks OAuth fallback.",
+    )
     databricks_query_timeout_seconds: int = Field(
         default=30,
         ge=5,

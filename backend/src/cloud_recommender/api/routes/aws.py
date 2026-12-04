@@ -1051,7 +1051,12 @@ async def get_aws_network_intelligence(
     refresh: bool = Query(default=False, description="Explicitly refresh live AWS metrics."),
 ) -> AwsNetworkIntelligenceResponse:
     record, sec_dict = await manager.decrypt_aws_secret(owner_key_for(user), connection_id)
-    creds = _build_aws_credentials_from_record(record, sec_dict, auth_service.auth_service)
+    creds: AwsCredentials | None = None
+    try:
+        creds = _build_aws_credentials_from_record(record, sec_dict, auth_service.auth_service)
+    except AwsAuthenticationError:
+        if refresh:
+            raise
     reg_list = [r.strip() for r in regions.split(",") if r.strip()] if regions else None
     return await obs.get_network_intelligence(
         db,
