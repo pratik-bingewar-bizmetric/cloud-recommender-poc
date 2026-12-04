@@ -91,7 +91,7 @@ interface ConfigurationViewProps {
   onSelectScope?: (scope: CloudScope) => void;
   onNavigateToDatabricksModule?: (moduleId: DatabricksModuleId) => void;
   onSwitchAccount?: () => void;
-  onContinueToHome?: () => void;
+  onContinueToMonitoring?: () => void;
   onContinueToDashboard?: () => void;
   /** Real Databricks workspace registry from the backend (single source of workspaces). */
   databricksConnections?: DatabricksConnection[];
@@ -103,7 +103,7 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
   activeConnection,
   onSelectScope,
   onSwitchAccount,
-  onContinueToHome,
+  onContinueToMonitoring,
   onContinueToDashboard,
   databricksConnections = [],
   onRefreshDatabricks,
@@ -516,11 +516,11 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
     }
   };
 
-  // Continue to Home Action
-  const handleProceedToHome = () => {
+  // Continue to Monitoring Action
+  const handleProceedToMonitoring = () => {
     handleSaveConfiguration();
-    if (onContinueToHome) {
-      onContinueToHome();
+    if (onContinueToMonitoring) {
+      onContinueToMonitoring();
     } else if (onContinueToDashboard) {
       onContinueToDashboard();
     }
@@ -1286,10 +1286,10 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={handleProceedToHome}
+                  onClick={handleProceedToMonitoring}
                   className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition shadow-md flex items-center gap-1.5"
                 >
-                  <span>Continue to Home</span>
+                  <span>Continue to Monitoring</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               </div>

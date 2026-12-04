@@ -33,11 +33,20 @@ test("Azure Hierarchy: Azure Account cards contain nested Service Integrations",
   const filePath = path.resolve(__dirname, "../src/components/ConnectCloudView.tsx");
   const content = fs.readFileSync(filePath, "utf-8");
 
-  // Service integrations are rendered from backend data; none are seeded client-side
+  // U6.1: the decorative service-integration block and policy copy are removed from the cards; the
+  // independently verified per-integration health chips (backend data) remain.
   assert.ok(
-    content.includes("service_integrations"),
-    "Account cards must render nested service integrations from the backend response"
+    !content.includes("Available Service Integrations") &&
+      !content.includes("Services Configured") &&
+      !content.includes("Standard Resource Manager integration active"),
+    "Account cards must not render the removed service-integration block"
   );
+  assert.ok(
+    !content.includes("Connect your cloud account first") &&
+      !content.includes("Zero-Execution Policy:"),
+    "Landing description and policy banner must be removed"
+  );
+  assert.ok(content.includes("integrations"), "Per-integration verified health chips are preserved");
   assert.ok(
     !content.includes("SEED_CONNECTIONS") && !content.includes("offline cache credentials"),
     "ConnectCloudView must not ship seeded accounts or fabricate offline validation success"
@@ -68,10 +77,12 @@ test("Azure Hierarchy: Selecting an account navigates directly to Configuration 
     "page.tsx must transition to 'configuration' view when account is selected"
   );
   // Verify provider is set to "azure"
+  // The active provider/scope is set by the shared context when the connection is switched.
   assert.ok(
-    content.includes('provider: "azure"'),
-    "page.tsx must set active provider to azure upon selecting Azure account"
+    content.includes("await switchConnection(conn)"),
+    "page.tsx must switch the active connection (setting provider/scope) before opening Configuration"
   );
+  assert.ok(!content.includes('setActiveView("home")'), "Home view must be retired");
 });
 
 test("Azure Hierarchy: Google Cloud is preserved as an independent top-level provider", () => {

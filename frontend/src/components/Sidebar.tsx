@@ -12,7 +12,6 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronDown,
-  Home,
   BarChart3,
   HeartPulse,
   BellRing,
@@ -41,7 +40,6 @@ import type { ConnectionView } from "@/lib/connectionState";
 import { getCloudTerminology } from "@/lib/terminology";
 
 export type ViewMode =
-  | "home"
   | "dashboard"
   | "architect"
   | "inventory"
@@ -442,25 +440,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
           {/* Navigation Items */}
           <nav className="p-2 space-y-1">
-            {/* Home */}
-            <button
-              type="button"
-              onClick={() => handleNavClick("home")}
-              title={isCollapsed ? "Home" : undefined}
-              className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition ${
-                currentView === "home"
-                  ? "bg-brand-50 text-brand-700 font-semibold"
-                  : "text-navy-700 hover:bg-slate-50 hover:text-navy-900"
-              } ${isCollapsed ? "justify-center" : "justify-between"}`}
-            >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <span className={currentView === "home" ? "text-brand-600" : "text-slate-500"}>
-                  <Home className="w-4 h-4" />
-                </span>
-                {!isCollapsed && <span className="truncate">Home</span>}
-              </div>
-            </button>
-
             {/* AI Architect */}
             {ENABLE_AI_ARCHITECT && (
               <button

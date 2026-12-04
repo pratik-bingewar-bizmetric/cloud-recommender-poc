@@ -56,7 +56,6 @@ import {
   RefreshCw,
   Search,
   ShieldAlert,
-  ShieldCheck,
   TrendingDown,
   X,
   ChevronDown,
@@ -781,26 +780,17 @@ export function SectionCentralizedMonitoring({
       <div className="rounded-2xl bg-white border border-slate-200/90 p-5 shadow-xs space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-slate-100">
           <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 text-xs font-semibold">
-                <Activity className="w-3.5 h-3.5 text-blue-600 animate-pulse" />
-                Live Observability &amp; FinOps Intelligence
-              </span>
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-medium">
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-                Zero-Execution Policy &bull; Read-Only
-              </span>
-              <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-semibold text-xs border border-slate-200 capitalize">
+            <h2 className="text-2xl font-bold text-slate-900 tracking-tight">
+              Monitoring
+              <span className="ml-2 text-base font-semibold text-slate-500 capitalize">
                 {monitoringSubTab.replace("_", " & ")}
               </span>
-            </div>
-            <h2 className="text-xl font-extrabold text-slate-900 tracking-tight mt-1.5">
-              Centralized Infrastructure Monitoring &amp; Log Intelligence
             </h2>
-            <p className="text-xs text-slate-500 font-light mt-0.5">
-              Continuous multi-cloud telemetry, historical logs, capacity bottlenecks, and evidence-backed FinOps waste diagnosis
-              {selectedScopeName ? ` for ${selectedScopeName}` : ""}.
-            </p>
+            {selectedScopeName && (
+              <p className="text-sm text-slate-500 mt-0.5" data-testid="monitoring-scope-name">
+                {selectedScopeName}
+              </p>
+            )}
           </div>
 
           {/* Provider & Scope Switchers */}

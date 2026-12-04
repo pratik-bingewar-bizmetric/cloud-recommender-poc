@@ -42,10 +42,11 @@ test("Branding: Onboarding header in page.tsx displays official title and logo",
     "page.tsx must display 'Connect your cloud account to begin.'"
   );
 
-  // Verify Strictly Read-Only policy badge
+  // U6.1: the landing header no longer carries the policy badge or a Settings button; the
+  // read-only guarantee is still shown in the authenticated sidebar and enforced server-side.
   assert.ok(
-    content.includes("Strictly Read-Only") && content.includes("Zero-Execution Policy"),
-    "page.tsx must display the strictly read-only badge"
+    !content.includes("Strictly Read-Only"),
+    "page.tsx landing header must not render the policy badge"
   );
 });
 
@@ -72,9 +73,11 @@ test("Branding: Read-Only and Zero-Execution guarantees are prominently stated",
   const connectContent = fs.readFileSync(connectPath, "utf-8");
 
   assert.ok(
-    connectContent.includes("Strictly Read-Only") && connectContent.includes("Zero-Execution Policy"),
-    "ConnectCloudView must emphasize Strictly Read-Only policy"
+    !connectContent.includes("Zero-Execution Policy:"),
+    "ConnectCloudView must not render the policy banner (U6.1)"
   );
+  const sidebar = fs.readFileSync(path.resolve(__dirname, "../src/components/Sidebar.tsx"), "utf-8");
+  assert.ok(sidebar.includes("Zero-Execution"), "Sidebar keeps the zero-execution indicator");
   assert.ok(
     connectContent.includes("Reader") && connectContent.includes("Cost Management Reader"),
     "ConnectCloudView must specify Reader permissions only"

@@ -1,0 +1,87 @@
+[
+  {
+    "name": "landing: description removed",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "landing: policy banner removed",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "landing: service-integration block removed",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "landing: Add New Connection preserved",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "landing: Select Account / Configured Scope action present",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "sidebar: no Home item",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "select account opens Configuration",
+    "ok": true,
+    "detail": "http://localhost:3000/?view=configuration"
+  },
+  {
+    "name": "configuration: Continue to Monitoring present, Continue to Home absent",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "legacy ?view=home redirects to Configuration",
+    "ok": true,
+    "detail": "http://localhost:3000/?view=configuration"
+  },
+  {
+    "name": "legacy ?view=dashboard redirects to Configuration",
+    "ok": true,
+    "detail": "http://localhost:3000/?view=configuration"
+  },
+  {
+    "name": "legacy ?view=aws redirects to Configuration",
+    "ok": true,
+    "detail": "http://localhost:3000/?view=configuration"
+  },
+  {
+    "name": "deep link to monitoring/tokens kept",
+    "ok": true,
+    "detail": "http://localhost:3000/?view=monitoring&tab=tokens"
+  },
+  {
+    "name": "refresh keeps monitoring view (not forced to Configuration)",
+    "ok": true,
+    "detail": "http://localhost:3000/?view=monitoring&tab=tokens"
+  },
+  {
+    "name": "monitoring: verbose description removed",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "browser back returns to previous view",
+    "ok": true,
+    "detail": "http://localhost:3000/?view=monitoring&tab=tokens"
+  },
+  {
+    "name": "mobile: no horizontal overflow on connections",
+    "ok": true,
+    "detail": "overflow=0px"
+  },
+  {
+    "name": "no page errors / 5xx",
+    "ok": true,
+    "detail": ""
+  }
+]

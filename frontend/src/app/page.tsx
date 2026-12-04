@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useCallback, useEffect } from "react";
+import React, { useState, useCallback, useEffect, useRef } from "react";
 import Image from "next/image";
 import { Sidebar, ViewMode } from "@/components/Sidebar";
 import { useDatabricksConnection } from "@/lib/useDatabricksConnection";
@@ -9,7 +9,6 @@ import {
   ActiveCloudContextProvider,
   useActiveCloudContext,
 } from "@/context/ActiveCloudContext";
-import { LandingView } from "@/components/LandingView";
 import { ArchitectStepper, ArchitectStep } from "@/components/ArchitectStepper";
 import { FoundryConfigAlert } from "@/components/FoundryConfigAlert";
 import { SectionRequirements } from "@/components/SectionRequirements";
@@ -59,7 +58,6 @@ import {
   Calculator,
   ArrowRight,
   ArrowLeft,
-  ShieldCheck,
 } from "lucide-react";
 
 const DEFAULT_ASSUMPTIONS: WorkloadAssumptions = {
@@ -94,7 +92,7 @@ function HomeContent() {
   } = useActiveCloudContext();
 
   // Navigation & Shell State
-  const [activeView, setActiveView] = useState<ViewMode>("monitoring");
+  const [activeView, setActiveView] = useState<ViewMode>("configuration");
   const [activeMonitoringTab, setActiveMonitoringTab] =
     useState<MonitoringSubTab>("overview");
   const [activeDatabricksModule, setActiveDatabricksModule] =
@@ -139,24 +137,6 @@ function HomeContent() {
     updateCloudScope(newScope);
   }, [updateCloudScope]);
 
-  const handleSelectSubscriptionFromLanding = useCallback(
-    (subId: string, subName: string) => {
-      const newScope: CloudScope = {
-        provider: "azure",
-        scope_type: "azure_subscription",
-        subscription_ids: [subId],
-        subscription_id: subId,
-        resource_groups: [],
-        display_name: subName,
-        is_multi_scope: false,
-        status: "connected",
-      };
-      handleUpdateCloudScope(newScope);
-      setActiveView("configuration");
-    },
-    [handleUpdateCloudScope]
-  );
-
   const handleRefreshDatabricks = useCallback(
     async () => {
       // A workspace change re-selects the connection inside the hook; this forces live discovery.
@@ -197,8 +177,6 @@ function HomeContent() {
         }
         const viewParam = params.get("view") as ViewMode | null;
         const validViews: ViewMode[] = [
-          "home",
-          "dashboard",
           "architect",
           "inventory",
           "monitoring",
@@ -207,8 +185,13 @@ function HomeContent() {
           "databricks",
           "finops",
         ];
-        if (viewParam === "dashboard" || (viewParam as string) === "aws") {
-          setActiveView("home");
+        // Retired routes (Home, legacy dashboard, AWS discovery) land on Configuration.
+        if (
+          (viewParam as string) === "dashboard" ||
+          (viewParam as string) === "aws" ||
+          (viewParam as string) === "home"
+        ) {
+          setActiveView("configuration");
         } else if (viewParam && validViews.includes(viewParam)) {
           setActiveView(viewParam);
         }
@@ -220,11 +203,26 @@ function HomeContent() {
     return () => window.removeEventListener("popstate", syncFromUrl);
   }, []);
 
-  // Redirect legacy Dashboard and retired AWS discovery routes to Home
+  // Redirect legacy Dashboard and retired AWS discovery routes to Configuration
   useEffect(() => {
-    if (activeView === "dashboard" || (activeView as string) === "aws") {
-      setActiveView("home");
+    if ((activeView as string) === "dashboard" || (activeView as string) === "aws" || (activeView as string) === "home") {
+      setActiveView("configuration");
     }
+  }, [activeView]);
+
+  // Keep the address bar in step with the active view so refresh and deep links keep the user's
+  // place (the first run is skipped so a deep link is never overwritten before it is applied).
+  const urlSyncStartedRef = useRef(false);
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (!urlSyncStartedRef.current) {
+      urlSyncStartedRef.current = true;
+      return;
+    }
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("view") === activeView) return;
+    url.searchParams.set("view", activeView);
+    window.history.pushState({ view: activeView }, "", url.toString());
   }, [activeView]);
 
   // Backend Connectivity State
@@ -555,7 +553,7 @@ function HomeContent() {
                 alt="Bizmetric Logo"
                 width={130}
                 height={36}
-                className="object-contain"
+                className="h-9 w-auto object-contain"
                 priority
               />
             </div>
@@ -571,19 +569,6 @@ function HomeContent() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <span className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-semibold">
-              <ShieldCheck className="w-4 h-4 text-emerald-600" />
-              <span>Strictly Read-Only &bull; Zero-Execution Policy</span>
-            </span>
-            <button
-              type="button"
-              onClick={() => setActiveView("settings")}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-navy-900 transition"
-            >
-              Settings
-            </button>
-          </div>
         </header>
 
         {/* Onboarding View Body */}
@@ -591,12 +576,7 @@ function HomeContent() {
           <ConnectCloudView
             onConnectionSelected={async (conn) => {
               await switchConnection(conn);
-              const prov = conn.provider;
-              if (prov === "aws") {
-                setActiveView("aws");
-              } else {
-                setActiveView("configuration");
-              }
+              setActiveView("configuration");
             }}
           />
         </main>
@@ -679,54 +659,6 @@ function HomeContent() {
             errorDetail={foundryError}
             onDismiss={() => setFoundryError(null)}
           />
-
-          {/* SCREEN 1: Home / Product Landing */}
-          {activeView === "home" && (
-            <LandingView
-              onNavigate={(v) => {
-                if (v === "architect") {
-                  setActiveView("architect");
-                  setArchitectStep("requirements");
-                } else {
-                  setActiveView(v);
-                }
-              }}
-              onSelectSubscription={handleSelectSubscriptionFromLanding}
-              monthlyTotal={costBreakdown?.total_monthly || null}
-              connectedScope={
-                activeConnection
-                  ? activeConnection.display_name ||
-                    activeConnection.name ||
-                    activeConnection.scope_id
-                  : null
-              }
-            />
-          )}
-
-          {/* SCREEN 2: Legacy Executive FinOps Dashboard redirected to Home */}
-          {activeView === "dashboard" && (
-            <LandingView
-              onNavigate={(v) => {
-                if (v === "architect") {
-                  setActiveView("architect");
-                  setArchitectStep("requirements");
-                } else if (v === "dashboard") {
-                  setActiveView("home");
-                } else {
-                  setActiveView(v);
-                }
-              }}
-              onSelectSubscription={handleSelectSubscriptionFromLanding}
-              monthlyTotal={costBreakdown?.total_monthly || null}
-              connectedScope={
-                activeConnection
-                  ? activeConnection.display_name ||
-                    activeConnection.name ||
-                    activeConnection.scope_id
-                  : null
-              }
-            />
-          )}
 
           {/* SCREENS 3–7: AI Cloud Architect (5-Step Workspace) */}
           {activeView === "architect" && (
@@ -1045,7 +977,7 @@ function HomeContent() {
               activeConnection={activeConnection}
               databricksConnections={databricksConnections}
               onRefreshDatabricks={handleRefreshDatabricks}
-              onContinueToHome={() => setActiveView("home")}
+              onContinueToMonitoring={() => setActiveView("monitoring")}
               onSelectScope={(scope) => {
                 handleUpdateCloudScope(scope);
                 if (scope.provider === "databricks") {

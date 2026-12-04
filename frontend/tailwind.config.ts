@@ -41,6 +41,12 @@ const config: Config = {
           800: "#1e40af",
           900: "#1e3a8a",
         },
+        // Bizmetric brand colours sampled from public/bizmetric-logo.png (orange ~#F06828, teal ~#00A888).
+        bm: {
+          orange: "#f06828",
+          teal: "#00a888",
+          deep: "#005a60",
+        },
         accent: {
           purple: "#7c3aed",
           emerald: "#16a34a",
