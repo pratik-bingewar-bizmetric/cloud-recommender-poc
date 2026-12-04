@@ -198,3 +198,76 @@ async def test_live_job_intelligence_pipeline():
     assert rs_job.task_count == 3
     assert rs_job.dag_depth == 3
     assert len(rs_job.recent_runs) > 0
+
+
+@pytest.mark.asyncio
+async def test_orphan_historical_runs_preserved():
+    """Verify historical runs are preserved even when their parent job_id is absent from jobs.list()."""
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock
+
+    from cloud_recommender.services.databricks.job_intelligence_service import (
+        DatabricksJobIntelligenceService,
+    )
+
+    mock_auth = MagicMock()
+    mock_client = MagicMock()
+    mock_auth.create_workspace_client.return_value = mock_client
+
+    active_job = SimpleNamespace(
+        job_id=58151609162413,
+        creator_user_name="owner@example.com",
+        created_time=1700000000000,
+        settings=SimpleNamespace(name="rsmigration", tasks=[], max_concurrent_runs=1, timeout_seconds=None, schedule=None, tags={}),
+    )
+    active_run = SimpleNamespace(
+        run_id=101,
+        job_id=58151609162413,
+        run_name="rsmigration",
+        run_type="JOB_RUN",
+        creator_user_name="owner@example.com",
+        state=SimpleNamespace(life_cycle_state="TERMINATED", result_state="SUCCESS", state_message=""),
+        start_time=1700000000000,
+        end_time=1700000060000,
+        run_duration=60000,
+        execution_duration=55000,
+        setup_duration=5000,
+        cleanup_duration=0,
+        tasks=[],
+    )
+    orphan_run = SimpleNamespace(
+        run_id=202,
+        job_id=910045837203724,
+        run_name="rsmigration",
+        run_type="JOB_RUN",
+        creator_user_name="owner@example.com",
+        state=SimpleNamespace(life_cycle_state="TERMINATED", result_state="FAILED", state_message="Task failed"),
+        start_time=1699000000000,
+        end_time=1699000030000,
+        run_duration=30000,
+        execution_duration=25000,
+        setup_duration=5000,
+        cleanup_duration=0,
+        tasks=[],
+    )
+
+    mock_client.jobs.list.return_value = [active_job]
+    mock_client.jobs.list_runs.side_effect = lambda **kwargs: (
+        [active_run] if kwargs.get("job_id") == 58151609162413 else [active_run, orphan_run]
+    )
+
+    svc = DatabricksJobIntelligenceService(auth_service=mock_auth)
+    res = await svc.get_job_intelligence(
+        host="https://dbc-example.cloud.databricks.com",
+        cloud="aws",
+        profile="aws-databricks-finops",
+        workspace_id="2250283018608626",
+        runs_limit_per_job=100,
+    )
+    assert res.total_jobs == 2
+    by_id = {j.job_id: j for j in res.jobs}
+    assert "910045837203724" in by_id
+    assert by_id["910045837203724"].tags.get("lifecycle_status") == "deleted_or_archived"
+    assert len(by_id["910045837203724"].recent_runs) == 1
+    assert sum(len(j.recent_runs) for j in res.jobs) == 2
+

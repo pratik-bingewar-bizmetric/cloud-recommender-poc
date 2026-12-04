@@ -873,7 +873,7 @@ class DatabricksWorkspaceService:
     async def get_job_intelligence(
         self,
         connection_id: str,
-        runs_limit_per_job: int = 10,
+        runs_limit_per_job: int = 100,
         force_refresh: bool = False,
     ) -> JobIntelligenceResponse:
         """Retrieve persisted Job Intelligence (or refresh live if force_refresh=True)."""
@@ -952,7 +952,7 @@ class DatabricksWorkspaceService:
     async def refresh_job_intelligence(
         self,
         connection_id: str,
-        runs_limit_per_job: int = 10,
+        runs_limit_per_job: int = 100,
     ) -> JobIntelligenceResponse:
         """Execute live Job, Task, and Run ingestion and persist idempotently to PostgreSQL."""
         conn = self._resolve_raw_connection(connection_id)

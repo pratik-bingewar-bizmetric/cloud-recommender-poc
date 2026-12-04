@@ -258,7 +258,7 @@ async def get_workspace_query_history(
 async def get_workspace_jobs_intelligence(
     connection_id: str,
     service: Annotated[DatabricksWorkspaceService, Depends(get_workspace_service)],
-    runs_limit: Annotated[int, Query(ge=1, le=50)] = 10,
+    runs_limit: Annotated[int, Query(ge=1, le=500)] = 100,
     refresh: Annotated[bool, Query()] = False,
 ) -> JobIntelligenceResponse:
     """Retrieve Job, Task, and Run Intelligence from PostgreSQL (or refresh if requested)."""
@@ -278,7 +278,7 @@ async def get_workspace_jobs_intelligence(
 async def refresh_workspace_jobs_intelligence(
     connection_id: str,
     service: Annotated[DatabricksWorkspaceService, Depends(get_workspace_service)],
-    runs_limit: Annotated[int, Query(ge=1, le=50)] = 10,
+    runs_limit: Annotated[int, Query(ge=1, le=500)] = 100,
 ) -> JobIntelligenceResponse:
     """Manually refresh live Job Intelligence and persist to PostgreSQL."""
     return await service.refresh_job_intelligence(

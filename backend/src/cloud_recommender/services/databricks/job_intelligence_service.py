@@ -316,8 +316,8 @@ class DatabricksJobIntelligenceService:
         runs_out: list[JobRunSummary] = []
         has_more = False
         try:
-            # Request limit+1 to detect pagination truncation accurately
-            raw_iter = client.jobs.list_runs(job_id=job_id, limit=limit, expand_tasks=True)
+            # Databricks Jobs API caps page limit at 25; SDK iterator auto-paginates across pages
+            raw_iter = client.jobs.list_runs(job_id=job_id, limit=min(limit, 25), expand_tasks=True)
             run_items = []
             for idx, item in enumerate(raw_iter):
                 if idx >= limit:
@@ -360,111 +360,7 @@ class DatabricksJobIntelligenceService:
             )
 
         for r in run_items:
-            rid = str(getattr(r, "run_id", ""))
-            r_name = getattr(r, "run_name", None)
-            state_obj = getattr(r, "state", None)
-            life_cycle = getattr(state_obj, "life_cycle_state", None)
-            res_state = getattr(state_obj, "result_state", None)
-
-            lc_str = (
-                life_cycle.value
-                if hasattr(life_cycle, "value")
-                else str(life_cycle or "TERMINATED")
-            )
-            rs_str = (
-                res_state.value
-                if hasattr(res_state, "value")
-                else (str(res_state) if res_state else None)
-            )
-
-            st_ms = getattr(r, "start_time", None)
-            et_ms = getattr(r, "end_time", None)
-            run_dur_ms = getattr(r, "run_duration", 0) or 0
-            exec_dur_ms = getattr(r, "execution_duration", 0) or 0
-            setup_dur_ms = getattr(r, "setup_duration", 0) or 0
-            cleanup_dur_ms = getattr(r, "cleanup_duration", 0) or 0
-
-            task_details: list[TaskRunDetail] = []
-            succeeded_tasks = 0
-            failed_tasks = 0
-
-            for tr in getattr(r, "tasks", []) or []:
-                tr_id = str(getattr(tr, "run_id", ""))
-                tr_key = getattr(tr, "task_key", "unknown")
-                tr_state = getattr(tr, "state", None)
-                tr_lc = getattr(tr_state, "life_cycle_state", None)
-                tr_rs = getattr(tr_state, "result_state", None)
-
-                tr_lc_str = tr_lc.value if hasattr(tr_lc, "value") else str(tr_lc or "TERMINATED")
-                tr_rs_str = (
-                    tr_rs.value if hasattr(tr_rs, "value") else (str(tr_rs) if tr_rs else None)
-                )
-
-                if tr_rs_str == "SUCCESS":
-                    succeeded_tasks += 1
-                elif tr_rs_str in ("FAILED", "TIMEDOUT"):
-                    failed_tasks += 1
-
-                tr_run_dur = (getattr(tr, "run_duration", 0) or 0) / 1000.0
-                tr_exec_dur = (getattr(tr, "execution_duration", 0) or 0) / 1000.0
-                tr_setup_dur = (getattr(tr, "setup_duration", 0) or 0) / 1000.0
-                tr_cleanup_dur = (getattr(tr, "cleanup_duration", 0) or 0) / 1000.0
-
-                err_msg = getattr(tr_state, "state_message", None)
-                scrubbed_err = DatabricksAuthService.scrub_sensitive(err_msg) if err_msg else None
-
-                task_details.append(
-                    TaskRunDetail(
-                        task_run_id=tr_id,
-                        task_key=tr_key,
-                        task_type="task",
-                        run_duration_seconds=round(tr_run_dur, 2),
-                        execution_duration_seconds=round(tr_exec_dur, 2),
-                        setup_duration_seconds=round(tr_setup_dur, 2),
-                        cleanup_duration_seconds=round(tr_cleanup_dur, 2),
-                        state=RunLifeCycleState(tr_lc_str)
-                        if tr_lc_str in RunLifeCycleState._value2member_map_
-                        else RunLifeCycleState.TERMINATED,
-                        result_state=RunResultState(tr_rs_str)
-                        if tr_rs_str in RunResultState._value2member_map_
-                        else None,
-                        start_time=_to_dt(getattr(tr, "start_time", None)),
-                        end_time=_to_dt(getattr(tr, "end_time", None)),
-                        attempt=getattr(tr, "attempt", 1) or 1,
-                        sanitized_error=scrubbed_err,
-                        error_type="RUNTIME_ERROR" if scrubbed_err else None,
-                    )
-                )
-
-            runs_out.append(
-                JobRunSummary(
-                    run_id=rid,
-                    job_id=str(job_id),
-                    run_name=r_name,
-                    run_type=getattr(r, "run_type", "JOB_RUN") or "JOB_RUN",
-                    creator_user_name=getattr(r, "creator_user_name", None),
-                    state=RunLifeCycleState(lc_str)
-                    if lc_str in RunLifeCycleState._value2member_map_
-                    else RunLifeCycleState.TERMINATED,
-                    result_state=RunResultState(rs_str)
-                    if rs_str in RunResultState._value2member_map_
-                    else None,
-                    start_time=_to_dt(st_ms),
-                    end_time=_to_dt(et_ms),
-                    run_duration_seconds=round(run_dur_ms / 1000.0, 2),
-                    execution_duration_seconds=round(exec_dur_ms / 1000.0, 2),
-                    setup_duration_seconds=round(setup_dur_ms / 1000.0, 2),
-                    cleanup_duration_seconds=round(cleanup_dur_ms / 1000.0, 2),
-                    task_count=len(task_details),
-                    tasks_succeeded=succeeded_tasks,
-                    tasks_failed=failed_tasks,
-                    tasks=task_details,
-                    sanitized_error=DatabricksAuthService.scrub_sensitive(
-                        getattr(state_obj, "state_message", "") or ""
-                    )
-                    or None,
-                )
-            )
+            runs_out.append(self._parse_run_summary(r, job_id))
 
         status = (
             HistoryCoverageStatus.PAGINATION_LIMITED
@@ -477,6 +373,113 @@ class DatabricksJobIntelligenceService:
             else f"Retrieved all {len(runs_out)} available runs within observation window={limit}."
         )
         return runs_out, status, has_more, note
+
+    def _parse_run_summary(self, r: Any, fallback_job_id: str | int) -> JobRunSummary:
+        """Parse one Databricks SDK run object into a sanitized JobRunSummary."""
+        rid = str(getattr(r, "run_id", ""))
+        jid = str(getattr(r, "job_id", None) or fallback_job_id)
+        r_name = getattr(r, "run_name", None)
+        state_obj = getattr(r, "state", None)
+        life_cycle = getattr(state_obj, "life_cycle_state", None)
+        res_state = getattr(state_obj, "result_state", None)
+
+        lc_str = (
+            life_cycle.value
+            if hasattr(life_cycle, "value")
+            else str(life_cycle or "TERMINATED")
+        )
+        rs_str = (
+            res_state.value
+            if hasattr(res_state, "value")
+            else (str(res_state) if res_state else None)
+        )
+
+        st_ms = getattr(r, "start_time", None)
+        et_ms = getattr(r, "end_time", None)
+        run_dur_ms = getattr(r, "run_duration", 0) or 0
+        exec_dur_ms = getattr(r, "execution_duration", 0) or 0
+        setup_dur_ms = getattr(r, "setup_duration", 0) or 0
+        cleanup_dur_ms = getattr(r, "cleanup_duration", 0) or 0
+
+        task_details: list[TaskRunDetail] = []
+        succeeded_tasks = 0
+        failed_tasks = 0
+
+        for tr in getattr(r, "tasks", []) or []:
+            tr_id = str(getattr(tr, "run_id", ""))
+            tr_key = getattr(tr, "task_key", "unknown")
+            tr_state = getattr(tr, "state", None)
+            tr_lc = getattr(tr_state, "life_cycle_state", None)
+            tr_rs = getattr(tr_state, "result_state", None)
+
+            tr_lc_str = tr_lc.value if hasattr(tr_lc, "value") else str(tr_lc or "TERMINATED")
+            tr_rs_str = (
+                tr_rs.value if hasattr(tr_rs, "value") else (str(tr_rs) if tr_rs else None)
+            )
+
+            if tr_rs_str == "SUCCESS":
+                succeeded_tasks += 1
+            elif tr_rs_str in ("FAILED", "TIMEDOUT"):
+                failed_tasks += 1
+
+            tr_run_dur = (getattr(tr, "run_duration", 0) or 0) / 1000.0
+            tr_exec_dur = (getattr(tr, "execution_duration", 0) or 0) / 1000.0
+            tr_setup_dur = (getattr(tr, "setup_duration", 0) or 0) / 1000.0
+            tr_cleanup_dur = (getattr(tr, "cleanup_duration", 0) or 0) / 1000.0
+
+            err_msg = getattr(tr_state, "state_message", None)
+            scrubbed_err = DatabricksAuthService.scrub_sensitive(err_msg) if err_msg else None
+
+            task_details.append(
+                TaskRunDetail(
+                    task_run_id=tr_id,
+                    task_key=tr_key,
+                    task_type="task",
+                    run_duration_seconds=round(tr_run_dur, 2),
+                    execution_duration_seconds=round(tr_exec_dur, 2),
+                    setup_duration_seconds=round(tr_setup_dur, 2),
+                    cleanup_duration_seconds=round(tr_cleanup_dur, 2),
+                    state=RunLifeCycleState(tr_lc_str)
+                    if tr_lc_str in RunLifeCycleState._value2member_map_
+                    else RunLifeCycleState.TERMINATED,
+                    result_state=RunResultState(tr_rs_str)
+                    if tr_rs_str in RunResultState._value2member_map_
+                    else None,
+                    start_time=_to_dt(getattr(tr, "start_time", None)),
+                    end_time=_to_dt(getattr(tr, "end_time", None)),
+                    attempt=getattr(tr, "attempt", 1) or 1,
+                    sanitized_error=scrubbed_err,
+                    error_type="RUNTIME_ERROR" if scrubbed_err else None,
+                )
+            )
+
+        return JobRunSummary(
+            run_id=rid,
+            job_id=jid,
+            run_name=r_name,
+            run_type=getattr(r, "run_type", "JOB_RUN") or "JOB_RUN",
+            creator_user_name=getattr(r, "creator_user_name", None),
+            state=RunLifeCycleState(lc_str)
+            if lc_str in RunLifeCycleState._value2member_map_
+            else RunLifeCycleState.TERMINATED,
+            result_state=RunResultState(rs_str)
+            if rs_str in RunResultState._value2member_map_
+            else None,
+            start_time=_to_dt(st_ms),
+            end_time=_to_dt(et_ms),
+            run_duration_seconds=round(run_dur_ms / 1000.0, 2),
+            execution_duration_seconds=round(exec_dur_ms / 1000.0, 2),
+            setup_duration_seconds=round(setup_dur_ms / 1000.0, 2),
+            cleanup_duration_seconds=round(cleanup_dur_ms / 1000.0, 2),
+            task_count=len(task_details),
+            tasks_succeeded=succeeded_tasks,
+            tasks_failed=failed_tasks,
+            tasks=task_details,
+            sanitized_error=DatabricksAuthService.scrub_sensitive(
+                getattr(state_obj, "state_message", "") or ""
+            )
+            or None,
+        )
 
     def _compute_metrics(self, runs: list[JobRunSummary]) -> JobPerformanceMetrics:
         """Compute statistical duration and success metrics across sampled runs."""
@@ -619,7 +622,7 @@ class DatabricksJobIntelligenceService:
         cloud: str = "aws",
         profile: str | None = None,
         workspace_id: str = "unknown",
-        runs_limit_per_job: int = 10,
+        runs_limit_per_job: int = 100,
     ) -> JobIntelligenceResponse:
         """Execute comprehensive Job, Task, and Run Intelligence analysis."""
         client = self.auth_service.create_workspace_client(
@@ -634,15 +637,45 @@ class DatabricksJobIntelligenceService:
         def _fetch_all_jobs() -> list[Any]:
             return list(client.jobs.list(expand_tasks=True))
 
+        def _fetch_workspace_runs() -> list[Any]:
+            collected: list[Any] = []
+            for idx, item in enumerate(client.jobs.list_runs(expand_tasks=True)):
+                if idx >= 500:
+                    break
+                collected.append(item)
+            return collected
+
         raw_jobs = await loop.run_in_executor(None, _fetch_all_jobs)
-        logger.info("databricks_jobs_discovered", count=len(raw_jobs), host=host)
+        try:
+            raw_workspace_runs = await loop.run_in_executor(None, _fetch_workspace_runs)
+        except Exception as exc:
+            logger.warning("databricks_workspace_runs_list_failed", error=str(exc))
+            raw_workspace_runs = []
+
+        workspace_runs_by_job: dict[str, list[JobRunSummary]] = {}
+        for r in raw_workspace_runs:
+            jid_val = getattr(r, "job_id", None)
+            if jid_val is None:
+                continue
+            parsed = self._parse_run_summary(r, jid_val)
+            workspace_runs_by_job.setdefault(parsed.job_id, []).append(parsed)
+
+        logger.info(
+            "databricks_jobs_discovered",
+            count=len(raw_jobs),
+            workspace_runs=len(raw_workspace_runs),
+            host=host,
+        )
 
         job_items: list[JobInventoryItem] = []
+        discovered_job_ids: set[str] = set()
 
         for rj in raw_jobs:
             jid = getattr(rj, "job_id", None)
             if not jid:
                 continue
+            jid_str = str(jid)
+            discovered_job_ids.add(jid_str)
             settings = getattr(rj, "settings", None)
             j_name = getattr(settings, "name", f"Job {jid}") if settings else f"Job {jid}"
 
@@ -652,6 +685,13 @@ class DatabricksJobIntelligenceService:
             runs, hist_status, has_more, cov_note = await loop.run_in_executor(
                 None, lambda j=jid: self._ingest_job_runs(client, j, limit=runs_limit_per_job)
             )
+            ws_runs = workspace_runs_by_job.get(jid_str, [])
+            if ws_runs:
+                seen_rids = {r.run_id for r in runs}
+                for wr in ws_runs:
+                    if wr.run_id not in seen_rids:
+                        runs.append(wr)
+                        seen_rids.add(wr.run_id)
             metrics = self._compute_metrics(runs)
             evidence = self._build_evidence_contract(j_name, tasks, metrics, dag_depth)
 
@@ -666,7 +706,7 @@ class DatabricksJobIntelligenceService:
 
             job_items.append(
                 JobInventoryItem(
-                    job_id=str(jid),
+                    job_id=jid_str,
                     job_name=j_name,
                     workspace_id=workspace_id,
                     cloud=cloud,
@@ -686,6 +726,43 @@ class DatabricksJobIntelligenceService:
                     coverage_note=cov_note,
                     performance_metrics=metrics,
                     recent_runs=runs,
+                    evidence=evidence,
+                )
+            )
+
+        # Preserve historical runs whose parent job_id is no longer in jobs.list()
+        for orphan_jid, orphan_runs in workspace_runs_by_job.items():
+            if orphan_jid in discovered_job_ids or not orphan_runs:
+                continue
+            first_name = next((r.run_name for r in orphan_runs if r.run_name), None)
+            j_name = first_name or f"Historical Job {orphan_jid}"
+            metrics = self._compute_metrics(orphan_runs)
+            evidence = self._build_evidence_contract(j_name, [], metrics, 0)
+            job_items.append(
+                JobInventoryItem(
+                    job_id=orphan_jid,
+                    job_name=j_name,
+                    workspace_id=workspace_id,
+                    cloud=cloud,
+                    creator_user_name=orphan_runs[0].creator_user_name,
+                    created_time=orphan_runs[-1].start_time,
+                    schedule_quartz_expression=None,
+                    schedule_timezone=None,
+                    schedule_paused=None,
+                    max_concurrent_runs=1,
+                    timeout_seconds=None,
+                    tags={"lifecycle_status": "deleted_or_archived"},
+                    tasks=[],
+                    task_count=0,
+                    dag_depth=0,
+                    history_status=HistoryCoverageStatus.AVAILABLE,
+                    has_more_runs=False,
+                    coverage_note=(
+                        f"Parent job {orphan_jid} is not in current jobs.list(); "
+                        f"preserved {len(orphan_runs)} historical run(s) from workspace jobs.list_runs."
+                    ),
+                    performance_metrics=metrics,
+                    recent_runs=orphan_runs,
                     evidence=evidence,
                 )
             )

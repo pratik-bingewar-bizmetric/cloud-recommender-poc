@@ -1186,6 +1186,58 @@ export const DatabricksWorkspaceDetailView: React.FC<DatabricksWorkspaceDetailVi
                 </span>
               </div>
 
+              {/* Aggregate Historical Runs & Task Failure Concentration */}
+              {(() => {
+                const allRuns = jobIntelligenceData.jobs.flatMap((jb) => jb.recent_runs || []);
+                if (allRuns.length === 0) return null;
+                const succeeded = allRuns.filter((r) => r.result_state === "SUCCESS").length;
+                const failed = allRuns.filter((r) => r.result_state === "FAILED" || r.result_state === "TIMEDOUT").length;
+                const canceled = allRuns.filter((r) => r.result_state === "CANCELED").length;
+                const totalDurMin = allRuns.reduce((s, r) => s + (r.run_duration_seconds || 0), 0) / 60;
+                const failedDurMin = allRuns
+                  .filter((r) => r.result_state === "FAILED" || r.result_state === "TIMEDOUT")
+                  .reduce((s, r) => s + (r.run_duration_seconds || 0), 0) / 60;
+                const taskFailCounts: Record<string, number> = {};
+                for (const r of allRuns) {
+                  for (const t of r.tasks || []) {
+                    if (t.result_state === "FAILED" || t.result_state === "TIMEDOUT") {
+                      taskFailCounts[t.task_key] = (taskFailCounts[t.task_key] || 0) + 1;
+                    }
+                  }
+                }
+                const topFailedTasks = Object.entries(taskFailCounts).sort((a, b) => b[1] - a[1]);
+                return (
+                  <div className="p-4 rounded-xl border border-slate-200 bg-white space-y-2 text-xs" data-testid="databricks-job-runs-summary">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-bold text-navy-900">
+                        Historical Run Telemetry ({allRuns.length} runs across {jobIntelligenceData.jobs.length} job IDs)
+                      </span>
+                      <span className="font-mono text-[11px] text-slate-600">
+                        Aggregate duration: <strong>{totalDurMin.toFixed(2)} min</strong> &bull; Failed duration:{" "}
+                        <strong className="text-rose-700">{failedDurMin.toFixed(2)} min</strong>
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-3 text-[11px]">
+                      <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 font-semibold">
+                        Succeeded: {succeeded}
+                      </span>
+                      <span className="px-2 py-0.5 rounded bg-rose-50 text-rose-700 font-semibold">
+                        Failed: {failed} ({allRuns.length > 0 ? ((failed / allRuns.length) * 100).toFixed(1) : "0.0"}%)
+                      </span>
+                      <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold">
+                        Canceled: {canceled}
+                      </span>
+                      {topFailedTasks.length > 0 && (
+                        <span className="text-slate-600">
+                          Task failures:{" "}
+                          {topFailedTasks.map(([k, c]) => `${k} (${c})`).join(" • ")}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
+
               {/* Mobile Card List (< md) */}
               <div className="md:hidden space-y-2.5">
                 {jobIntelligenceData.jobs
@@ -1935,14 +1987,20 @@ export const DatabricksWorkspaceDetailView: React.FC<DatabricksWorkspaceDetailVi
                 <div className="p-3 rounded-xl border border-slate-200 bg-slate-50">
                   <span className="text-[10px] font-semibold text-slate-500 uppercase">Recorded DBUs</span>
                   <p className="text-lg font-bold text-navy-900 font-mono mt-1">
-                    {costAnalysisData.total_dbu_quantity !== null && costAnalysisData.total_dbu_quantity !== undefined ? costAnalysisData.total_dbu_quantity : "Unavailable"}
+                    {costAnalysisData.total_dbu_quantity !== null && costAnalysisData.total_dbu_quantity !== undefined
+                      ? costAnalysisData.total_dbu_quantity
+                      : "NULL"}
                   </p>
+                  <p className="text-[10px] text-slate-500 mt-0.5">system.billing.usage missing USE SCHEMA</p>
                 </div>
                 <div className="p-3 rounded-xl border border-slate-200 bg-slate-50">
                   <span className="text-[10px] font-semibold text-slate-500 uppercase">Catalog Est. Cost</span>
                   <p className="text-lg font-bold text-navy-900 font-mono mt-1">
-                    {costAnalysisData.total_catalog_estimated_cost_usd !== null && costAnalysisData.total_catalog_estimated_cost_usd !== undefined ? `$${costAnalysisData.total_catalog_estimated_cost_usd}` : "Unavailable"}
+                    {costAnalysisData.total_catalog_estimated_cost_usd !== null && costAnalysisData.total_catalog_estimated_cost_usd !== undefined
+                      ? `$${costAnalysisData.total_catalog_estimated_cost_usd}`
+                      : "NULL"}
                   </p>
+                  <p className="text-[10px] text-slate-500 mt-0.5">system.billing.list_prices missing USE SCHEMA</p>
                 </div>
                 <div className="p-3 rounded-xl border border-slate-200 bg-slate-50">
                   <span className="text-[10px] font-semibold text-slate-500 uppercase">SQL Warehouse</span>
@@ -2106,6 +2164,10 @@ export const DatabricksWorkspaceDetailView: React.FC<DatabricksWorkspaceDetailVi
             </div>
           </div>
 
+          <div className="p-3 rounded-lg bg-amber-50/70 border border-amber-200 text-[11px] text-amber-950">
+            <strong>Financial &amp; Usage Guardrail:</strong> Endpoint status <code>READY</code> indicates deployment configuration only — it is not active model usage. Workload token consumption and DBU expenditure are <strong>NULL</strong> (Unity Catalog <code>system.billing.*</code> denied: missing <code>USE SCHEMA</code>).
+          </div>
+
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
@@ -2119,7 +2181,25 @@ export const DatabricksWorkspaceDetailView: React.FC<DatabricksWorkspaceDetailVi
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {filteredServingEndpoints.map((m, idx) => (
+                {filteredServingEndpoints.map((m, idx) => {
+                  const taskRaw = String(m.metadata?.task || "").toLowerCase();
+                  const nameLower = (m.name || "").toLowerCase();
+                  const epType =
+                    taskRaw.includes("embed") || nameLower.includes("embed") || nameLower.includes("bge")
+                      ? "Embedding"
+                      : nameLower.includes("systemone")
+                      ? "SystemOne"
+                      : taskRaw.includes("chat") || nameLower.includes("chat") || nameLower.includes("llama") || nameLower.includes("claude") || nameLower.includes("gpt") || nameLower.includes("gemini")
+                      ? "Chat"
+                      : (m.metadata?.task as string) || "Model Endpoint";
+                  const servedEntities = (m.metadata?.served_entities as Array<Record<string, unknown>> | undefined) || [];
+                  const scaleLabel =
+                    servedEntities.length > 0 && servedEntities[0]?.scale_to_zero_enabled === true
+                      ? "Scale-to-Zero"
+                      : servedEntities.length > 0 && servedEntities[0]?.workload_size
+                      ? String(servedEntities[0].workload_size)
+                      : "NULL";
+                  return (
                     <tr
                       key={m.id || idx}
                       onClick={() => handleOpenResourceDrawer(m)}
@@ -2130,13 +2210,13 @@ export const DatabricksWorkspaceDetailView: React.FC<DatabricksWorkspaceDetailVi
                         <span>{m.name}</span>
                       </td>
                       <td className="py-2.5 px-3 text-slate-700 font-medium">
-                        {(m.metadata?.model as string) || m.name.replace("databricks-", "")}
+                        {(servedEntities[0]?.entity_name as string) || (m.metadata?.model as string) || m.name.replace("databricks-", "")}
                       </td>
                       <td className="py-2.5 px-3 text-slate-500">
-                        {(m.metadata?.type as string) || "LLM Endpoint"}
+                        {epType}
                       </td>
-                      <td className="py-2.5 px-3 text-slate-600">
-                        {(m.metadata?.scale as string) || "Scale-to-Zero"}
+                      <td className="py-2.5 px-3 text-slate-600 font-mono">
+                        {scaleLabel}
                       </td>
                       <td className="py-2.5 px-3">
                         <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700">
@@ -2159,7 +2239,8 @@ export const DatabricksWorkspaceDetailView: React.FC<DatabricksWorkspaceDetailVi
                         </button>
                       </td>
                     </tr>
-                  ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
