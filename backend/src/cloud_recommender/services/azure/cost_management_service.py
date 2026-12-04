@@ -194,6 +194,19 @@ class AzureCostManagementService:
                             page=page_count,
                         )
                         if page_count == 1:
+                            if response.status_code == 429:
+                                # Throttling is not an empty result and not zero spend; surface Retry-After.
+                                retry = response.headers.get("Retry-After") or response.headers.get("x-ms-ratelimit-microsoft.costmanagement-qpu-retry-after")
+                                return AzureCostManagementQueryResult(
+                                    subscription_id=subscription_id,
+                                    status=DataFreshnessStatus.SOURCE_UNAVAILABLE,
+                                    records=[],
+                                    total_cost=None,
+                                    error_message=(
+                                        "Azure Cost Management is throttling this scope (HTTP 429). Spend is unknown, not zero."
+                                        + (f" Retry after {retry} seconds." if retry else " Retry later.")
+                                    ),
+                                )
                             return AzureCostManagementQueryResult(
                                 subscription_id=subscription_id,
                                 status=DataFreshnessStatus.SOURCE_UNAVAILABLE,

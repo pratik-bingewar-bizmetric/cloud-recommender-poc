@@ -972,6 +972,16 @@ const GenericTokenEconomics: React.FC<SectionTokenEconomicsProps> = ({
                   <Sparkles className="w-3 h-3 text-indigo-600" />
                   Verified Reference Benchmark
                 </span>
+              ) : dataStatus === "no_eligible_resources" ? (
+                <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-200 flex items-center gap-1" data-testid="token-status-no-eligible">
+                  <AlertTriangle className="w-3 h-3 text-slate-500" />
+                  No Eligible AI Resources
+                </span>
+              ) : dataStatus === "provider_error" || dataStatus === "unsupported_metrics" ? (
+                <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-rose-50 text-rose-700 border border-rose-200 flex items-center gap-1" data-testid="token-status-error">
+                  <AlertTriangle className="w-3 h-3 text-rose-500" />
+                  {dataStatus === "provider_error" ? "Provider Error" : "Unsupported Metrics"}
+                </span>
               ) : isPermissionRequired ? (
                 <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-rose-50 text-rose-700 border border-rose-200 flex items-center gap-1">
                   <AlertTriangle className="w-3 h-3 text-rose-500" />
@@ -1078,8 +1088,8 @@ const GenericTokenEconomics: React.FC<SectionTokenEconomicsProps> = ({
               {displayTotal.toLocaleString()}
             </div>
           ) : (
-            <div className="text-sm font-semibold text-slate-500 py-1 tracking-tight">
-              No telemetry available
+            <div className="text-2xl font-bold text-slate-400 py-0.5 tracking-tight" title={data?.status_message ?? "No telemetry was observed for this source."} data-testid="token-null">
+              NULL
             </div>
           )}
           <span className="text-[11px] text-slate-400 block mt-0.5">
@@ -1091,7 +1101,13 @@ const GenericTokenEconomics: React.FC<SectionTokenEconomicsProps> = ({
               ? "Live observed volume"
               : isPermissionRequired
               ? "Permission required (403)"
-              : "Telemetry not instrumented"}
+              : dataStatus === "no_eligible_resources"
+              ? "No eligible resource identified"
+              : dataStatus === "provider_error"
+              ? "Provider error"
+              : dataStatus === "unsupported_metrics"
+              ? "Unsupported metric"
+              : "Not observed"}
           </span>
           <span className="text-[10px] text-brand-600 font-medium opacity-0 group-hover:opacity-100 transition mt-1 block">
             Click to drill down &rarr;
@@ -1116,8 +1132,8 @@ const GenericTokenEconomics: React.FC<SectionTokenEconomicsProps> = ({
               {displayPrompt.toLocaleString()}
             </div>
           ) : (
-            <div className="text-sm font-semibold text-slate-500 py-1 tracking-tight">
-              No telemetry available
+            <div className="text-2xl font-bold text-slate-400 py-0.5 tracking-tight" title={data?.status_message ?? "No telemetry was observed for this source."} data-testid="token-null">
+              NULL
             </div>
           )}
           <span className="text-[11px] text-slate-400 block mt-0.5">
@@ -1150,8 +1166,8 @@ const GenericTokenEconomics: React.FC<SectionTokenEconomicsProps> = ({
               {displayCompletion.toLocaleString()}
             </div>
           ) : (
-            <div className="text-sm font-semibold text-slate-500 py-1 tracking-tight">
-              No telemetry available
+            <div className="text-2xl font-bold text-slate-400 py-0.5 tracking-tight" title={data?.status_message ?? "No telemetry was observed for this source."} data-testid="token-null">
+              NULL
             </div>
           )}
           <span className="text-[11px] text-slate-400 block mt-0.5">
@@ -1184,8 +1200,8 @@ const GenericTokenEconomics: React.FC<SectionTokenEconomicsProps> = ({
               ${displayCost}
             </div>
           ) : (
-            <div className="text-sm font-semibold text-slate-500 py-1 tracking-tight">
-              No telemetry available
+            <div className="text-2xl font-bold text-slate-400 py-0.5 tracking-tight" title={data?.status_message ?? "No telemetry was observed for this source."} data-testid="token-null">
+              NULL
             </div>
           )}
           <span className="text-[11px] text-slate-400 block mt-0.5">
@@ -1216,8 +1232,8 @@ const GenericTokenEconomics: React.FC<SectionTokenEconomicsProps> = ({
               {displayUnattributed.toLocaleString()}
             </div>
           ) : (
-            <div className="text-sm font-semibold text-slate-500 py-1 tracking-tight">
-              No telemetry available
+            <div className="text-2xl font-bold text-slate-400 py-0.5 tracking-tight" title={data?.status_message ?? "No telemetry was observed for this source."} data-testid="token-null">
+              NULL
             </div>
           )}
           <span className="text-[11px] text-slate-400 block mt-0.5">
@@ -1431,8 +1447,12 @@ const GenericTokenEconomics: React.FC<SectionTokenEconomicsProps> = ({
           </div>
 
           <div className="pt-3 border-t border-slate-100 mt-4 text-[11px] text-slate-400 flex items-center gap-1.5">
-            <ShieldCheck className="w-3.5 h-3.5 text-accent-emerald shrink-0" />
-            <span>Attribution 100% reconciled to retail catalog meters</span>
+            <ShieldCheck className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+            <span data-testid="attribution-claim">
+              {isLiveTelemetry && displayTotal > 0 && displayUnattributedPct != null
+                ? `Model attribution: ${(100 - Number(displayUnattributedPct)).toFixed(1)}% of observed tokens (measured)`
+                : "Model attribution: NULL (no attributed token evidence)"}
+            </span>
           </div>
         </div>
       </div>
@@ -1744,7 +1764,7 @@ const GenericTokenEconomics: React.FC<SectionTokenEconomicsProps> = ({
               ) : (
                 <tr>
                   <td colSpan={6} className="py-4 text-center text-slate-400">
-                    No active model rate meters loaded.
+                    NULL: no model-level rate evidence, pricing not evaluated.
                   </td>
                 </tr>
               )}

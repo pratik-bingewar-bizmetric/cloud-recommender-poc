@@ -383,6 +383,17 @@ export interface CloudScopeSummary {
   data_source: "live_authenticated" | "mock_fixture";
 }
 
+export interface CostEvidence {
+  estimated_total?: string | null;
+  priced_subtotal?: string | null;
+  priced_resource_count: number;
+  unpriced_resource_count: number;
+  unpriced_resource_types: string[];
+  pricing_sources: string[];
+  verification: "unavailable" | "assumption_based" | "partially_supported" | "estimated";
+  notes: string[];
+}
+
 export interface SubscriptionOrProjectAnalysis {
   provider: CloudProvider;
   scope_id: string;
@@ -398,6 +409,8 @@ export interface SubscriptionOrProjectAnalysis {
   groups: ScopeCostGroup[];
   resources: DiscoveredResource[];
   cost_breakdown: CostBreakdown;
+  /** U6.3: basis of the cost figures; estimated_total is null while any resource is unpriced. */
+  cost_evidence?: CostEvidence | null;
   pricing_provenance: PricingReference[];
   architecture_mermaid: string;
   recommendations: SubscriptionRecommendation[];
@@ -467,7 +480,15 @@ export type TimeWindowPreset = "1h" | "24h" | "7d" | "30d" | "90d" | "custom";
 export type MetricInterval = "1m" | "5m" | "15m" | "1h" | "1d";
 export type LogSeverity = "critical" | "error" | "warning" | "informational" | "verbose";
 export type AlertSeverity = "critical" | "high" | "medium" | "low" | "info";
-export type ResourceHealthState = "healthy" | "degraded" | "failing" | "unmonitored" | "stopped";
+/** "unknown" = a health signal exists but was not observed; "not_applicable" = the type has no health signal. */
+export type ResourceHealthState =
+  | "healthy"
+  | "degraded"
+  | "failing"
+  | "unmonitored"
+  | "stopped"
+  | "unknown"
+  | "not_applicable";
 
 export interface MonitoringQueryRequest {
   provider: CloudProvider;
@@ -568,6 +589,17 @@ export interface ResourceHealthRecord {
   last_checked: string;
   telemetry_source: string;
   resource_kind?: ResourceKind;
+  /** U6.3 canonical inventory fields (nullable: absent evidence is never defaulted). */
+  group_id?: string | null;
+  region?: string | null;
+  resource_category?: string | null;
+  parent_scope_id?: string | null;
+  lifecycle_state?: string | null;
+  health_evidence?: "observed" | "inferred" | "none" | "not_applicable";
+  tags?: Record<string, string>;
+  pricing_status?: "verified" | "provisional" | "bundled" | "unpriced" | null;
+  estimated_monthly_cost?: string | null;
+  inventory_observed_at?: string | null;
 }
 
 export interface MonitoringKPIStrip {
@@ -576,6 +608,9 @@ export interface MonitoringKPIStrip {
   api_services_count?: number;
   configuration_records_count?: number;
   healthy_count: number;
+  unknown_health_count?: number;
+  not_applicable_health_count?: number;
+  observed_health_count?: number;
   degraded_count: number;
   failing_count: number;
   unmonitored_count: number;
@@ -584,7 +619,11 @@ export interface MonitoringKPIStrip {
   error_rate_percentage?: string | null;
   telemetry_coverage_percentage: string;
   observed_monthly_spend?: string | null;
-  estimated_monthly_cost: string;
+  /** Null when any resource lacks pricing evidence (the total would be incomplete). */
+  estimated_monthly_cost: string | null;
+  priced_subtotal?: string | null;
+  priced_resource_count?: number;
+  unpriced_resource_count?: number;
   potential_monthly_savings: string;
   technical_debt_items_count: number;
 }
@@ -594,9 +633,13 @@ export interface ResourceGroupMonitoringSummary {
   group_name: string;
   resource_count: number;
   healthy_count: number;
+  unknown_health_count?: number;
   failing_count: number;
   active_alerts_count: number;
-  total_monthly_cost: string;
+  region?: string | null;
+  category?: string | null;
+  unpriced_resource_count?: number;
+  total_monthly_cost: string | null;
   potential_monthly_savings: string;
   telemetry_coverage_pct: string;
 }
@@ -1121,7 +1164,10 @@ export type TokenDataStatus =
   | "instrumentation_required"
   | "simulation_benchmark"
   | "unavailable_permission_required"
-  | "pricing_catalog";
+  | "pricing_catalog"
+  | "provider_error"
+  | "unsupported_metrics"
+  | "no_eligible_resources";
 
 export interface TokenUsageRecord {
   timestamp: string;

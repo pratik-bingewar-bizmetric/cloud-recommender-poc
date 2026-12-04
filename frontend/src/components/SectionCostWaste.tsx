@@ -17,6 +17,7 @@ import {
   formatFinancialCurrency,
   NO_DATA_LABEL,
   periodSuffix,
+  pricingSourceFor,
 } from "@/lib/financials";
 import { FinancialKpiType } from "@/types/financials";
 import {
@@ -222,7 +223,7 @@ export const SectionCostWaste: React.FC<SectionCostWasteProps> = ({
             <span className="text-xs font-normal text-slate-400">{periodSuffix(monthlySpend, "/mo")}</span>
           </div>
           <div className="flex items-center justify-between text-[11px] text-slate-400 mt-0.5">
-            <span>{provider === "gcp" ? "GCP Catalog list" : "Azure Retail Prices"}</span>
+            <span data-testid="pricing-source-label">{canonicalFinancials?.pricing_source ?? pricingSourceFor(provider, null)}</span>
             <span className="text-brand-600 font-semibold opacity-0 group-hover:opacity-100 transition">
               Drill-down &rarr;
             </span>

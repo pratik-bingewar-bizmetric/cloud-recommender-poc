@@ -139,6 +139,16 @@ def _classify_aws_error(
     )
 
 
+
+def extract_unique_route_table_ids(xml_text: str) -> list[str]:
+    """Route table ids in first-seen order, one per table.
+
+    The id is repeated inside every association item of the EC2 response, so a plain findall returns
+    duplicates for associated tables.
+    """
+    return list(dict.fromkeys(re.findall(r"<routeTableId>([^<]+)</routeTableId>", xml_text)))
+
+
 class AwsConnectivityService:
     """Orchestrates per-service connectivity probes, resource discovery, and findings detection."""
 
@@ -1152,7 +1162,10 @@ class AwsConnectivityService:
                 try:
                     resp = await self._signed_request(client, creds, "GET", rt_url, "ec2", reg)
                     if resp.status_code == 200:
-                        rt_ids = re.findall(r"<routeTableId>([^<]+)</routeTableId>", resp.text)
+                        # The id also appears inside every <associationSet><item>, so a route table with
+                        # associations matched more than once and became duplicate inventory rows (49 rows,
+                        # 48 unique resources). Keep first-seen order, one row per route table.
+                        rt_ids = extract_unique_route_table_ids(resp.text)
                         for rt_id in rt_ids:
                             resources.append(
                                 AwsResourceItem(

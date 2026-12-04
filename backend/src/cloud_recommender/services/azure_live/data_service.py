@@ -7,7 +7,7 @@ substituted with mock data; a failed domain never hides another one.
 
 import asyncio
 from collections import Counter
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
@@ -24,6 +24,7 @@ from cloud_recommender.schemas.azure_live import (
 )
 from cloud_recommender.services.azure_live.arm_client import ArmResponse, AzureArmClient
 from cloud_recommender.services.azure_live.session_store import AzureSession
+from cloud_recommender.services.azure_live.throttle_guard import get_cost_throttle_guard
 
 logger = structlog.get_logger(__name__)
 
@@ -429,6 +430,50 @@ class AzureLiveDataService:
     # --------------------------------------------------------------------- cost
 
     async def cost(self, subscription_id: str, period: str = "month_to_date") -> DataDomain:
+        """Cost Management query behind a provider-aware throttle guard (de-dup, cooldown, backoff, cache)."""
+        guard = get_cost_throttle_guard()
+        key = f"{self.session.connection_id}|{subscription_id}|{period}"
+        outcome, value = await guard.run(key, lambda: self._cost_once(subscription_id, period))
+        if outcome == "cooldown":
+            return self._throttled_cost(key, subscription_id, value.retry_after_seconds)
+        result: DataDomain = value
+        if result.http_status == 429:
+            cooldown = result.retry_after_seconds if outcome == "shared" else guard.record_throttled(key, result.retry_after_seconds)
+            return self._throttled_cost(key, subscription_id, float(cooldown or 0))
+        if outcome == "ok" and result.state in (DataAccessState.ACCESSIBLE, DataAccessState.EMPTY):
+            guard.record_success(key, result.model_copy(deep=True))
+        return result
+
+    def _throttled_cost(self, key: str, subscription_id: str, retry_seconds: float) -> DataDomain:
+        """Explicit throttled state. The last valid result (if any) is kept, never replaced by an empty/zero one."""
+        last = get_cost_throttle_guard().last_success(key)
+        retry = max(1, int(round(retry_seconds)))
+        message = (
+            f"Azure Cost Management is rate limiting this scope (HTTP 429). Spend is unknown, not zero. "
+            f"No new request will be sent for about {retry} seconds."
+        )
+        items = None
+        count = None
+        last_at = None
+        if last is not None:
+            prior, age = last
+            items, count = prior.items, prior.count
+            last_at = datetime.now(UTC) - timedelta(seconds=age)
+            message += f" Showing the last successful result retrieved at {last_at.isoformat(timespec='seconds')}."
+        return DataDomain(
+            domain="cost",
+            state=DataAccessState.THROTTLED,
+            items=items,
+            count=count,
+            message=message,
+            http_status=429,
+            retry_after_seconds=retry,
+            stale=last is not None,
+            last_success_at=last_at,
+            source=self._source("POST /subscriptions/{id}/providers/Microsoft.CostManagement/query", subscription_id),
+        )
+
+    async def _cost_once(self, subscription_id: str, period: str) -> DataDomain:
         api = "POST /subscriptions/{id}/providers/Microsoft.CostManagement/query"
         timeframe = COST_PERIODS.get(period, "MonthToDate")
         body = {

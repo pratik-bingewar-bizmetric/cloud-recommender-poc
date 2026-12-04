@@ -20,6 +20,8 @@ class DataAccessState(StrEnum):
     UNAVAILABLE = "unavailable"
     EMPTY = "empty"
     ERROR = "error"
+    # U6.3: provider rate limiting (HTTP 429) is its own state, never an empty or zero result.
+    THROTTLED = "throttled"
 
 
 class ConnectAzureRequest(BaseModel):
@@ -83,6 +85,9 @@ class DataDomain(BaseModel):
     azure_error_code: str | None = None
     retry_after_seconds: int | None = None
     truncated: bool = False
+    # U6.3: when throttled, `items` may hold the LAST successful result (stale=True) so valid evidence is preserved.
+    stale: bool = False
+    last_success_at: datetime | None = None
     source: DataSource
 
 

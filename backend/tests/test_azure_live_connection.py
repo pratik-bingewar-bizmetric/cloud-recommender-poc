@@ -569,7 +569,7 @@ async def test_cost_data_is_reported_with_currency_and_real_totals(
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("mode", "state"),
-    [("empty", "empty"), ("rate_limited", "error"), ("unsupported", "unavailable")],
+    [("empty", "empty"), ("rate_limited", "throttled"), ("unsupported", "unavailable")],
 )
 async def test_cost_states_are_distinct(keys: Any, azure: FakeAzure, mode: str, state: str) -> None:
     azure.cost_mode = mode
@@ -580,7 +580,8 @@ async def test_cost_states_are_distinct(keys: Any, azure: FakeAzure, mode: str, 
     assert cost["state"] == state
     assert not cost["items"]  # never a fabricated zero total
     if mode == "rate_limited":
-        assert cost["retry_after_seconds"] == 37
+        # U6.3: the guard reports its own cooldown, never shorter than the provider's Retry-After (37)
+        assert cost["retry_after_seconds"] >= 37
     if mode == "empty":
         assert "not a statement that spend is zero" in cost["message"]
 

@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import os
 from decimal import Decimal
-from typing import Literal
+from typing import Any, Literal
 
 import structlog
 from fastapi import HTTPException
@@ -38,12 +38,72 @@ from cloud_recommender.services.aws.pricing_service import (
     AwsPricingService,
     get_aws_pricing_service,
 )
+from cloud_recommender.services.inventory.cost_evidence import build_cost_evidence, is_priced
 from cloud_recommender.services.inventory.waste_debt_engine import (
     WasteAndTechnicalDebtEngine,
     get_aws_ebs_unit_rate,
 )
 
 logger = structlog.get_logger(__name__)
+
+
+# AWS does not bill for these resource types (AWS pricing pages: IAM, VPC, subnets, route tables, security
+# groups and internet gateways carry no charge), so a zero estimate is a verified fact, not a default.
+AWS_NO_CHARGE_TYPES = frozenset(
+    {
+        "aws::iam::role",
+        "aws::iam::policy",
+        "aws::iam::user",
+        "aws::ec2::vpc",
+        "aws::ec2::subnet",
+        "aws::ec2::routetable",
+        "aws::ec2::securitygroup",
+        "aws::ec2::internetgateway",
+    }
+)
+
+
+AWS_TAGS_NOT_RETRIEVED_TYPES = frozenset(
+    {
+        "aws::iam::role",
+        "aws::iam::policy",
+        "aws::iam::user",
+        "aws::s3::bucket",
+        "aws::ec2::vpc",
+        "aws::ec2::subnet",
+        "aws::ec2::routetable",
+    }
+)
+
+
+def price_aws_resource(
+    resource_type: str, details: dict[str, Any], region: str
+) -> tuple[Decimal, Literal["verified", "provisional", "bundled", "unpriced"], str, str | None]:
+    """AWS-only pricing from AWS evidence. Never uses another provider's catalog and never invents usage.
+
+    Returns (estimate, pricing_status, explanation, warning). An unpriced resource carries 0.00 only as a
+    storage placeholder; callers must consult pricing_status and treat it as unknown.
+    """
+    t = resource_type.lower()
+    if t in AWS_NO_CHARGE_TYPES:
+        return Decimal("0.00"), "verified", "AWS does not charge for this resource type.", None
+    if "volume" in t and details.get("size_gb") is not None:
+        size_gb = Decimal(str(details["size_gb"]))
+        vol_type = str(details.get("volume_type") or details.get("tier") or "gp3")
+        ebs_rate, _ = get_aws_ebs_unit_rate(vol_type, region)
+        cost = Decimal(str(round(float(size_gb * ebs_rate), 2)))
+        return (
+            cost,
+            "provisional",
+            f"{size_gb} GB x ${ebs_rate}/GB-month ({vol_type}, {region}); provisioned size only, snapshots and IOPS excluded.",
+            None,
+        )
+    return (
+        Decimal("0.00"),
+        "unpriced",
+        "",
+        f"No pricing evidence for {resource_type}: its cost depends on usage (size, requests, instance type, state) that discovery does not provide.",
+    )
 
 
 class AwsInventoryService:
@@ -118,26 +178,19 @@ class AwsInventoryService:
         clean_region = item.region or region
         res_name = item.resource_name or item.resource_id.split("/")[-1].split(":")[-1]
 
-        # Estimate monthly cost based on service type
-        monthly_cost = Decimal("0.00")
-        type_lower = item.resource_type.lower()
-        if "volume" in type_lower:
-            size_gb = Decimal(str(item.details.get("size_gb", 100)))
-            vol_type = str(item.details.get("volume_type") or item.details.get("tier") or "gp3")
-            ebs_rate, _ = get_aws_ebs_unit_rate(vol_type, clean_region)
-            monthly_cost = Decimal(str(round(float(size_gb * ebs_rate), 2)))
-        elif "ec2" in type_lower and "instance" in type_lower:
-            monthly_cost = Decimal("72.50")
-        elif "rds" in type_lower:
-            monthly_cost = Decimal("68.00")
-        elif "lambda" in type_lower:
-            monthly_cost = Decimal("4.50")
-        elif "s3" in type_lower:
-            monthly_cost = Decimal("5.00")
+        # Cost is evidence-based (U6.3): per-type constants such as "$5.00 per S3 bucket" were removed
+        # because nothing in discovery supports them (bucket size, requests and storage class are unknown).
+        monthly_cost, pricing_status, cost_explanation, price_warning = price_aws_resource(
+            item.resource_type, item.details, clean_region
+        )
 
         canonical_id = f"aws-{category.value}-{res_name.lower().replace(' ', '-')}"
 
         cfg = dict(item.details)
+        # Discovery lists these types without fetching their tags (IAM needs ListRoleTags, S3 needs
+        # GetBucketTagging, ...). Empty tags therefore mean "not retrieved", not "untagged".
+        if item.resource_type.lower() in AWS_TAGS_NOT_RETRIEVED_TYPES and not item.tags:
+            cfg["tags_evidence"] = "not_retrieved"
         cfg["telemetry_source"] = (
             "Amazon CloudWatch & AWS Resource Discovery (Live Authenticated)"
             if is_live
@@ -157,6 +210,9 @@ class AwsInventoryService:
             parent_scope_id=account_id,
             account_id=account_id,
             estimated_monthly_cost=monthly_cost,
+            pricing_status=pricing_status,
+            calculation_explanation=cost_explanation,
+            missing_price_warning=price_warning,
             tags_or_labels=item.tags,
             configuration=cfg,
         )
@@ -402,7 +458,8 @@ class AwsInventoryService:
 
         cost_groups: list[ScopeCostGroup] = []
         for reg_name, reg_res in region_groups.items():
-            subtotal = sum((r.estimated_monthly_cost for r in reg_res), Decimal("0.00"))
+            # Priced resources only; unpriced resources are not zero-cost (see cost_evidence).
+            subtotal = sum((r.estimated_monthly_cost for r in reg_res if is_priced(r)), Decimal("0.00"))
             cost_groups.append(
                 ScopeCostGroup(
                     group_id=f"arn:aws::::account/{clean_account}/region/{reg_name}",
@@ -484,7 +541,20 @@ class AwsInventoryService:
                 )
             )
 
-        total_cost = sum((r.estimated_monthly_cost for r in discovered_resources), Decimal("0.00"))
+        cost_evidence = build_cost_evidence(
+            discovered_resources,
+            pricing_sources=(
+                ["AWS: no-charge resource types", "AWS EBS regional unit rates (offline reference)"]
+                if data_source == "live_authenticated"
+                else ["Labelled benchmark fixture"]
+            ),
+            notes=[
+                "Actual AWS account spend comes from Cost Explorer, not from this inventory estimate.",
+                "AWS AI (Bedrock) billing in Token Economics is a subset of account spend, not the account total.",
+            ],
+        )
+        # Numeric compatibility field: the priced subtotal only. The complete total is cost_evidence.estimated_total.
+        total_cost = cost_evidence.priced_subtotal or Decimal("0.00")
         cost_breakdown = CostBreakdown(
             subtotal=total_cost,
             total_monthly=total_cost,
@@ -506,6 +576,7 @@ class AwsInventoryService:
             groups=cost_groups,
             resources=discovered_resources,
             cost_breakdown=cost_breakdown,
+            cost_evidence=cost_evidence,
             pricing_provenance=[],
             architecture_mermaid=mermaid_diag,
             recommendations=recommendations,
@@ -519,7 +590,7 @@ class AwsInventoryService:
                 "CloudWatch Metrics and Cost Explorer data reflect observed IAM reader permissions.",
             ],
             assumptions=[
-                "Pricing calculated deterministically from AWS Pricing API catalog rates.",
+                "Only resources with AWS pricing evidence are priced; resources without it are unpriced (unknown), never zero.",
                 f"EBS storage pricing evaluated with volume-type and region-specific rates ({clean_region}); empty inventory does not imply zero historical spend when billing evidence is unavailable.",
             ],
         )

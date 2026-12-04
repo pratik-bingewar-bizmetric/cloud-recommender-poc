@@ -1068,7 +1068,10 @@ class WasteAndTechnicalDebtEngine:
             k.lower() in ("owner", "cost-center", "costcenter", "project") for k in tags.keys()
         )
 
-        if not has_env or not has_owner_or_cc:
+        # Only a finding when tags were actually retrieved: an empty tag set from a discovery that never
+        # fetched tags is missing evidence, not missing governance.
+        tags_retrieved = cfg.get("tags_evidence") != "not_retrieved"
+        if tags_retrieved and (not has_env or not has_owner_or_cc):
             missing_list = []
             if not has_env:
                 missing_list.append("Environment (e.g. prod, dev)")

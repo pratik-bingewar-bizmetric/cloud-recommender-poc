@@ -50,6 +50,7 @@ from cloud_recommender.schemas.token_economics import (
 )
 from cloud_recommender.services.inventory.aws_inventory import AwsInventoryService
 from cloud_recommender.services.inventory.azure_inventory import AzureInventoryService
+from cloud_recommender.services.inventory.cost_evidence import is_priced, sum_costs
 from cloud_recommender.services.inventory.gcp_inventory import GcpInventoryService
 
 logger = structlog.get_logger(__name__)
@@ -314,19 +315,29 @@ class CentralizedMonitoringService:
 
         # Calculate KPIs
         healthy_count = sum(1 for h in health_records if h.health_state == "healthy")
+        unknown_health_count = sum(1 for h in health_records if h.health_state == "unknown")
+        not_applicable_count = sum(1 for h in health_records if h.health_state == "not_applicable")
+        observed_count = sum(1 for h in health_records if h.health_evidence == "observed")
         degraded_count = sum(1 for h in health_records if h.health_state == "degraded")
         failing_count = sum(1 for h in health_records if h.health_state == "failing")
         unmonitored_count = sum(1 for h in health_records if h.health_state == "unmonitored")
 
         total_res = len(resources)
-        monitored_res = total_res - unmonitored_count
+        # AWS: coverage is the share of resources with MEASURED health evidence. Discovery alone is not
+        # telemetry, so a discovery-only inventory reports 0%, never an assumed 100%.
+        if request.provider == CloudProvider.AWS and is_live:
+            monitored_res = observed_count
+        else:
+            monitored_res = total_res - unmonitored_count
         coverage_pct = (
             Decimal(str(round((monitored_res / total_res) * 100, 2)))
             if total_res > 0
             else Decimal("0.00")
         )
 
-        total_cost = sum((r.estimated_monthly_cost for r in resources), Decimal("0.00"))
+        total_cost, priced_subtotal, n_priced, n_unpriced = sum_costs(resources)
+        if not (request.provider == CloudProvider.AWS and is_live):
+            total_cost = priced_subtotal if priced_subtotal is not None else Decimal("0.00")
         error_count = len(recent_failures)
         total_ops = max(error_count + 500, 1000)
         error_rate_pct = Decimal(str(round((error_count / total_ops) * 100, 2)))
@@ -355,6 +366,9 @@ class CentralizedMonitoringService:
             api_services_count=api_count,
             configuration_records_count=config_count,
             healthy_count=healthy_count,
+            unknown_health_count=unknown_health_count,
+            not_applicable_health_count=not_applicable_count,
+            observed_health_count=observed_count,
             degraded_count=degraded_count,
             failing_count=failing_count,
             unmonitored_count=unmonitored_count,
@@ -365,6 +379,9 @@ class CentralizedMonitoringService:
             # Keep catalog estimates separate from observed billed spend (Section 9).
             observed_monthly_spend=total_cost if (is_live and total_res > 0 and request.provider != CloudProvider.AWS) else None,
             estimated_monthly_cost=total_cost,
+            priced_subtotal=priced_subtotal,
+            priced_resource_count=n_priced,
+            unpriced_resource_count=n_unpriced,
             potential_monthly_savings=monthly_waste_savings,
             technical_debt_items_count=len(tech_debt_items),
         )
@@ -659,6 +676,52 @@ class CentralizedMonitoringService:
     # Internal Telemetry Synthesizers & Clustering Helpers
     # -------------------------------------------------------------------------
 
+    @staticmethod
+    def _group_key(r: DiscoveredResource) -> tuple[str, str, str | None, str | None]:
+        """(group_id, display name, region, category) for a resource.
+
+        This is the ONLY place group membership is decided. Both the health records and the group
+        summaries use it, so the frontend can match records to groups by id instead of guessing from
+        substrings of the resource id (the cause of empty expanded groups).
+        """
+        if r.provider == CloudProvider.AWS:
+            region = r.region or "global"
+            category = r.service_category.value
+            scope = "Global" if region == "global" else region
+            return f"{region}/{category}", f"{scope} / {category}", region, category
+        grp = r.resource_group or r.project_id
+        if grp:
+            return grp, grp, r.region or None, r.service_category.value
+        return "unassigned", "Unassigned (no resource group or project)", r.region or None, r.service_category.value
+
+    @staticmethod
+    def _aws_health(res: DiscoveredResource) -> tuple[ResourceHealthState, str, str | None, str]:
+        """Evidence-based AWS health. Discovery succeeding is not health.
+
+        IAM roles, S3 buckets and VPC networking objects have no health signal at all. Compute and
+        database resources have one, but none is observed during discovery, so they are "unknown"
+        unless the provider reported a lifecycle state.
+        """
+        t = res.native_resource_type.lower()
+        no_signal = (
+            "::iam::",
+            "::s3::",
+            "::ec2::vpc",
+            "::ec2::subnet",
+            "::ec2::routetable",
+            "::ec2::securitygroup",
+            "::ec2::internetgateway",
+            "::kms::",
+        )
+        if any(token in t for token in no_signal):
+            return "not_applicable", "This resource type has no health signal.", None, "not_applicable"
+        status = str(res.configuration.get("status") or res.configuration.get("state") or "").lower()
+        if status in ("stopped", "stopping", "terminated", "shutting-down"):
+            return "stopped", f"Provider lifecycle state: {status}.", None, "observed"
+        if status in ("running", "available", "active", "in-use"):
+            return "unknown", f"Lifecycle state is {status}; no health or telemetry observation was made.", None, "none"
+        return "unknown", "No health or telemetry observation was made.", None, "none"
+
     def _generate_health_records(
         self, resources: list[DiscoveredResource], provider: CloudProvider, is_live: bool
     ) -> list[ResourceHealthRecord]:
@@ -702,7 +765,10 @@ class CentralizedMonitoringService:
 
             # Stopped / Deallocated
             health_state: ResourceHealthState
-            if res_kind == "api_service":
+            evidence: Literal["observed", "inferred", "none", "not_applicable"] = "inferred"
+            if provider == CloudProvider.AWS and is_live:
+                health_state, summary, reason, evidence = self._aws_health(res)
+            elif res_kind == "api_service":
                 health_state = "healthy"
                 summary = "Enabled Cloud API service (Service Usage plane active)."
                 reason = None
@@ -737,6 +803,7 @@ class CentralizedMonitoringService:
                 summary = "Verified operational with active heartbeats."
                 reason = None
 
+            group_id, _group_name, g_region, g_category = self._group_key(res)
             records.append(
                 ResourceHealthRecord(
                     resource_id=res.resource_id,
@@ -748,8 +815,22 @@ class CentralizedMonitoringService:
                     last_checked=datetime.now(UTC),
                     telemetry_source="Azure Resource Health API (Live)"
                     if is_live and provider == CloudProvider.AZURE
-                    else "Provider Health Engine",
+                    else (
+                        "Not observed (discovery only)"
+                        if provider == CloudProvider.AWS and is_live
+                        else "Provider Health Engine"
+                    ),
                     resource_kind=res_kind,
+                    group_id=group_id,
+                    region=g_region,
+                    resource_category=g_category,
+                    parent_scope_id=res.parent_scope_id,
+                    lifecycle_state=str(res.configuration.get("status") or res.configuration.get("state") or "") or None,
+                    health_evidence=evidence,
+                    tags=dict(res.tags_or_labels),
+                    pricing_status=res.pricing_status,
+                    estimated_monthly_cost=res.estimated_monthly_cost if is_priced(res) else None,
+                    inventory_observed_at=res.discovery_timestamp,
                 )
             )
         return records
@@ -1364,21 +1445,28 @@ class CentralizedMonitoringService:
     ) -> list[ResourceGroupMonitoringSummary]:
         """Aggregate health, alert counts, and FinOps costs per Resource Group or GCP Project."""
         groups: dict[str, list[DiscoveredResource]] = {}
+        meta: dict[str, tuple[str, str | None, str | None]] = {}
         for r in resources:
-            grp = r.resource_group or r.project_id or "general"
-            if grp not in groups:
-                groups[grp] = []
-            groups[grp].append(r)
+            gid, gname, g_region, g_category = self._group_key(r)
+            groups.setdefault(gid, []).append(r)
+            meta[gid] = (gname, g_region, g_category)
 
-        health_map = {h.resource_id: h.health_state for h in health_records}
+        # Counted per record (not per unique id) so the group totals reconcile with the records list.
+        records_by_group: dict[str, list[ResourceHealthRecord]] = {}
+        for h in health_records:
+            records_by_group.setdefault(h.group_id or "", []).append(h)
         summaries: list[ResourceGroupMonitoringSummary] = []
 
         for grp_name, group_res in groups.items():
             res_ids = {r.resource_id for r in group_res}
-            healthy = sum(1 for rid in res_ids if health_map.get(rid) == "healthy")
-            failing = sum(1 for rid in res_ids if health_map.get(rid) in ("degraded", "failing"))
+            recs = records_by_group.get(grp_name, [])
+            healthy = sum(1 for h in recs if h.health_state == "healthy")
+            unknown = sum(1 for h in recs if h.health_state in ("unknown", "not_applicable"))
+            failing = sum(1 for h in recs if h.health_state in ("degraded", "failing"))
             active_al = sum(1 for a in alerts if a.affected_resource_id in res_ids)
-            total_cost = sum((r.estimated_monthly_cost for r in group_res), Decimal("0.00"))
+            total_cost, _subtotal, _n_priced, n_unpriced = sum_costs(group_res)
+            if not (group_res and group_res[0].provider == CloudProvider.AWS and group_res[0].origin != "mock_fixture"):
+                total_cost = _subtotal if _subtotal is not None else Decimal("0.00")
             grp_waste = sum(
                 (
                     w.potential_monthly_savings
@@ -1388,7 +1476,7 @@ class CentralizedMonitoringService:
                 Decimal("0.00"),
             )
 
-            monitored = sum(1 for rid in res_ids if health_map.get(rid) != "unmonitored")
+            monitored = sum(1 for h in recs if h.health_evidence == "observed")
             cov = (
                 Decimal(str(round((monitored / len(group_res)) * 100, 2)))
                 if group_res
@@ -1398,9 +1486,13 @@ class CentralizedMonitoringService:
             summaries.append(
                 ResourceGroupMonitoringSummary(
                     group_id=grp_name,
-                    group_name=grp_name,
+                    group_name=meta[grp_name][0],
+                    region=meta[grp_name][1],
+                    category=meta[grp_name][2],
                     resource_count=len(group_res),
                     healthy_count=healthy,
+                    unknown_health_count=unknown,
+                    unpriced_resource_count=n_unpriced,
                     failing_count=failing,
                     active_alerts_count=active_al,
                     total_monthly_cost=total_cost,
@@ -1409,8 +1501,47 @@ class CentralizedMonitoringService:
                 )
             )
 
-        summaries.sort(key=lambda s: s.total_monthly_cost, reverse=True)
+        summaries.sort(key=lambda s: (s.total_monthly_cost is None, -(s.total_monthly_cost or Decimal('0'))))
         return summaries
+
+    async def _azure_supported_token_metrics(
+        self,
+        client: Any,
+        headers: dict[str, str],
+        insights_base: str,
+        resource_name: str,
+        status_codes: list[int],
+        failures: list[tuple[str, int, str]],
+    ) -> list[str]:
+        """Token metrics this resource actually exposes (metric definitions), in a stable order.
+
+        Returns [] and records the reason when definitions cannot be read or no token metric exists.
+        """
+        wanted = (
+            "ProcessedPromptTokens",
+            "GeneratedTokens",
+            "TokenTransaction",
+            "InputTokens",
+            "OutputTokens",
+            "TotalTokens",
+        )
+        try:
+            resp = await client.get(
+                f"{insights_base}/metricDefinitions", headers=headers, params={"api-version": "2018-01-01"}
+            )
+        except Exception as exc:  # transport failure: never reported as "no data"
+            logger.warning("token_metric_definitions_error", resource=resource_name, error=str(exc))
+            failures.append((resource_name, 0, "definitions_transport"))
+            return []
+        if resp.status_code != 200:
+            status_codes.append(resp.status_code)
+            failures.append((resource_name, resp.status_code, "definitions"))
+            return []
+        names = {d.get("name", {}).get("value", "") for d in resp.json().get("value", [])}
+        supported = [n for n in wanted if n in names]
+        if not supported:
+            failures.append((resource_name, 200, "no_supported_token_metrics"))
+        return supported
 
     async def get_token_economics(self, request: MonitoringQueryRequest) -> TokenEconomicsSummary:
         """Calculate Token Economics, AI model consumption, and rate telemetry across the cloud scope."""
@@ -1535,10 +1666,12 @@ class CentralizedMonitoringService:
                     scope_id=request.scope_id,
                     scope_name=az_analysis.scope_name,
                     time_window=request.time_window,
-                    data_status="no_data_available",
+                    data_status="no_eligible_resources",
                     status_message=(
-                        f"Zero Azure OpenAI or Cognitive Services accounts were discovered in subscription '{az_analysis.scope_name}'. "
-                        "Deploy an Azure OpenAI or Cognitive Services resource to track token telemetry."
+                        f"No eligible native AI resources (Microsoft.CognitiveServices, Microsoft.MachineLearningServices) were "
+                        f"discovered in subscription '{az_analysis.scope_name}'. Azure Monitor token metrics were not queried because "
+                        "no valid resource id exists. This is not evidence of zero AI consumption: usage may exist in other scopes, "
+                        "Databricks, or external providers, and historical billing has not been evaluated."
                     ),
                     total_tokens=0,
                     prompt_tokens=0,
@@ -1554,9 +1687,9 @@ class CentralizedMonitoringService:
                     workload_breakdowns=[],
                     usage_records=[],
                     diagnostic_setup_guide=[
-                        "1. In Azure Portal, navigate to Azure OpenAI and provision an instance.",
-                        "2. Deploy models such as gpt-4o, gpt-4o-mini, or text-embedding-3-small.",
-                        "3. Grant 'Monitoring Reader' role to allow the FinOps platform to collect token metrics.",
+                        "Check whether AI resources exist in another subscription or resource group that is outside the selected scope.",
+                        "Historical AI expenditure, if any, must come from Azure Cost Management (billing), not from operational metrics.",
+                        "AI usage through Databricks or external providers is tracked separately and is not inferred here.",
                     ],
                 )
 
@@ -1575,11 +1708,10 @@ class CentralizedMonitoringService:
             if window_days >= 30 and arm_interval in ("PT1M", "PT5M"):
                 arm_interval = "PT1H"
 
-            # Query the verified metrics for Azure OpenAI (both inference metrics and model-level metrics)
-            metric_names_param = (
-                "ProcessedPromptTokens,GeneratedTokens,TokenTransaction,"
-                "InputTokens,OutputTokens,TotalTokens"
-            )
+            # Metric names are NOT hardcoded into the query: Azure Monitor rejects a request that names a
+            # metric the resource does not expose, so each resource's metric definitions are read first and
+            # only the supported token metrics are queried.
+            metric_names_param = ""
             timespan_param = f"{start_time.strftime('%Y-%m-%dT%H:%M:%SZ')}/{end_time.strftime('%Y-%m-%dT%H:%M:%SZ')}"
             metric_params = {
                 "metricnames": metric_names_param,
@@ -1601,18 +1733,31 @@ class CentralizedMonitoringService:
             # Map of resource_name -> resource stats
             resource_token_map: dict[str, dict[str, Any]] = {}
             probe_status_codes: list[int] = []
+            # (resource, http status or 0 for transport failure, step) for every non-successful probe.
+            probe_failures: list[tuple[str, int, str]] = []
 
             import httpx
 
             async with httpx.AsyncClient(timeout=15.0) as client:
                 for ai_res in ai_resources:
-                    metric_url = (
-                        f"{self.settings.azure_arm_base_url}{ai_res.resource_id}"
-                        f"/providers/microsoft.insights/metrics"
+                    insights_base = (
+                        f"{self.settings.azure_arm_base_url}{ai_res.resource_id}/providers/microsoft.insights"
                     )
+                    supported_names = await self._azure_supported_token_metrics(
+                        client, headers, insights_base, ai_res.resource_name, probe_status_codes, probe_failures
+                    )
+                    if not supported_names:
+                        continue
+                    metric_url = f"{insights_base}/metrics"
                     try:
-                        resp = await client.get(metric_url, headers=headers, params=metric_params)
+                        resp = await client.get(
+                            metric_url,
+                            headers=headers,
+                            params={**metric_params, "metricnames": ",".join(supported_names)},
+                        )
                         probe_status_codes.append(resp.status_code)
+                        if resp.status_code != 200:
+                            probe_failures.append((ai_res.resource_name, resp.status_code, "metrics"))
                         if resp.status_code == 200:
                             data = resp.json()
                             metric_list = data.get("value", [])
@@ -1727,6 +1872,7 @@ class CentralizedMonitoringService:
                             error=str(exc),
                         )
                         probe_status_codes.append(500)
+                        probe_failures.append((ai_res.resource_name, 0, "metrics_transport"))
 
             # Reconcile bucket totals to prevent double-counting
             for _ts, b in timeseries_buckets.items():
@@ -1767,6 +1913,45 @@ class CentralizedMonitoringService:
                     ],
                 )
 
+            # A probe that failed for any reason other than 403 is a provider/permission/metric problem and must
+            # never be reported as "HTTP 200 with no datapoints".
+            if total_datapoints == 0 and probe_failures:
+                unsupported_only = all(step == "no_supported_token_metrics" for _n, _c, step in probe_failures)
+                detail = "; ".join(f"{n}: {step} (HTTP {code})" if code else f"{n}: {step}" for n, code, step in probe_failures[:5])
+                return TokenEconomicsSummary(
+                    provider=CloudProvider.AZURE,
+                    scope_id=request.scope_id,
+                    scope_name=az_analysis.scope_name,
+                    time_window=request.time_window,
+                    data_status="unsupported_metrics" if unsupported_only else "provider_error",
+                    status_message=(
+                        (
+                            "None of the discovered AI resources exposes a supported token metric "
+                            "(ProcessedPromptTokens, GeneratedTokens, TokenTransaction, InputTokens, OutputTokens, TotalTokens). "
+                        )
+                        if unsupported_only
+                        else "Azure Monitor token metrics could not be retrieved. "
+                    )
+                    + f"Details: {detail}. No token quantity is shown because none was observed.",
+                    total_tokens=0,
+                    prompt_tokens=0,
+                    completion_tokens=0,
+                    estimated_cost_usd=Decimal("0.0000"),
+                    unattributed_tokens=0,
+                    unattributed_percentage=0.0,
+                    active_models_count=0,
+                    discovered_ai_resources_count=len(ai_resources),
+                    discovered_ai_resources=discovered_names,
+                    trend_points=[],
+                    model_breakdowns=[],
+                    workload_breakdowns=[],
+                    usage_records=[],
+                    diagnostic_setup_guide=[
+                        "Historical billed AI expenditure does not depend on these metrics: use Azure Cost Management (Cost Analysis) for spend.",
+                        "Check the resource's metric definitions in Azure Monitor and confirm the identity has the Monitoring Reader role.",
+                    ],
+                )
+
             # If HTTP 200 returned, but metric series contains NO datapoints for this timespan
             if total_datapoints == 0:
                 sample_name = ai_resources[0].resource_name
@@ -1777,7 +1962,7 @@ class CentralizedMonitoringService:
                     time_window=request.time_window,
                     data_status="no_data_available",
                     status_message=(
-                        f"Azure Monitor returned HTTP 200 for '{sample_name}', but zero metric datapoints exist for the selected {request.time_window} window. "
+                        f"Azure Monitor returned HTTP 200 for '{sample_name}', but zero metric datapoints exist for the selected {request.time_window} window (query granularity {arm_interval}, {window_days} day window). "
                         "No telemetry available. Active inference requests or Diagnostic Settings export are required."
                     ),
                     total_tokens=0,

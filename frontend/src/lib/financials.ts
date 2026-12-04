@@ -141,6 +141,14 @@ export function financialUnavailableReason(
  * or the backend labelled the payload as a fixture. Individual money fields are null when the
  * source did not provide them; they are never defaulted to a constant or to zero.
  */
+/** The pricing source is provider-specific and never borrowed from another provider's catalog. */
+export function pricingSourceFor(provider: CloudProvider, evidenceSources?: string[] | null): string {
+  if (provider === "aws") return evidenceSources && evidenceSources.length ? evidenceSources.join(" · ") : "AWS (no pricing evidence)";
+  if (provider === "gcp") return "GCP Cloud Billing Catalog";
+  if (provider === "azure") return "Azure Retail Prices API";
+  return "Provider pricing source unavailable";
+}
+
 export function buildCanonicalFinancialSummary(
   provider: CloudProvider,
   scopeId: string,
@@ -155,9 +163,14 @@ export function buildCanonicalFinancialSummary(
   if (!greenfieldCost && (analysisData || overview)) {
     if (financialUnavailableReason(overview, analysisData, greenfieldCost) !== null) return null;
 
-    const rawSpend =
-      toFiniteNumber(analysisData?.cost_breakdown?.total_monthly) ??
-      toFiniteNumber(overview?.kpis.estimated_monthly_cost);
+    // When the backend supplies cost evidence, its complete total is authoritative: null means unavailable
+    // (some resources are unpriced) and must NOT fall back to a partial subtotal or to another field.
+    const evidence = analysisData?.cost_evidence ?? null;
+    const rawSpend = evidence
+      ? toFiniteNumber(evidence.estimated_total)
+      : toFiniteNumber(analysisData?.cost_breakdown?.total_monthly) ??
+        toFiniteNumber(overview?.kpis.estimated_monthly_cost);
+    const pricingSource = pricingSourceFor(provider, evidence?.pricing_sources);
     const rawSavings =
       toFiniteNumber(analysisData?.total_potential_monthly_savings) ??
       toFiniteNumber(overview?.kpis.potential_monthly_savings);
@@ -205,7 +218,7 @@ export function buildCanonicalFinancialSummary(
           ? f.pre_remediation_considerations.join(". ")
           : f.pre_remediation_considerations) ||
         `Eliminate or downsize unneeded ${f.category} allocation.`,
-      pricing_source: provider === "gcp" ? "GCP Cloud Billing Catalog" : "Azure Retail Prices API",
+      pricing_source: pricingSource,
       confidence: f.confidence || "high",
       attribution_group: f.group_name,
       remediation_recommendation: f.remediation_recommendation,
@@ -221,18 +234,23 @@ export function buildCanonicalFinancialSummary(
       reporting_period: `${timeWindow.toUpperCase()} Projected Monthly`,
       time_window: timeWindow,
       currency,
-      data_provenance: "verified_pricing_catalog",
-      pricing_source: provider === "gcp" ? "GCP Cloud Billing Catalog" : "Azure Retail Prices API",
+      // "verified_pricing_catalog" only when the backend supplied no evidence block (Azure/GCP legacy path).
+      data_provenance: evidence ? "live_authenticated" : "verified_pricing_catalog",
+      pricing_source: pricingSource,
       rate_effective_date: null,
       last_updated: new Date().toISOString(),
       estimated_monthly_spend: rawSpend === null ? null : Number(rawSpend.toFixed(2)),
       actual_billed_monthly_spend: null,
       spend_basis: "estimated_public_list",
-      spend_formula:
-        "Deterministic rate card meters applied to discovered resource inventory (continuous 730 hr/mo basis).",
-      potential_monthly_savings: rawSavings === null ? null : Number(rawSavings.toFixed(2)),
-      projected_annual_savings: rawSavings === null ? null : Number((rawSavings * 12).toFixed(2)),
-      realized_monthly_savings: 0.0,
+      spend_formula: evidence
+        ? "Sum of resources with provider pricing evidence; unpriced resources are unknown, not zero."
+        : "Deterministic rate card meters applied to discovered resource inventory (continuous 730 hr/mo basis).",
+      // Savings cannot be evaluated while resources are unpriced; 0 would claim "nothing to save".
+      potential_monthly_savings:
+        rawSavings === null || (evidence?.unpriced_resource_count ?? 0) > 0 ? null : Number(rawSavings.toFixed(2)),
+      projected_annual_savings:
+        rawSavings === null || (evidence?.unpriced_resource_count ?? 0) > 0 ? null : Number((rawSavings * 12).toFixed(2)),
+      realized_monthly_savings: null,
       savings_percentage_of_spend: percentOf(rawSavings, rawSpend),
       findings_count: mappedFindings.length,
       savings_formula:
@@ -241,12 +259,22 @@ export function buildCanonicalFinancialSummary(
       findings: mappedFindings,
       included_resources_count:
         analysisData?.resources?.length ?? overview?.kpis?.total_resources ?? null,
-      unmonitored_or_unpriced_count: overview?.kpis?.unmonitored_count ?? null,
-      assumptions: [
-        "Pay-as-you-go list rates sourced from official public pricing APIs.",
-        "Continuous 24/7 workload execution (730 hours/month).",
-        "Taxes, custom enterprise agreements, and support plan costs excluded.",
-      ],
+      unmonitored_or_unpriced_count: evidence ? evidence.unpriced_resource_count : overview?.kpis?.unmonitored_count ?? null,
+      cost_verification: evidence?.verification ?? null,
+      unpriced_resource_count: evidence?.unpriced_resource_count ?? null,
+      priced_subtotal: evidence ? toFiniteNumber(evidence.priced_subtotal) : null,
+      pricing_sources: evidence?.pricing_sources,
+      assumptions: evidence
+        ? [
+            ...(evidence.notes ?? []),
+            "Only resource types AWS does not charge for, and provisioned EBS volumes with a known size, are priced.",
+            "Usage-based resources (for example S3 buckets) are unpriced: size, requests and storage class were not retrieved.",
+          ]
+        : [
+            "Pay-as-you-go list rates sourced from official public pricing APIs.",
+            "Continuous 24/7 workload execution (730 hours/month).",
+            "Taxes, custom enterprise agreements, and support plan costs excluded.",
+          ],
       limitations: [
         "100% read-only policy: infrastructure modifications are purely advisory.",
         "Actual invoiced amounts require Billing/Cost Management Reader role.",
@@ -356,7 +384,7 @@ export function buildCanonicalFinancialSummary(
         "Deterministic Bill of Materials calculated from synthesized architecture components.",
       potential_monthly_savings: targetSavings,
       projected_annual_savings: Number((targetSavings * 12).toFixed(2)),
-      realized_monthly_savings: 0.0,
+      realized_monthly_savings: null,
       savings_percentage_of_spend: 18.0,
       findings_count: greenfieldFindings.length,
       savings_formula:

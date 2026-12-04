@@ -161,6 +161,30 @@ class TechnicalDebtItem(BaseModel):
     )
 
 
+class CostEvidence(BaseModel):
+    """What the cost figures of an analysis are actually based on (U6.3).
+
+    Arithmetic validity is not evidence: a total is only an estimate when every priced resource has a
+    mapped price and usage quantity, and it is unavailable (null) while any resource is unpriced.
+    """
+
+    estimated_total: Annotated[Decimal, Field(max_digits=14, decimal_places=2)] | None = Field(
+        default=None, description="Complete catalog estimate; null while any resource is unpriced."
+    )
+    priced_subtotal: Annotated[Decimal, Field(max_digits=14, decimal_places=2)] | None = Field(
+        default=None, description="Sum of resources that have a cost estimate; null when none do."
+    )
+    priced_resource_count: int = Field(default=0)
+    unpriced_resource_count: int = Field(default=0)
+    unpriced_resource_types: list[str] = Field(default_factory=list)
+    pricing_sources: list[str] = Field(default_factory=list, description="Provider-specific sources actually used.")
+    verification: Literal["unavailable", "assumption_based", "partially_supported", "estimated"] = Field(
+        default="unavailable",
+        description="Never 'verified' from arithmetic alone: needs price, SKU mapping and usage quantity.",
+    )
+    notes: list[str] = Field(default_factory=list)
+
+
 class DiscoveredResource(BaseModel):
     """Normalized cloud resource record preserving native hierarchy and pricing provenance."""
 
@@ -451,6 +475,9 @@ class SubscriptionOrProjectAnalysis(BaseModel):
         description="Renderable Mermaid diagram generated from discovered hierarchy and relationships.",
     )
     recommendations: list[SubscriptionRecommendation] = Field(default_factory=list)
+    cost_evidence: CostEvidence | None = Field(
+        default=None, description="Basis of the cost figures (U6.3); null for providers not yet migrated."
+    )
     total_potential_monthly_savings: Annotated[Decimal, Field(max_digits=12, decimal_places=2)] = (
         Field(
             default=Decimal("0.00"),

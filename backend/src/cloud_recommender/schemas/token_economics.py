@@ -15,6 +15,12 @@ TokenDataStatus = Literal[
     "simulation_benchmark",
     "unavailable_permission_required",
     "pricing_catalog",
+    # U6.3: failures are reported as what they are instead of being folded into "no data".
+    "provider_error",
+    "unsupported_metrics",
+    # No eligible native AI resource exists in the verified scope: metrics were not queried, which is
+    # neither a measured zero nor missing instrumentation.
+    "no_eligible_resources",
 ]
 
 

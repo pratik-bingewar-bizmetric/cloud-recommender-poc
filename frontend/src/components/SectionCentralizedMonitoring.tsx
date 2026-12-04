@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { DashboardSkeleton } from "./shared/DashboardSkeleton";
+import { ResourceHierarchyExplorer } from "./ResourceHierarchyExplorer";
 import {
   CloudConnection,
   CloudProvider,
@@ -52,15 +53,12 @@ import {
   AlertOctagon,
   Clock,
   Cpu,
-  FolderTree,
   Layers,
   RefreshCw,
   Search,
   ShieldAlert,
   TrendingDown,
   X,
-  ChevronDown,
-  ChevronRight,
   Info,
   Terminal,
   SlidersHorizontal,
@@ -309,10 +307,6 @@ export function SectionCentralizedMonitoring({
   const [overview, setOverview] = useState<MonitoringOverviewResponse | null>(
     null
   );
-  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(
-    {}
-  );
-
   // Cost & Waste Analysis State
   const [analysisData, setAnalysisData] =
     useState<SubscriptionOrProjectAnalysis | null>(null);
@@ -589,10 +583,6 @@ export function SectionCentralizedMonitoring({
       fetchAnalysis();
     }
   }, [monitoringSubTab, analysisData, fetchAnalysis]);
-
-  const toggleGroupExpand = (grpName: string) => {
-    setExpandedGroups((prev) => ({ ...prev, [grpName]: !prev[grpName] }));
-  };
 
   // Render SVG Timeseries Chart
   const renderSimpleTimeSeries = (
@@ -1372,13 +1362,21 @@ export function SectionCentralizedMonitoring({
               <TrendingDown className="w-3.5 h-3.5 text-emerald-600" />
             </div>
             <div className="text-xl font-extrabold text-emerald-700 mt-1">
-              {formatFinancialCurrency(canonicalFinancials?.potential_monthly_savings)}
+              {(overview.kpis.unpriced_resource_count ?? 0) > 0
+                ? "NULL"
+                : formatFinancialCurrency(canonicalFinancials?.potential_monthly_savings)}
               <span className="text-xs font-normal">
-                {periodSuffix(canonicalFinancials?.potential_monthly_savings, "/mo")}
+                {(overview.kpis.unpriced_resource_count ?? 0) > 0
+                  ? ""
+                  : periodSuffix(canonicalFinancials?.potential_monthly_savings, "/mo")}
               </span>
             </div>
             <div className="text-[10px] text-emerald-700 font-semibold mt-0.5 flex items-center justify-between">
-              <span>Non-double-counted</span>
+              <span>
+                {(overview.kpis.unpriced_resource_count ?? 0) > 0
+                  ? `${overview.kpis.unpriced_resource_count} unpriced`
+                  : "Non-double-counted"}
+              </span>
               <span className="opacity-0 group-hover:opacity-100 transition text-[10px]">
                 Drill-down &rarr;
               </span>
@@ -1937,160 +1935,17 @@ export function SectionCentralizedMonitoring({
         </div>
       )}
 
-      {/* 9. SUB-TAB 5: Resource Group & Hierarchy Explorer */}
-      {monitoringSubTab === "hierarchy" && overview && (
-        <div className="space-y-4">
-          <div className="text-xs text-slate-500 font-medium">
-            Displaying resources grouped by parent scope ({terminology.primaryScope.singular} &rarr;{" "}
-            {terminology.resourceGroup.singular} &rarr; Resource)
-          </div>
-
-          {overview.resource_groups_summary
-            .filter(
-              (rg) =>
-                !selectedGroupFilter || rg.group_name === selectedGroupFilter
-            )
-            .map((rg) => {
-              const isExpanded = !!expandedGroups[rg.group_name];
-              const groupResources = overview.health_records.filter(
-                (h) =>
-                  (h.resource_id.includes(rg.group_name) ||
-                    !overview.health_records.length) &&
-                  (healthFilter === "all" || h.health_state === healthFilter) &&
-                  (!searchFilter ||
-                    h.resource_name
-                      .toLowerCase()
-                      .includes(searchFilter.toLowerCase()))
-              );
-
-              return (
-                <div
-                  key={rg.group_id}
-                  className="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden"
-                >
-                  {/* Group Header Card */}
-                  <div
-                    onClick={() => toggleGroupExpand(rg.group_name)}
-                    className="p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 hover:bg-slate-50/60 cursor-pointer transition"
-                  >
-                    <div className="flex items-center gap-3">
-                      <button
-                        type="button"
-                        className="p-1 rounded hover:bg-slate-200/60 text-slate-500"
-                      >
-                        {isExpanded ? (
-                          <ChevronDown className="w-4 h-4" />
-                        ) : (
-                          <ChevronRight className="w-4 h-4" />
-                        )}
-                      </button>
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <FolderTree className="w-4 h-4 text-blue-600" />
-                          <h4 className="text-sm font-bold text-slate-900">
-                            {rg.group_name}
-                          </h4>
-                          <span className="text-xs px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-mono">
-                            {rg.resource_count} resources
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Group Rollup KPIs */}
-                    <div className="flex flex-wrap items-center gap-4 text-xs font-mono">
-                      <span className="text-slate-600">
-                        <strong className="text-emerald-600">
-                          {rg.healthy_count}
-                        </strong>{" "}
-                        healthy
-                      </span>
-                      {rg.failing_count > 0 && (
-                        <span className="text-rose-600 font-bold">
-                          {rg.failing_count} degraded/failing
-                        </span>
-                      )}
-                      {rg.active_alerts_count > 0 && (
-                        <span className="text-amber-600 font-bold">
-                          {rg.active_alerts_count} alerts
-                        </span>
-                      )}
-                      <span className="text-slate-900 font-bold font-sans">
-                        ${parseFloat(rg.total_monthly_cost).toFixed(2)}/mo
-                      </span>
-                      {parseFloat(rg.potential_monthly_savings) > 0 && (
-                        <span className="text-emerald-700 font-semibold px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200">
-                          -${parseFloat(rg.potential_monthly_savings).toFixed(2)}{" "}
-                          waste
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Expanded Resource Table */}
-                  {isExpanded && (
-                    <div className="border-t border-slate-100 p-4 bg-slate-50/40">
-                      <table className="w-full text-left text-xs">
-                        <thead>
-                          <tr className="border-b border-slate-200 text-slate-500 font-semibold">
-                            <th className="py-2 px-3">Service Name</th>
-                            <th className="py-2 px-3">Resource Type</th>
-                            <th className="py-2 px-3">Health Status</th>
-                            <th className="py-2 px-3">Telemetry Source</th>
-                            <th className="py-2 px-3 text-right">Actions</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100">
-                          {groupResources.map((res) => (
-                            <tr
-                              key={res.resource_id}
-                              className="hover:bg-white transition"
-                            >
-                              <td className="py-2.5 px-3 font-semibold text-slate-900">
-                                {res.resource_name}
-                              </td>
-                              <td className="py-2.5 px-3 font-mono text-slate-500 text-[11px]">
-                                {res.native_type}
-                              </td>
-                              <td className="py-2.5 px-3">
-                                <span
-                                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                                    res.health_state === "healthy"
-                                      ? "bg-emerald-100 text-emerald-800"
-                                      : res.health_state === "degraded"
-                                      ? "bg-amber-100 text-amber-800"
-                                      : res.health_state === "stopped"
-                                      ? "bg-slate-200 text-slate-700"
-                                      : "bg-rose-100 text-rose-800"
-                                  }`}
-                                >
-                                  {res.health_state}
-                                </span>
-                              </td>
-                              <td className="py-2.5 px-3 text-slate-500 text-[11px]">
-                                {res.telemetry_source}
-                              </td>
-                              <td className="py-2.5 px-3 text-right">
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    inspectResource(res.resource_id)
-                                  }
-                                  className="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 font-semibold text-[11px] transition shadow-2xs"
-                                >
-                                  Inspect Telemetry
-                                </button>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-        </div>
+      {/* 9. SUB-TAB 5: Resources & Hierarchy Explorer (U6.3). Rows come from the same records as the KPIs. */}
+      {monitoringSubTab === "hierarchy" && (
+        <ResourceHierarchyExplorer
+          provider={provider as "aws" | "azure" | "gcp"}
+          scopeName={selectedScopeName || null}
+          scopeId={selectedScopeId || null}
+          overview={overview}
+          loading={isLoading}
+          error={errorMsg}
+          onInspectTelemetry={(id) => void inspectResource(id)}
+        />
       )}
 
       {/* 10. SUB-TAB 6: Centralized Log Explorer */}

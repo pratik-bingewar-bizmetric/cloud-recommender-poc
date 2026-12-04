@@ -7,6 +7,31 @@ from httpx import ASGITransport, AsyncClient
 from cloud_recommender.main import app
 
 
+_TOKEN_METRIC_NAMES = (
+    "ProcessedPromptTokens",
+    "GeneratedTokens",
+    "TokenTransaction",
+    "InputTokens",
+    "OutputTokens",
+    "TotalTokens",
+)
+
+
+class _DefinitionsResp:
+    """U6.3: the token probe reads metricDefinitions first; these fakes answer that step."""
+
+    status_code = 200
+
+    def json(self) -> dict[str, Any]:
+        return {"value": [{"name": {"value": n}} for n in _TOKEN_METRIC_NAMES]}
+
+
+def _is_definitions(args: tuple[Any, ...], kwargs: dict[str, Any]) -> bool:
+    url = str(args[0] if args else kwargs.get("url", ""))
+    return url.endswith("/metricDefinitions")
+
+
+
 @pytest.mark.asyncio
 async def test_list_connections_returns_safe_metadata_without_secrets() -> None:
     """Verify GET /api/v1/connections lists configured connections with strictly safe metadata."""
@@ -114,6 +139,10 @@ async def test_token_economics_azure_live_or_instrumentation_guide() -> None:
             "live_telemetry",
             "no_data_available",
             "unavailable_permission_required",
+            # U6.3: failures and absent eligible resources are reported as what they are
+            "provider_error",
+            "unsupported_metrics",
+            "no_eligible_resources",
         )
         assert len(data["diagnostic_setup_guide"]) >= 2
 
@@ -138,6 +167,9 @@ async def test_token_economics_unauthenticated_subscription_never_returns_simula
         assert data["data_status"] in (
             "no_data_available",
             "unavailable_permission_required",
+            "provider_error",
+            "unsupported_metrics",
+            "no_eligible_resources",
         )
         assert data["data_status"] != "simulation_benchmark"
         assert data["total_tokens"] == 0
@@ -230,7 +262,9 @@ async def test_token_economics_distinguishes_empty_datapoints_from_measured_zero
         async def __aexit__(self, *_args: Any) -> None:
             pass
 
-        async def get(self, *_args: Any, **_kwargs: Any) -> MockEmptyResp:
+        async def get(self, *_args: Any, **_kwargs: Any) -> Any:
+            if _is_definitions(_args, _kwargs):
+                return _DefinitionsResp()
             return MockEmptyResp()
 
     import httpx
@@ -271,7 +305,9 @@ async def test_token_economics_distinguishes_empty_datapoints_from_measured_zero
         async def __aexit__(self, *_args: Any) -> None:
             pass
 
-        async def get(self, *_args: Any, **_kwargs: Any) -> MockZeroResp:
+        async def get(self, *_args: Any, **_kwargs: Any) -> Any:
+            if _is_definitions(_args, _kwargs) and 'MockZeroResp' != 'Mock403Resp':
+                return _DefinitionsResp()
             return MockZeroResp()
 
     monkeypatch.setattr(httpx, "AsyncClient", lambda **_kw: MockZeroClient())
@@ -410,7 +446,9 @@ async def test_token_economics_live_telemetry_with_positive_volume_and_no_double
         async def __aexit__(self, *_args: Any) -> None:
             pass
 
-        async def get(self, *_args: Any, **kwargs: Any) -> MockLiveResp:
+        async def get(self, *_args: Any, **kwargs: Any) -> Any:
+            if _is_definitions(_args, kwargs):
+                return _DefinitionsResp()
             # Verify that query params request supported metrics and API version 2023-10-01
             params = kwargs.get("params", {})
             assert "ProcessedPromptTokens" in params["metricnames"]
@@ -549,7 +587,9 @@ async def test_token_economics_handles_partial_metrics_safely(
         async def __aexit__(self, *_args: Any) -> None:
             pass
 
-        async def get(self, *_args: Any, **_kwargs: Any) -> MockPartialResp:
+        async def get(self, *_args: Any, **_kwargs: Any) -> Any:
+            if _is_definitions(_args, _kwargs) and 'MockPartialResp' != 'Mock403Resp':
+                return _DefinitionsResp()
             return MockPartialResp()
 
     import httpx
@@ -649,7 +689,9 @@ async def test_token_economics_handles_http_errors_safely(
         async def __aexit__(self, *_args: Any) -> None:
             pass
 
-        async def get(self, *_args: Any, **_kwargs: Any) -> Mock403Resp:
+        async def get(self, *_args: Any, **_kwargs: Any) -> Any:
+            if _is_definitions(_args, _kwargs) and 'Mock403Resp' != 'Mock403Resp':
+                return _DefinitionsResp()
             return Mock403Resp()
 
     import httpx

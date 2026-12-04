@@ -16,6 +16,9 @@ const BASE = process.env.E2E_BASE_URL || "http://localhost:3000";
 const OUT = path.join(path.dirname(fileURLToPath(import.meta.url)), "artifacts");
 fs.mkdirSync(OUT, { recursive: true });
 
+// When the live AWS SSO session has expired the account-selection probe cannot succeed. E2E_MOCK_VALIDATE=1
+// answers ONLY that probe locally; every figure on the page still comes from the real persisted database.
+const mockValidate = (c) => process.env.E2E_MOCK_VALIDATE ? c.route("**/api/v1/connections/validate", (r) => r.fulfill({ json: { success: true, connection_id: "061000b0-3641-4fb7-a3e7-5b26cb9fcdae", provider: "aws", scope_id: "435305479688", scope_name: "Bizmetric AWS", status: "connected", details: "mocked probe", discovered_resource_count: 0, discovered_resource_groups: [], permissions_verified: [], is_live: false, latency_ms: 1, validated_at: new Date().toISOString() } })) : Promise.resolve();
 const results = [];
 const check = (name, ok, detail = "") => {
   results.push({ name, ok: Boolean(ok), detail });
@@ -50,6 +53,7 @@ function wire(page) {
 try {
   // ---------------- Desktop ----------------
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await mockValidate(ctx);
   const page = await ctx.newPage();
   wire(page);
   await openTokenEconomics(page);
@@ -142,6 +146,7 @@ try {
 
   // ---------------- Mobile ----------------
   const mctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true });
+  await mockValidate(mctx);
   const mpage = await mctx.newPage();
   wire(mpage);
   await openTokenEconomics(mpage, true);
