@@ -393,6 +393,65 @@ export function DatabricksAiOptimizationSection({
         </div>
       )}
 
+      {/* FinOps AI Analysis Usage (Separated from Cloud Workload Tokens) */}
+      {data && data.recent_invocations && data.recent_invocations.length > 0 && (
+        <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3" data-testid="databricks-finops-ai-usage">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h4 className="text-sm font-bold text-navy-900">FinOps AI Analysis Usage (Internal Platform Telemetry)</h4>
+              <p className="text-[11px] text-slate-500">
+                Groq enrichment token usage is tracked separately from Databricks DBU and cloud workload token consumption. Cached hits report NULL tokens.
+              </p>
+            </div>
+            <span className="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-violet-50 text-violet-800 border border-violet-200">
+              {data.recent_invocations.length} invocation(s)
+            </span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs text-left">
+              <thead>
+                <tr className="border-b border-slate-200 text-slate-500">
+                  <th className="py-2 px-3">Model</th>
+                  <th className="py-2 px-3">Mode</th>
+                  <th className="py-2 px-3 text-right">Prompt</th>
+                  <th className="py-2 px-3 text-right">Completion</th>
+                  <th className="py-2 px-3 text-right">Total</th>
+                  <th className="py-2 px-3 text-right">Latency</th>
+                  <th className="py-2 px-3">Cache</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.recent_invocations.map((inv) => (
+                  <tr key={inv.invocation_id} className="border-b border-slate-100 font-mono text-[11px]">
+                    <td className="py-2 px-3 font-sans font-medium text-slate-800">{inv.model}</td>
+                    <td className="py-2 px-3 text-slate-600">{inv.analysis_mode}</td>
+                    <td className="py-2 px-3 text-right text-slate-800">
+                      {inv.prompt_tokens != null ? inv.prompt_tokens.toLocaleString() : "NULL"}
+                    </td>
+                    <td className="py-2 px-3 text-right text-slate-800">
+                      {inv.completion_tokens != null ? inv.completion_tokens.toLocaleString() : "NULL"}
+                    </td>
+                    <td className="py-2 px-3 text-right font-semibold text-navy-900">
+                      {inv.total_tokens != null ? inv.total_tokens.toLocaleString() : "NULL"}
+                    </td>
+                    <td className="py-2 px-3 text-right text-slate-600">
+                      {inv.latency_ms != null ? `${inv.latency_ms.toLocaleString()} ms` : "NULL"}
+                    </td>
+                    <td className="py-2 px-3">
+                      <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                        inv.cache_hit ? "bg-slate-100 text-slate-600" : "bg-emerald-50 text-emerald-700"
+                      }`}>
+                        {inv.cache_hit ? "cache_hit" : "live"}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
       {/* 9-Section Recommendation Detail Drawer */}
       {selectedRec && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 flex justify-end">

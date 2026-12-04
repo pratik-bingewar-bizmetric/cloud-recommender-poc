@@ -2,18 +2,28 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DashboardSkeleton } from "../shared/DashboardSkeleton";
+import { MetricCard } from "../shared/MetricCard";
+import { ChartCard } from "../shared/ChartCard";
+import { DonutChart } from "../shared/DonutChart";
+import { AIAnalysisWorkflow } from "../shared/AIAnalysisWorkflow";
+import { formatKnownValue } from "@/lib/availability";
 import {
   Activity,
   AlertTriangle,
+  ArrowUpDown,
+  BarChart3,
   CheckCircle2,
   Coins,
   Cpu,
   DollarSign,
   Loader2,
   RefreshCw,
+  Search,
   ShieldCheck,
   Sliders,
   Sparkles,
+  TrendingDown,
+  Zap,
 } from "lucide-react";
 import {
   generateAwsAiRecommendations,
@@ -180,6 +190,10 @@ export const AwsAiTokenFinopsPanel: React.FC<AwsAiTokenFinopsPanelProps> = ({ co
   const [recsBusy, setRecsBusy] = useState(false);
   const [recsError, setRecsError] = useState<string | null>(null);
   const [groqAuthorized, setGroqAuthorized] = useState(false);
+  const [modelSearch, setModelSearch] = useState("");
+  const [modelSort, setModelSort] = useState<"cost" | "tokens" | "name">("cost");
+  const [modelSortDir, setModelSortDir] = useState<"asc" | "desc">("desc");
+  const recsSectionRef = useRef<HTMLDivElement | null>(null);
 
   // Restore the user's explicit date preference (if any); otherwise the backend picks the latest available period.
   useEffect(() => {
@@ -267,12 +281,12 @@ export const AwsAiTokenFinopsPanel: React.FC<AwsAiTokenFinopsPanelProps> = ({ co
   );
 
   useEffect(() => {
-    if (!prefsLoaded || mode !== "scenarios" || !data?.billing_summary?.has_billing_data) return;
+    if (!prefsLoaded || !data?.billing_summary?.has_billing_data) return;
     if (dateRange === "custom" && (!customStart || !customEnd)) return;
     getAwsAiRecommendations(connectionId, rangeArgs())
       .then(setRecs)
       .catch(() => setRecs(null));
-  }, [prefsLoaded, mode, data?.billing_summary?.has_billing_data, connectionId, dateRange, customStart, customEnd, rangeArgs]);
+  }, [prefsLoaded, data?.billing_summary?.has_billing_data, connectionId, dateRange, customStart, customEnd, rangeArgs]);
 
   const generateRecs = async (force: boolean) => {
     setRecsBusy(true);
@@ -344,17 +358,144 @@ export const AwsAiTokenFinopsPanel: React.FC<AwsAiTokenFinopsPanelProps> = ({ co
   const ac = bill?.attribution_coverage;
   const stateCopy = cov ? DATA_STATE_COPY[cov.data_state] : null;
 
+  const totalSpendNum = bill?.observed_billed_spend_usd != null ? Number(bill.observed_billed_spend_usd) : null;
+  const totalTokensNum = bill?.total_billed_tokens ?? null;
+  const effectiveCostPer1M =
+    totalSpendNum != null && totalTokensNum != null && totalTokensNum > 0
+      ? (totalSpendNum / totalTokensNum) * 1_000_000
+      : null;
+
+  const cacheReadEntry = Object.entries(agg.tokensByCategory).find(([k]) =>
+    k.toLowerCase().includes("cache") && k.toLowerCase().includes("read")
+  );
+  const cacheReadTokens = cacheReadEntry ? cacheReadEntry[1] : null;
+  const cacheReadPct =
+    cacheReadTokens != null && totalTokensNum != null && totalTokensNum > 0
+      ? (cacheReadTokens / totalTokensNum) * 100
+      : null;
+
+  const opsInvocations = useMemo(() => {
+    const sources = data?.operational_metrics?.sources ?? [];
+    let sum = 0;
+    let found = false;
+    for (const s of sources) {
+      const inv = s.totals?.Invocations ?? s.totals?.invocations;
+      if (inv != null && Number.isFinite(Number(inv))) {
+        sum += Number(inv);
+        found = true;
+      }
+    }
+    if (found) return sum;
+    return hasOperationalEvidence ? data?.total_requests ?? null : null;
+  }, [data?.operational_metrics?.sources, hasOperationalEvidence, data?.total_requests]);
+
+  const opsRegionsLabel = useMemo(() => {
+    const regions = (data?.operational_metrics?.sources ?? [])
+      .filter((s) => s.datapoint_count > 0)
+      .map((s) => s.region);
+    return regions.length > 0 ? `CloudWatch (${Array.from(new Set(regions)).join(", ")})` : "CloudWatch telemetry";
+  }, [data?.operational_metrics?.sources]);
+
+  const primaryScenario = (whatIf ?? data?.savings_scenarios ?? []).find((s) => s.status === "quantified");
+  const hypotheticalSavingsUsd = primaryScenario?.estimated_savings_usd ?? null;
+
+  const donutSegments = useMemo(() => {
+    const CATEGORY_COLORS: Record<string, string> = {
+      cache_read: "#2563eb",
+      cache_write: "#7c3aed",
+      output: "#10b981",
+      input: "#f59e0b",
+      uncached_input: "#f59e0b",
+    };
+    return Object.entries(agg.tokensByCategory)
+      .filter(([, tok]) => tok > 0)
+      .sort((a, b) => b[1] - a[1])
+      .map(([cat, tok]) => ({
+        label: cat.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()),
+        value: tok,
+        color: CATEGORY_COLORS[cat.toLowerCase()] ?? "#64748b",
+      }));
+  }, [agg.tokensByCategory]);
+
+  const sortedModels = useMemo(() => {
+    const q = modelSearch.trim().toLowerCase();
+    const rows = modelEntries
+      .map(([model, costStr]) => {
+        const cost = Number(costStr);
+        const tokens = agg.tokensByModel[model] ?? null;
+        const pct = totalSpendNum && totalSpendNum > 0 ? (cost / totalSpendNum) * 100 : 0;
+        const effRate = data?.effective_pricing?.by_model_blended_per_million_usd?.[model] ?? null;
+        return { model, cost, tokens, pct, effRate };
+      })
+      .filter((r) => !q || r.model.toLowerCase().includes(q));
+    rows.sort((a, b) => {
+      const mul = modelSortDir === "asc" ? 1 : -1;
+      if (modelSort === "name") return a.model.localeCompare(b.model) * mul;
+      if (modelSort === "tokens") return ((a.tokens ?? -1) - (b.tokens ?? -1)) * mul;
+      return (a.cost - b.cost) * mul;
+    });
+    return rows;
+  }, [modelEntries, agg.tokensByModel, totalSpendNum, data?.effective_pricing?.by_model_blended_per_million_usd, modelSearch, modelSort, modelSortDir]);
+
+  const aiWorkflowState: "idle" | "running" | "complete" | "error" = recsBusy
+    ? "running"
+    : recsError
+    ? "error"
+    : recs?.groq
+    ? "complete"
+    : "idle";
+
+  const activeRecSet = recs?.groq ?? recs?.deterministic ?? null;
+
   return (
-    <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs space-y-5" data-testid="aws-token-panel">
+    <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs space-y-5 overflow-x-hidden" data-testid="aws-token-panel">
+      {/* Design 04 AI Analysis Hero Banner */}
+      <div className="rounded-2xl bg-gradient-to-r from-[#2e1065] via-[#4c1d95] to-[#5b21b6] text-white p-5 shadow-md space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="space-y-1">
+            <h3 className="text-lg font-extrabold tracking-tight flex items-center gap-2">
+              <Coins className="w-5 h-5 text-violet-200" />
+              Token Economics &amp; AI Optimization
+            </h3>
+            <p className="text-xs text-violet-100/90 max-w-2xl">
+              Analyze AI model costs, token usage, and get AI-powered optimization recommendations from persisted Cost Explorer &amp; CloudWatch evidence.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              data-testid="aws-hero-analyze-ai"
+              onClick={() => {
+                setMode("scenarios");
+                window.setTimeout(() => recsSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 80);
+              }}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-violet-400 to-indigo-400 text-slate-950 hover:from-violet-300 hover:to-indigo-300 shadow-sm transition"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              Analyze with AI
+            </button>
+          </div>
+        </div>
+        <div className="rounded-xl bg-white/95 text-slate-900 p-1 overflow-x-auto">
+          <AIAnalysisWorkflow
+            state={aiWorkflowState}
+            activeStage={recsBusy ? 2 : recs?.groq ? 3 : 0}
+            completedThrough={recs?.groq ? 4 : bill?.has_billing_data ? 1 : -1}
+            message={
+              recs?.groq
+                ? `Groq (${recs.groq.model}) • ${recs.groq.recommendations.length} recommendations ready`
+                : "Click Analyze with AI to review or generate Groq recommendations (approval required)"
+            }
+          />
+        </div>
+      </div>
+
+      {/* Filter & Refresh Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
-        <div>
-          <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-            <Coins className="w-4 h-4 text-brand-600" />
-            AWS AI Token Economics
-          </h3>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Billing-first financial intelligence from persisted Cost Explorer data, with explicit operational-telemetry states.
-          </p>
+        <div className="text-xs text-slate-600 flex items-center gap-2">
+          <span className="font-semibold text-navy-900">AWS AI Token Economics</span>
+          <span className="text-slate-400">&bull;</span>
+          <span>Billing-first financial intelligence with explicit operational-telemetry states</span>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -518,59 +659,289 @@ export const AwsAiTokenFinopsPanel: React.FC<AwsAiTokenFinopsPanelProps> = ({ co
           )}
 
           {mode === "historical" && (
-            <div className="space-y-4" data-testid="aws-token-historical">
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-3 text-xs">
-                <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/60">
-                  <div className="text-slate-500">Total AI Expenditure</div>
-                  <div className="text-base font-bold font-mono text-navy-900 mt-0.5" data-testid="aws-token-spend">
-                    {fmtUsd(bill?.observed_billed_spend_usd)}
-                  </div>
-                  <div className="text-[11px] text-slate-500 mt-1">
-                    {bill?.has_billing_data
-                      ? `${bill.billing_period_label}${bill.is_estimated ? " • ESTIMATED" : " • finalized"}`
-                      : "No persisted billing in selected range"}
-                  </div>
-                </div>
-                <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/60">
-                  <div className="text-slate-500">Verified Billed Tokens</div>
-                  <div className="text-base font-bold font-mono text-navy-900 mt-0.5" data-testid="aws-token-total">
-                    {bill?.total_billed_tokens != null ? bill.total_billed_tokens.toLocaleString() : "Unavailable"}
-                  </div>
-                  <div className="text-[11px] text-slate-500 mt-1">Verified token units only (never assumes generic Units)</div>
-                </div>
-                <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/60">
-                  <div className="text-slate-500">Attribution Confidence</div>
-                  <div className="text-sm font-bold text-navy-900 mt-0.5">
-                    {bill?.attribution_confidence?.toUpperCase() ?? "UNAVAILABLE"}
-                  </div>
-                  <div className="text-[11px] text-slate-500 mt-1">Evidence-based; weakest of model/region/token/unit shares</div>
-                </div>
-                <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/60">
-                  <div className="text-slate-500">Last Successful Sync</div>
-                  <div className="text-sm font-bold font-mono text-navy-900 mt-0.5">
-                    {bill?.last_sync_at ? new Date(bill.last_sync_at).toLocaleString() : "Not synced"}
-                  </div>
-                  <div className="text-[11px] text-slate-500 mt-1">Source: AWS Cost Explorer (persisted)</div>
-                </div>
+            <div className="space-y-5" data-testid="aws-token-historical">
+              {/* Design 04 6-KPI MetricCard Strip */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
+                <MetricCard
+                  testId="aws-token-spend"
+                  title="Total AI Expenditure"
+                  value={totalSpendNum}
+                  state={bill?.has_billing_data ? (bill.is_estimated ? "estimated" : "available") : "no_data_observed"}
+                  format={{ kind: "currency", digits: 2 }}
+                  tone="green"
+                  variant="financial"
+                  icon={<DollarSign className="w-4 h-4" />}
+                  description={
+                    bill?.has_billing_data
+                      ? `${bill.billing_period_label} • ${bill.is_estimated ? "Estimated" : "Verified"}`
+                      : "No persisted billing in range"
+                  }
+                  observedAt={bill?.last_sync_at ?? undefined}
+                />
+                <MetricCard
+                  testId="aws-token-total"
+                  title="Billed Tokens"
+                  value={totalTokensNum}
+                  state={totalTokensNum != null ? "available" : "no_data_observed"}
+                  format={{ kind: "tokens", compact: true, digits: 2 }}
+                  tone="blue"
+                  variant="financial"
+                  icon={<Coins className="w-4 h-4" />}
+                  description={`${modelEntries.length} Models • ${bill?.items.length ?? 0} Records`}
+                />
+                <MetricCard
+                  testId="aws-token-effective-rate"
+                  title="Effective Cost / 1M Tokens"
+                  value={effectiveCostPer1M}
+                  state={effectiveCostPer1M != null ? "available" : "no_data_observed"}
+                  format={{ kind: "currency", digits: 2 }}
+                  tone="purple"
+                  variant="financial"
+                  icon={<BarChart3 className="w-4 h-4" />}
+                  description="Historical blended average"
+                />
+                <MetricCard
+                  testId="aws-token-cache-read"
+                  title="Cache Read Tokens"
+                  value={cacheReadTokens}
+                  state={cacheReadTokens != null ? "available" : "no_data_observed"}
+                  format={{ kind: "tokens", compact: true, digits: 2 }}
+                  tone="teal"
+                  variant="financial"
+                  icon={<Cpu className="w-4 h-4" />}
+                  description={
+                    cacheReadPct != null ? `${cacheReadPct.toFixed(1)}% of total tokens` : "Verified token category"
+                  }
+                />
+                <MetricCard
+                  testId="aws-token-invocations"
+                  title="Invocations"
+                  value={opsInvocations}
+                  state={opsInvocations != null ? "available" : "no_data_observed"}
+                  format={{ kind: "number" }}
+                  tone="amber"
+                  variant="operational"
+                  icon={<Zap className="w-4 h-4" />}
+                  description={opsRegionsLabel}
+                />
+                <MetricCard
+                  testId="aws-token-hypothetical-savings"
+                  title="Hypothetical Savings"
+                  value={hypotheticalSavingsUsd != null ? Number(hypotheticalSavingsUsd) : null}
+                  state={hypotheticalSavingsUsd != null ? "estimated" : "no_data_observed"}
+                  format={{ kind: "currency", digits: 2 }}
+                  tone="amber"
+                  variant="optimization"
+                  icon={<TrendingDown className="w-4 h-4" />}
+                  description={`${reductionPct}% Deterministic scenario`}
+                />
               </div>
 
               {bill?.has_billing_data && (
                 <>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-                    <div className="p-3.5 rounded-xl border border-slate-200 bg-white space-y-2" data-testid="aws-token-model-portfolio">
-                      <div className="font-bold text-navy-900">Model Portfolio — Cost &amp; Billed Tokens</div>
-                      {modelEntries.map(([m, v]) => (
-                        <BarRow
-                          key={m}
-                          label={m}
-                          value={Number(v)}
-                          max={maxModel}
-                          right={`${fmtUsd(v)} • ${
-                            agg.tokensByModel[m] != null ? `${agg.tokensByModel[m].toLocaleString()} tok` : "tokens n/a"
-                          }`}
+                  {/* Design 04 3-Column Visual Row */}
+                  <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                    {/* 1. AI Expenditure Trend BarChart */}
+                    <ChartCard
+                      testId="aws-token-daily-trend"
+                      title="AI Expenditure Trend"
+                      subtitle={`${fmtUsd(totalSpendNum, 2)} Total Spend • Actual daily Cost Explorer rows`}
+                      state={(cov?.trends?.daily?.length ?? 0) > 0 ? "available" : "no_data_observed"}
+                      reason="Only days with billed AI rows appear; missing days are never interpolated."
+                      height="h-64"
+                    >
+                      {cov?.trends?.daily && cov.trends.daily.length > 0 && (() => {
+                        const bars = cov.trends.daily;
+                        const maxSpend = Math.max(...bars.map((b) => Number(b.spend_usd)), 0.01);
+                        return (
+                          <div className="h-full flex flex-col justify-between pt-2">
+                            <div className="flex-1 flex items-end justify-around gap-4 px-4 pb-2 border-b border-slate-100">
+                              {bars.map((b, idx) => {
+                                const spend = Number(b.spend_usd);
+                                const pct = Math.max(12, Math.round((spend / maxSpend) * 100));
+                                return (
+                                  <div key={b.date} className="flex flex-col items-center gap-1.5 flex-1 max-w-[110px] h-full justify-end" data-testid="aws-token-day-row">
+                                    <span className="text-xs font-bold font-mono text-navy-900">
+                                      {fmtUsd(spend, spend >= 1 ? 2 : 4)}
+                                    </span>
+                                    <div
+                                      className={`w-full rounded-t-lg transition-all ${
+                                        idx % 2 === 0
+                                          ? "bg-gradient-to-t from-indigo-500 to-violet-400"
+                                          : "bg-gradient-to-t from-blue-600 to-indigo-400"
+                                      }`}
+                                      style={{ height: `${pct}%` }}
+                                      title={`${b.date}: ${fmtUsd(spend, 4)} • ${(b.verified_tokens ?? 0).toLocaleString()} tokens`}
+                                    />
+                                  </div>
+                                );
+                              })}
+                            </div>
+                            <div className="flex justify-around gap-4 px-4 pt-2 text-[11px] font-medium text-slate-600">
+                              {bars.map((b) => (
+                                <span key={b.date} className="truncate">
+                                  {b.date}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        );
+                      })()}
+                    </ChartCard>
+
+                    {/* 2. Token Consumption by Category DonutChart */}
+                    <ChartCard
+                      testId="aws-token-category-donut"
+                      title="Token Consumption by Category"
+                      subtitle="Verified billed token breakdown"
+                      state={donutSegments.length > 0 ? "available" : "no_data_observed"}
+                      reason="No verified token-category breakdown in the selected period."
+                      height="min-h-[16rem]"
+                    >
+                      <div className="h-full flex items-center justify-center py-2">
+                        <DonutChart
+                          segments={donutSegments}
+                          size={150}
+                          centerLabel="Tokens"
+                          centerValue={
+                            totalTokensNum != null
+                              ? formatKnownValue(totalTokensNum, { kind: "tokens", compact: true, digits: 2 })
+                              : "NULL"
+                          }
+                          valueFormatter={(v) =>
+                            formatKnownValue(v, { kind: "tokens", compact: true, digits: 2 })
+                          }
                         />
-                      ))}
+                      </div>
+                    </ChartCard>
+
+                    {/* 3. Model Portfolio — Cost & Tokens (Sortable & Searchable) */}
+                    <ChartCard
+                      testId="aws-token-model-portfolio"
+                      title="Model Portfolio — Cost & Tokens"
+                      subtitle={`${modelEntries.length} discovered models`}
+                      state={modelEntries.length > 0 ? "available" : "no_data_observed"}
+                      actions={
+                        <div className="flex items-center gap-1.5">
+                          <div className="relative">
+                            <Search className="w-3 h-3 text-slate-400 absolute left-2 top-1/2 -translate-y-1/2" />
+                            <input
+                              type="text"
+                              value={modelSearch}
+                              onChange={(e) => setModelSearch(e.target.value)}
+                              placeholder="Filter..."
+                              aria-label="Filter models"
+                              className="pl-6 pr-2 py-1 text-[11px] rounded-md border border-slate-200 w-24 focus:outline-none focus:ring-1 focus:ring-brand-500"
+                            />
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (modelSort === "cost") setModelSortDir((d) => (d === "desc" ? "asc" : "desc"));
+                              else {
+                                setModelSort("cost");
+                                setModelSortDir("desc");
+                              }
+                            }}
+                            className="inline-flex items-center gap-1 px-2 py-1 text-[11px] rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700"
+                            title="Sort by Cost"
+                          >
+                            <ArrowUpDown className="w-3 h-3" />
+                            {modelSort}
+                          </button>
+                        </div>
+                      }
+                      height="h-64"
+                    >
+                      <div className="h-full overflow-y-auto pr-1 space-y-2 text-xs">
+                        <div className="grid grid-cols-12 text-[10px] font-semibold uppercase tracking-wider text-slate-400 pb-1 border-b border-slate-100">
+                          <span className="col-span-5">Model</span>
+                          <span className="col-span-3 text-right">Cost</span>
+                          <span className="col-span-2 text-right">Tokens</span>
+                          <span className="col-span-2 text-right">Share</span>
+                        </div>
+                        {sortedModels.map((row) => {
+                          const barPct = maxModel > 0 ? Math.max(3, (row.cost / maxModel) * 100) : 0;
+                          return (
+                            <div key={row.model} className="space-y-1 py-0.5">
+                              <div className="grid grid-cols-12 items-center gap-1 font-mono text-[11px]">
+                                <span className="col-span-5 font-sans font-medium text-slate-800 truncate" title={row.model}>
+                                  {row.model}
+                                </span>
+                                <span className="col-span-3 text-right font-semibold text-navy-900">
+                                  {fmtUsd(row.cost, row.cost >= 1 ? 2 : 4)}
+                                </span>
+                                <span className="col-span-2 text-right text-slate-600">
+                                  {row.tokens != null
+                                    ? formatKnownValue(row.tokens, { kind: "tokens", compact: true, digits: 2 })
+                                    : "NULL"}
+                                </span>
+                                <span className="col-span-2 text-right text-slate-500">
+                                  {row.pct < 0.1 ? "<0.1%" : `${row.pct.toFixed(1)}%`}
+                                </span>
+                              </div>
+                              <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                                <div
+                                  className="h-full rounded-full bg-gradient-to-r from-violet-500 to-blue-500"
+                                  style={{ width: `${barPct}%` }}
+                                />
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </ChartCard>
+                  </div>
+
+                  {/* Design 04 Saved AI Optimization Recommendations Strip */}
+                  {activeRecSet && activeRecSet.recommendations.length > 0 && (
+                    <div className="rounded-2xl border border-slate-200/90 bg-slate-50/40 p-4 space-y-3" data-testid="aws-token-hero-recs">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <Sparkles className="w-4 h-4 text-violet-600" />
+                          <span className="text-sm font-bold text-navy-900">AI Optimization Recommendations</span>
+                          <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-violet-100 text-violet-800">
+                            {recs?.groq ? `Generated by Groq (${recs.groq.model})` : "Deterministic Engine"}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setMode("scenarios")}
+                          className="text-xs font-semibold text-brand-700 hover:text-brand-900"
+                        >
+                          Open Interactive Simulator &amp; Full Evidence &rarr;
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
+                        {activeRecSet.recommendations.slice(0, 4).map((r) => (
+                          <div key={r.recommendation_id} className="p-3.5 rounded-xl border border-slate-200 bg-white space-y-2 flex flex-col justify-between">
+                            <div className="space-y-1">
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="text-xs font-bold text-navy-900 leading-snug">{r.title}</div>
+                                {r.estimated_savings_usd != null && (
+                                  <span className="px-2 py-0.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 font-mono text-[11px] font-bold shrink-0">
+                                    {fmtUsd(r.estimated_savings_usd, 2)}
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-[11px] text-slate-600 line-clamp-2">{r.executive_summary}</p>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+                              <span className={`px-1.5 py-0.5 rounded border font-semibold uppercase ${PRIORITY_TONE[r.priority] ?? PRIORITY_TONE.low}`}>
+                                Priority: {r.priority}
+                              </span>
+                              <span className="px-1.5 py-0.5 rounded border border-blue-200 bg-blue-50 text-blue-700 font-semibold">
+                                Confidence: {r.confidence}
+                              </span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
                     </div>
+                  )}
+
+                  {/* Detailed Token Category Table (preserved for full audit) */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
                     <div className="p-3.5 rounded-xl border border-slate-200 bg-white space-y-2">
                       <div className="font-bold text-navy-900">Token Category — Cost &amp; Billed Tokens</div>
                       {catEntries.map(([c, v]) => (
@@ -580,7 +951,7 @@ export const AwsAiTokenFinopsPanel: React.FC<AwsAiTokenFinopsPanelProps> = ({ co
                           value={Number(v)}
                           max={Number(catEntries[0][1])}
                           right={`${fmtUsd(v)} • ${
-                            agg.tokensByCategory[c] != null ? `${agg.tokensByCategory[c].toLocaleString()} tok` : "tokens n/a"
+                            agg.tokensByCategory[c] != null ? `${agg.tokensByCategory[c].toLocaleString()} tok` : "NULL"
                           }`}
                         />
                       ))}
@@ -664,12 +1035,12 @@ export const AwsAiTokenFinopsPanel: React.FC<AwsAiTokenFinopsPanelProps> = ({ co
                   )}
 
                   {cov?.trends && cov.trends.daily.length > 0 && (
-                    <div className="p-3.5 rounded-xl border border-slate-200 bg-white text-xs space-y-1.5" data-testid="aws-token-daily-trend">
+                    <div className="p-3.5 rounded-xl border border-slate-200 bg-white text-xs space-y-1.5" data-testid="aws-token-daily-breakdown">
                       <div className="font-bold text-navy-900">Daily billed tokens (actual daily provider rows)</div>
                       {cov.trends.daily.map((d) => {
                         const max = Math.max(...cov.trends!.daily.map((x) => x.verified_tokens ?? 0), 1);
                         return (
-                          <div key={d.date} className="space-y-0.5" data-testid="aws-token-day-row">
+                          <div key={d.date} className="space-y-0.5" data-testid="aws-token-day-detail-row">
                             <div className="flex justify-between font-mono text-[11px] gap-2">
                               <span className="text-slate-700">{d.date}</span>
                               <span className="font-semibold text-navy-900">
@@ -986,7 +1357,7 @@ export const AwsAiTokenFinopsPanel: React.FC<AwsAiTokenFinopsPanelProps> = ({ co
                 </div>
               </div>
 
-              <div className="space-y-3 lg:col-span-2" data-testid="aws-token-recommendations">
+              <div ref={recsSectionRef} className="space-y-3 lg:col-span-2" data-testid="aws-token-recommendations">
                 <div className="font-bold text-navy-900 flex items-center gap-1.5">
                   <Sparkles className="w-3.5 h-3.5 text-brand-600" />
                   Recommendations

@@ -2,6 +2,8 @@
 
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { DashboardSkeleton } from "./shared/DashboardSkeleton";
+import { ChartCard } from "./shared/ChartCard";
+import { MetricValue } from "./shared/MetricValue";
 import { ResourceHierarchyExplorer } from "./ResourceHierarchyExplorer";
 import {
   CloudConnection,
@@ -52,7 +54,6 @@ import {
   CheckCircle2,
   AlertOctagon,
   Clock,
-  Cpu,
   Layers,
   RefreshCw,
   Search,
@@ -1196,7 +1197,9 @@ export function SectionCentralizedMonitoring({
       </div>
 
       {/* 4. KPI STRIP (Interactive: click to switch tabs & set filters) */}
-      {isLoading && !overview && <DashboardSkeleton kpis={4} charts={2} tableRows={4} />}
+      {isLoading && !overview && monitoringSubTab !== "tokens" && (
+        <DashboardSkeleton kpis={4} charts={2} tableRows={4} />
+      )}
 
       {overview && (
         <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-3">
@@ -1245,10 +1248,18 @@ export function SectionCentralizedMonitoring({
               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
             </div>
             <div className="text-xl font-extrabold text-emerald-600 mt-1">
-              {overview.kpis.healthy_count}{" "}
-              <span className="text-xs text-slate-400 font-normal">
-                / {overview.kpis.total_resources}
-              </span>
+              {overview.kpis.healthy_count === 0 && (overview.kpis.unknown_health_count ?? 0) > 0 ? (
+                <span className="text-slate-600 text-base font-bold">
+                  {overview.kpis.unknown_health_count} unknown
+                </span>
+              ) : (
+                <>
+                  {overview.kpis.healthy_count}{" "}
+                  <span className="text-xs text-slate-400 font-normal">
+                    / {overview.kpis.total_resources}
+                  </span>
+                </>
+              )}
             </div>
             <div className="text-[10px] text-slate-500 mt-0.5">
               {overview.kpis.degraded_count > 0 && (
@@ -1289,8 +1300,15 @@ export function SectionCentralizedMonitoring({
               <span>Error Rate</span>
               <AlertOctagon className="w-3.5 h-3.5 text-rose-500" />
             </div>
-            <div className="text-xl font-extrabold text-rose-600 mt-1">
-              {overview.kpis.error_rate_percentage ?? "0.00"}%
+            <div className="mt-1">
+              <MetricValue
+                value={overview.kpis.error_rate_percentage}
+                state={overview.kpis.error_rate_percentage != null ? "available" : "no_data_observed"}
+                format={{ kind: "percent", digits: 2 }}
+                size="md"
+                showIndicator={false}
+                className="text-rose-600"
+              />
             </div>
             <div className="text-[10px] text-rose-600 font-medium mt-0.5 flex items-center gap-0.5">
               <span>{overview.kpis.error_event_count} errors</span> &rarr;
@@ -1408,21 +1426,13 @@ export function SectionCentralizedMonitoring({
           {/* Charts Row */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             {/* Compute CPU Utilization Timeseries */}
-            <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs">
-              <div className="flex items-center justify-between mb-3">
-                <div>
-                  <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
-                    <Cpu className="w-4 h-4 text-blue-600" />
-                    Top Compute CPU Utilization Timeseries
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    Historical {timeWindow} aggregated telemetry
-                  </p>
-                </div>
-                <span className="text-[11px] font-mono text-slate-400">
-                  Interval: {overview.time_window}
-                </span>
-              </div>
+            <ChartCard
+              title="Top Compute CPU Utilization Timeseries"
+              subtitle={`Historical ${timeWindow} aggregated telemetry (${overview.time_window})`}
+              state={overview.cpu_utilization_series.length > 0 ? "available" : "no_datapoints"}
+              reason="No CPU utilization datapoints returned by the provider for this period."
+              height="min-h-[14rem]"
+            >
               <div className="space-y-4">
                 {overview.cpu_utilization_series.slice(0, 2).map((series, idx) => (
                   <div
@@ -1448,24 +1458,20 @@ export function SectionCentralizedMonitoring({
                   </div>
                 ))}
               </div>
-            </div>
+            </ChartCard>
 
             {/* Error Events & Failure Rate Timeline */}
-            <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs">
-              <div className="flex items-center justify-between mb-3">
-                <div>
-                  <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
-                    <AlertOctagon className="w-4 h-4 text-rose-600" />
-                    Chronological Failure &amp; Error Events Timeline
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    HTTP 5xx and database timeout spikes
-                  </p>
-                </div>
-                <span className="text-[11px] font-mono text-slate-400">
-                  Total: {overview.kpis.error_event_count}
-                </span>
-              </div>
+            <ChartCard
+              title="Chronological Failure & Error Events Timeline"
+              subtitle={`HTTP 5xx and database timeout spikes • Total events: ${overview.kpis.error_event_count}`}
+              state={
+                overview.error_rate_series.length > 0 || overview.memory_utilization_series.length > 0
+                  ? "available"
+                  : "no_datapoints"
+              }
+              reason="No error-rate or memory telemetry datapoints returned by the provider for this period."
+              height="min-h-[14rem]"
+            >
               {overview.error_rate_series.length > 0 && (
                 <div className="p-3 bg-slate-50/70 rounded-xl border border-slate-100">
                   {renderSimpleTimeSeries(overview.error_rate_series[0], "#e11d48")}
@@ -1485,7 +1491,7 @@ export function SectionCentralizedMonitoring({
                   )}
                 </div>
               )}
-            </div>
+            </ChartCard>
           </div>
 
           {/* Active Operational Alerts Summary */}

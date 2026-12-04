@@ -90,7 +90,8 @@ async def test_centralized_monitoring_aws_overview_benchmark() -> None:
     assert overview.scope_id == "smart-expense-aws-prod"
     assert overview.kpis.total_resources > 0
     assert len(overview.health_records) > 0
-    assert len(overview.cpu_utilization_series) > 0
+    assert overview.cpu_utilization_series == []
+    assert overview.kpis.error_rate_percentage is None
     assert overview.telemetry_source is not None
 
 
@@ -127,7 +128,7 @@ async def test_centralized_monitoring_aws_resource_detail() -> None:
     detail = await monitoring.get_resource_monitoring_detail(req_benchmark)
     assert detail.resource.provider == CloudProvider.AWS
     assert detail.health is not None
-    assert detail.health.health_state in ("healthy", "warning", "critical", "degraded")
+    assert detail.health.health_state in ("healthy", "warning", "critical", "degraded", "unknown", "not_applicable")
     assert detail.cost_and_utilization is not None
     assert "monthly_cost" in detail.cost_and_utilization
 
