@@ -31,6 +31,7 @@ import { AccessRequestCenterView } from "@/components/access/AccessRequestCenter
 import { NotificationSimulator } from "@/components/notifications/NotificationSimulator";
 import { ScrollToTopButton } from "@/components/shared/ScrollToTopButton";
 import { TopLoadingProgressBar } from "@/components/shared/TopLoadingProgressBar";
+import { DashboardSkeleton } from "@/components/shared/DashboardSkeleton";
 import { CloudScope, DatabricksModuleId } from "@/types/navigation";
 import {
   ApiErrorDetail,
@@ -89,6 +90,7 @@ function HomeContent() {
     activeCloudScope,
     switchConnection,
     updateCloudScope,
+    isRestoring,
   } = useActiveCloudContext();
 
   // Navigation & Shell State
@@ -539,6 +541,15 @@ function HomeContent() {
       if (el) el.scrollIntoView({ behavior: "smooth" });
     }, 100);
   };
+
+  // A saved session connection is being restored: show a skeleton instead of flashing the landing page.
+  if (!activeConnection && isRestoring) {
+    return (
+      <div className="min-h-screen bg-background p-6 sm:p-8">
+        <DashboardSkeleton kpis={4} charts={2} tableRows={3} />
+      </div>
+    );
+  }
 
   // If no cloud account is actively connected, show the First-Screen Onboarding
   if (!activeConnection) {

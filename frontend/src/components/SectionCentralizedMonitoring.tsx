@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { DashboardSkeleton } from "./shared/DashboardSkeleton";
 import {
   CloudConnection,
   CloudProvider,
@@ -1205,6 +1206,8 @@ export function SectionCentralizedMonitoring({
       </div>
 
       {/* 4. KPI STRIP (Interactive: click to switch tabs & set filters) */}
+      {isLoading && !overview && <DashboardSkeleton kpis={4} charts={2} tableRows={4} />}
+
       {overview && (
         <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-3">
           {/* 1. Total Resources -> Resources Tab */}
@@ -1222,7 +1225,7 @@ export function SectionCentralizedMonitoring({
             <div className="text-[10px] text-slate-500 font-medium mt-0.5 truncate">
               {(overview.kpis.api_services_count ?? 0) > 0 ? (
                 <span className="text-brand-600 font-semibold">
-                  {overview.kpis.infrastructure_resources_count ?? 0} infra · {overview.kpis.api_services_count} APIs
+                  {overview.kpis.infrastructure_resources_count ?? "NULL"} infra · {overview.kpis.api_services_count} APIs
                 </span>
               ) : (
                 <span className="text-brand-600 font-semibold flex items-center gap-0.5">
@@ -1662,7 +1665,7 @@ export function SectionCentralizedMonitoring({
                 Comprehensive inventory of infrastructure resources, enabled API services, and configurations discovered in the selected scope.
                 {(overview.kpis.api_services_count ?? 0) > 0 && (
                   <span className="block mt-1 text-[11px] font-medium text-slate-700 bg-slate-50 px-2.5 py-1 rounded-lg border border-slate-200/60">
-                    <strong>Inventory Classification:</strong> {overview.kpis.infrastructure_resources_count ?? 0} provisioned infrastructure (VMs, DBs, Disks) · {overview.kpis.api_services_count} enabled API services · {overview.kpis.configuration_records_count ?? 0} configuration & logging records.
+                    <strong>Inventory Classification:</strong> {overview.kpis.infrastructure_resources_count ?? "NULL"} provisioned infrastructure (VMs, DBs, Disks) · {overview.kpis.api_services_count} enabled API services · {overview.kpis.configuration_records_count ?? 0} configuration & logging records.
                   </span>
                 )}
               </p>

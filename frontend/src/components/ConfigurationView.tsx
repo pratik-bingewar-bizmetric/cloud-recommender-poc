@@ -30,6 +30,12 @@ import {
 } from "@/lib/api";
 import type { AwsDiscoveryResponse } from "@/types";
 import { GlobalLoadingIndicator, GlobalLoadingState } from "./shared/GlobalLoadingIndicator";
+import { CloudProviderIcon } from "./shared/CloudProviderIcon";
+import { ResourceStatusIndicator, toResourceStatus } from "./shared/ResourceStatusIndicator";
+import { DataAvailabilityIndicator } from "./shared/DataAvailabilityIndicator";
+import { ConfigurationSummary } from "./ConfigurationSummary";
+import { discoveryState, resourceComposition } from "@/lib/configurationSummary";
+import { NULL_LABEL } from "@/lib/availability";
 
 interface DiscoveredSubscriptionItem {
   id: string;
@@ -154,6 +160,8 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
   const [subscriptionsData, setSubscriptionsData] = useState<DiscoveredSubscriptionItem[]>([]);
   const [awsDiscovery, setAwsDiscovery] = useState<AwsDiscoveryResponse | null>(null);
   const [awsDiscoveryLoading, setAwsDiscoveryLoading] = useState<boolean>(false);
+  const [awsDiscoveryFailed, setAwsDiscoveryFailed] = useState<boolean>(false);
+  const [subscriptionsLoading, setSubscriptionsLoading] = useState<boolean>(false);
 
   useEffect(() => {
     if (activeConnection?.provider !== "aws" || !activeConnection.id) {
@@ -162,12 +170,17 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
     }
     let cancelled = false;
     setAwsDiscoveryLoading(true);
+    setAwsDiscoveryFailed(false);
+    setAwsDiscovery(null);
     getAwsResources({ connection_id: activeConnection.id })
       .then((res) => {
         if (!cancelled) setAwsDiscovery(res);
       })
       .catch(() => {
-        if (!cancelled) setAwsDiscovery(null);
+        if (!cancelled) {
+          setAwsDiscovery(null);
+          setAwsDiscoveryFailed(true);
+        }
       })
       .finally(() => {
         if (!cancelled) setAwsDiscoveryLoading(false);
@@ -185,6 +198,7 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
       setSubscriptionsError(null);
       return 0;
     }
+    setSubscriptionsLoading(true);
     try {
       const subs = await listAzureSubscriptions();
       setSubscriptionsData(
@@ -252,10 +266,12 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
           );
         })
       );
+      setSubscriptionsLoading(false);
       return subs.length;
     } catch (err) {
       setSubscriptionsData([]);
       setSubscriptionsError(err instanceof Error ? err.message : "Azure subscription discovery failed.");
+      setSubscriptionsLoading(false);
       return 0;
     }
   }, [activeScope?.provider, activeConnection?.provider]);
@@ -326,6 +342,58 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
           c.status === "connected" ? "connected" : c.status === "permission_denied" ? "permission_denied" : "standby",
       }));
   }, [databricksConnections, activeConnection?.provider, activeScope?.provider]);
+
+  // Configuration summary inputs. Unknown values stay null so the UI shows NULL, never a fabricated 0.
+  const summaryInputs = useMemo(() => {
+    const rawProv = activeConnection?.provider || activeScope?.provider;
+    const prov: CloudProvider = rawProv === "aws" || rawProv === "gcp" ? rawProv : "azure";
+    if (prov === "aws") {
+      return {
+        prov,
+        discovery: discoveryState({ loading: awsDiscoveryLoading, failed: awsDiscoveryFailed, hasResult: awsDiscovery !== null }),
+        resourceCount: awsDiscovery ? awsDiscovery.total_resources : null,
+        regionsScanned: awsDiscovery ? awsDiscovery.scanned_regions.length : null,
+        lastDiscoveryAt: awsDiscovery?.discovered_at ?? null,
+        composition: resourceComposition(awsDiscovery?.resources),
+        region: awsDiscovery?.default_region ?? activeScope?.region ?? null,
+        unsupported: null as string | null,
+        regionsDescription: undefined as string | undefined,
+      };
+    }
+    if (prov === "azure") {
+      const known = subscriptionsData.map((x) => x.resource_count).filter((n): n is number => n !== null);
+      const regions = new Set<string>();
+      subscriptionsData.forEach((x) => x.resource_groups.forEach((g) => g.region && g.region !== "-" && regions.add(g.region)));
+      const loading = subscriptionsLoading || (subscriptionsData.length > 0 && subscriptionsData.some((x) => !x.discovery));
+      const retrieved = subscriptionsData
+        .map((x) => x.discovery?.retrievedAt ?? null)
+        .filter((t): t is string => Boolean(t))
+        .sort()
+        .pop() ?? null;
+      return {
+        prov,
+        discovery: discoveryState({ loading, failed: Boolean(subscriptionsError), hasResult: subscriptionsData.length > 0 }),
+        resourceCount: known.length > 0 ? known.reduce((a, b) => a + b, 0) : null,
+        regionsScanned: regions.size > 0 ? regions.size : null,
+        lastDiscoveryAt: retrieved,
+        composition: [] as ReturnType<typeof resourceComposition>,
+        region: regions.size > 0 ? Array.from(regions).slice(0, 3).join(", ") : null,
+        unsupported: null as string | null,
+        regionsDescription: "Regions with resource groups",
+      };
+    }
+    return {
+      prov,
+      discovery: "not_run" as const,
+      resourceCount: null,
+      regionsScanned: null,
+      lastDiscoveryAt: null,
+      composition: [] as ReturnType<typeof resourceComposition>,
+      region: activeScope?.region ?? null,
+      unsupported: "Resource discovery is not available for Google Cloud in this view." as string | null,
+      regionsDescription: undefined as string | undefined,
+    };
+  }, [activeConnection?.provider, activeScope?.provider, activeScope?.region, awsDiscovery, awsDiscoveryLoading, awsDiscoveryFailed, subscriptionsData, subscriptionsLoading, subscriptionsError]);
 
   // Section F Requirement: Other resources filtered by selected subscriptions & RGs!
   const availableOtherResources = useMemo(() => {
@@ -449,7 +517,7 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
     setLoadingState({
       isLoading: true,
       stageMessage: "Saving versioned resource scope configuration and updating FinOps indexes...",
-      progressPct: 50,
+      progressPct: null,
     });
 
     const activeAccountName = activeConnection?.name || activeScope?.display_name || `${term.displayName} Account`;
@@ -492,7 +560,7 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
     setLoadingState({
       isLoading: true,
       stageMessage: `Discovering ${term.displayName} resources and Databricks workspaces...`,
-      progressPct: 50,
+      progressPct: null,
       onCancel: () => setLoadingState({ isLoading: false }),
     });
     setErrorMessage(null);
@@ -527,48 +595,43 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
   };
 
   return (
-    <div className="space-y-6 w-full pb-20">
+    <div className="space-y-6 w-full pb-2">
       {/* Global Progress & Loading Banner */}
       <GlobalLoadingIndicator state={loadingState} />
 
-      {/* SECTION A: SELECTED CLOUD ACCOUNT BANNER & SWITCH */}
+      {/* SECTION A: ACTIVE ACCOUNT HEADER (compact) */}
       {(() => {
         const rawProv = activeConnection?.provider || activeScope?.provider;
         const prov: CloudProvider = (rawProv === "aws" || rawProv === "gcp") ? rawProv : "azure";
         const term = getCloudTerminology(prov);
-        const isAzure = prov === "azure";
-        const isAws = prov === "aws";
-        const badgeColor = isAzure ? "bg-blue-600 text-white" : isAws ? "bg-amber-600 text-white" : "bg-emerald-600 text-white";
-        const badgeText = isAzure ? "Az" : isAws ? "AWS" : "GCP";
         return (
-          <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs">
+          <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-2xs" data-testid="active-account-header">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-              <div className="flex items-center gap-3.5">
-                <div className={`w-11 h-11 rounded-xl ${badgeColor} flex items-center justify-center font-bold text-base shrink-0 shadow-2xs`}>
-                  {badgeText}
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-[11px] font-bold text-blue-600 uppercase tracking-wider block">
-                      Active Cloud Account &bull; {term.displayName}
+              <div className="flex items-center gap-3.5 min-w-0">
+                <CloudProviderIcon provider={prov} size="lg" />
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-semibold text-bm-teal uppercase tracking-wide">
+                      Active cloud account &bull; {term.displayName}
                     </span>
-                    <span className="px-2 py-0.2 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
-                      {activeConnection?.status ?? "-"}
-                    </span>
+                    <ResourceStatusIndicator status={toResourceStatus(activeConnection?.status)} />
                   </div>
-                  <h1 className="text-lg font-bold text-navy-950 tracking-tight mt-0.5">
-                    {activeConnection?.name || activeScope?.display_name || "-"}
+                  <h1 className="text-2xl font-bold text-navy-950 tracking-tight truncate">
+                    {activeConnection?.name || activeScope?.display_name || NULL_LABEL}
                   </h1>
-                  <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 font-mono mt-0.5">
-                    <span>{term.primaryScope.singular} ID: <strong className="text-navy-900">{activeConnection?.scope_id || activeScope?.scope_id || "-"}</strong></span>
-                    {activeConnection?.tenant_or_org_id && (
+                  <div className="flex flex-wrap items-center gap-x-2 text-sm text-slate-500">
+                    <span>
+                      {term.primaryScope.singular} ID:{" "}
+                      <strong className="font-mono text-[13px] text-navy-900">
+                        {activeConnection?.scope_id || activeScope?.scope_id || NULL_LABEL}
+                      </strong>
+                    </span>
+                    {activeConnection?.auth_method && (
                       <>
-                        <span>&bull;</span>
-                        <span>{term.hierarchyLevels[0]?.label.singular ?? "Org"}: <strong className="text-navy-900">{activeConnection.tenant_or_org_id}</strong></span>
+                        <span aria-hidden="true">&bull;</span>
+                        <span>{activeConnection.auth_method}</span>
                       </>
                     )}
-                    <span>&bull;</span>
-                    <span className="text-emerald-700 font-sans font-semibold">Read-Only Enforced</span>
                   </div>
                 </div>
               </div>
@@ -578,26 +641,24 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
                   <button
                     type="button"
                     onClick={onSwitchAccount}
-                    className="px-3.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition shadow-2xs"
+                    className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-sm font-semibold flex items-center gap-1.5 transition shadow-2xs"
                   >
-                    <Cloud className="w-3.5 h-3.5 text-blue-600" />
+                    <Cloud className="w-4 h-4 text-brand-600" />
                     <span>Switch Account</span>
                   </button>
                 )}
-
                 <button
                   type="button"
                   onClick={handleRefreshDiscovery}
                   disabled={loadingState.isLoading}
-                  className="px-3.5 py-1.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold flex items-center gap-1.5 transition shadow-2xs disabled:opacity-50"
+                  className="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold flex items-center gap-1.5 transition shadow-2xs disabled:opacity-50"
                 >
-                  <RefreshCw className={`w-3.5 h-3.5 ${loadingState.isLoading ? "animate-spin" : ""}`} />
+                  <RefreshCw className={`w-4 h-4 ${loadingState.isLoading ? "animate-spin" : ""}`} />
                   <span>Refresh Discovery</span>
                 </button>
               </div>
             </div>
 
-            {/* Global Notifications */}
             {saveSuccessMessage && (
               <div className="mt-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex items-center gap-2 animate-in fade-in duration-200">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
@@ -613,6 +674,22 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
           </div>
         );
       })()}
+
+      {/* CONFIGURATION SUMMARY + DISCOVERY KPIs (Design 02) */}
+      <ConfigurationSummary
+        connection={activeConnection}
+        scopeName={activeConnection?.name || activeScope?.display_name || null}
+        scopeId={activeConnection?.scope_id || activeScope?.scope_id || null}
+        region={summaryInputs.region}
+        discovery={summaryInputs.discovery}
+        resourceCount={summaryInputs.resourceCount}
+        regionsScanned={summaryInputs.regionsScanned}
+        lastDiscoveryAt={summaryInputs.lastDiscoveryAt}
+        composition={summaryInputs.composition}
+        aws={awsDiscovery}
+        discoveryUnsupportedReason={summaryInputs.unsupported}
+        regionsDescription={summaryInputs.regionsDescription}
+      />
 
       {/* SECTION TABS / PILLS */}
       {(() => {
@@ -675,21 +752,6 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
 
         if (!isAzure) {
           // For GCP and AWS, render native scope overview & discovered resources
-          const rawStatus = activeConnection?.status || "connected";
-          const statusLabel =
-            rawStatus === "connected"
-              ? "Connected"
-              : rawStatus === "auth_failed"
-              ? "Authentication Expired"
-              : rawStatus === "permission_denied"
-              ? "Permission Restricted"
-              : rawStatus;
-          const statusPillClass =
-            rawStatus === "connected"
-              ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-              : rawStatus === "auth_failed"
-              ? "bg-rose-50 text-rose-700 border-rose-200"
-              : "bg-amber-50 text-amber-800 border-amber-200";
           return (
             <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
@@ -703,46 +765,28 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
                   </p>
                 </div>
               </div>
-              <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/50 space-y-3">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Scope Name</span>
-                    <span className="text-sm font-bold text-navy-950">{activeConnection?.name || activeScope?.display_name || "-"}</span>
-                  </div>
-                  <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${statusPillClass}`}>
-                    {statusLabel}
-                  </span>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-mono pt-2 border-t border-slate-200">
-                  <div>
-                    <span className="text-[10px] text-slate-400 block font-sans">{term.primaryScope.singular} ID:</span>
-                    <span className="font-bold text-navy-900">{activeConnection?.scope_id || activeScope?.scope_id || "-"}</span>
-                  </div>
-                  {activeConnection?.tenant_or_org_id && (
-                    <div>
-                      <span className="text-[10px] text-slate-400 block font-sans">{term.hierarchyLevels[0]?.label.singular ?? "Org ID"}:</span>
-                      <span className="font-bold text-navy-900">{activeConnection.tenant_or_org_id}</span>
-                    </div>
-                  )}
-                  <div>
-                    <span className="text-[10px] text-slate-400 block font-sans">Region:</span>
-                    <span className="font-bold text-navy-900">{awsDiscovery?.default_region || activeScope?.region || "global"}</span>
-                  </div>
-                </div>
-              </div>
+              {prov === "gcp" && (
+                <p className="text-xs text-slate-500" data-testid="gcp-discovery-note">
+                  {summaryInputs.unsupported}
+                </p>
+              )}
 
               {prov === "aws" && (
                 <div className="space-y-2.5 pt-2">
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-bold text-navy-900">
-                      Discovered AWS Resources ({awsDiscovery?.total_resources ?? 0})
+                      Discovered AWS Resources ({awsDiscovery ? awsDiscovery.total_resources : NULL_LABEL})
                     </span>
                     <span className="text-[11px] text-slate-500">
-                      Scanned regions: {awsDiscovery?.scanned_regions?.join(", ") || activeScope?.region || "eu-north-1"}
+                      Scanned regions: {awsDiscovery?.scanned_regions?.join(", ") || NULL_LABEL}
                     </span>
                   </div>
                   {awsDiscoveryLoading ? (
-                    <div className="text-xs text-slate-500 py-3">Discovering AWS resources...</div>
+                    <div className="space-y-2 py-1" role="status" aria-label="Discovering AWS resources" data-testid="aws-discovery-skeleton">
+                      {[0, 1, 2].map((i) => (
+                        <span key={i} className="bm-shimmer block h-10 rounded-lg" />
+                      ))}
+                    </div>
                   ) : awsDiscovery && awsDiscovery.resources.length > 0 ? (
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                       {awsDiscovery.resources.slice(0, 12).map((res) => (
@@ -761,6 +805,8 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
                     <div className="text-xs text-slate-500 bg-slate-50 border border-slate-200 rounded-lg p-3">
                       {awsDiscovery
                         ? `No EC2, EBS, S3, Lambda, or RDS resources found in ${awsDiscovery.scanned_regions.join(", ")}.`
+                        : awsDiscoveryFailed
+                        ? "Resource discovery failed. Use Refresh Discovery to retry."
                         : "Run Refresh Discovery to inspect AWS resources."}
                     </div>
                   )}
@@ -1000,76 +1046,90 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
               <p>Register or associate Databricks workspaces with this {term.displayName} account to enable Lakehouse analytics.</p>
             </div>
           ) : (
-            <div className="space-y-3">
-              {availableDatabricksWorkspaces.map((ws) => {
-                const isChecked = selectedWorkspaceIds.includes(ws.workspace_id);
-                return (
-                  <div
-                    key={ws.workspace_id}
-                    onClick={() => handleToggleWorkspace(ws.workspace_id)}
-                    className={`p-4 rounded-xl border transition cursor-pointer flex flex-col md:flex-row md:items-center justify-between gap-3 ${
-                      isChecked
-                        ? "border-orange-500 bg-orange-50/20 ring-1 ring-orange-500/20"
-                        : "border-slate-200 hover:border-slate-300 bg-white"
-                    }`}
-                  >
-                    <div className="flex items-start gap-3">
-                      <input
-                        type="checkbox"
-                        checked={isChecked}
-                        onChange={() => {}}
-                        className="mt-1 rounded text-orange-600 focus:ring-orange-500 w-4 h-4"
-                      />
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="font-bold text-xs text-navy-950">{ws.name}</span>
-                          <span className="font-mono text-[10px] text-slate-500 bg-slate-100 px-1.5 py-0.2 rounded">
-                            ID: {ws.workspace_id}
-                          </span>
-                          {ws.pricing_tier !== "-" && (
-                            <span className="px-2 py-0.2 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                              {ws.pricing_tier}
+            <div className="overflow-x-auto rounded-xl border border-slate-200" data-testid="databricks-workspace-table">
+              <table className="w-full text-sm min-w-[760px]">
+                <thead className="bg-slate-50 text-xs text-slate-500">
+                  <tr>
+                    <th className="w-10 px-3 py-2.5 text-left">
+                      <span className="sr-only">Select</span>
+                    </th>
+                    <th className="px-3 py-2.5 text-left font-medium">Workspace</th>
+                    <th className="px-3 py-2.5 text-left font-medium">Authentication</th>
+                    <th className="px-3 py-2.5 text-left font-medium">Monitoring</th>
+                    <th className="px-3 py-2.5 text-left font-medium">Billing</th>
+                    <th className="px-3 py-2.5 text-left font-medium">Required action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {availableDatabricksWorkspaces.map((ws) => {
+                    const isChecked = selectedWorkspaceIds.includes(ws.workspace_id);
+                    const connected = ws.discovery_status === "connected";
+                    const denied = ws.discovery_status === "permission_denied";
+                    return (
+                      <tr
+                        key={ws.workspace_id}
+                        data-testid="databricks-workspace-row"
+                        onClick={() => handleToggleWorkspace(ws.workspace_id)}
+                        className={`cursor-pointer transition ${isChecked ? "bg-orange-50/40" : "hover:bg-slate-50"}`}
+                      >
+                        <td className="px-3 py-3">
+                          <input
+                            type="checkbox"
+                            checked={isChecked}
+                            onChange={() => handleToggleWorkspace(ws.workspace_id)}
+                            onClick={(e) => e.stopPropagation()}
+                            aria-label={`Select workspace ${ws.name}`}
+                            className="rounded text-orange-600 focus:ring-orange-500 w-4 h-4"
+                          />
+                        </td>
+                        <td className="px-3 py-3 min-w-0">
+                          <div className="font-semibold text-navy-950">{ws.name}</div>
+                          <div className="text-xs text-slate-500 font-mono">ID {ws.workspace_id}</div>
+                          {ws.workspace_url && (
+                            <a
+                              href={ws.workspace_url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={(e) => e.stopPropagation()}
+                              className="text-xs text-brand-600 hover:underline inline-flex items-center gap-0.5"
+                            >
+                              <span>Open console</span>
+                              <ExternalLink className="w-3 h-3" />
+                            </a>
+                          )}
+                        </td>
+                        <td className="px-3 py-3">
+                          <ResourceStatusIndicator status={toResourceStatus(ws.provisioning_status)} />
+                        </td>
+                        <td className="px-3 py-3 text-xs">
+                          {connected ? (
+                            <span className="font-medium text-emerald-700" title="Workspace REST connectivity verified">
+                              Available
+                            </span>
+                          ) : (
+                            <span className="text-slate-400" title="Workspace is not connected">
+                              {NULL_LABEL}
                             </span>
                           )}
-                        </div>
-                        <div className="text-[11px] text-slate-500 mt-1 flex flex-wrap items-center gap-2">
-                          {ws.resource_group !== "-" && (
-                            <>
-                              <span>Scope: <code className="font-mono text-slate-700">{ws.resource_group}</code></span>
-                              <span>&bull;</span>
-                            </>
-                          )}
-                          <span>Region: <code className="font-mono text-slate-700">{ws.region}</code></span>
-                          <span>&bull;</span>
-                          <a
-                            href={ws.workspace_url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            onClick={(e) => e.stopPropagation()}
-                            className="text-brand-600 hover:underline flex items-center gap-0.5"
-                          >
-                            <span>Open Console</span>
-                            <ExternalLink className="w-3 h-3" />
-                          </a>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2 self-start md:self-auto">
-                      <span
-                        className={`px-2.5 py-1 rounded-md text-[10px] font-bold border ${
-                          ws.discovery_status === "connected"
-                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                            : "bg-slate-100 text-slate-700 border-slate-200"
-                        }`}
-                        title="Workspace REST connectivity (system tables need separate SQL approval)"
-                      >
-                        {ws.provisioning_status}
-                      </span>
-                    </div>
-                  </div>
-                );
-              })}
+                        </td>
+                        <td className="px-3 py-3 text-xs">
+                          <span className="text-slate-400" title="Billing system tables need a SQL warehouse and separate approval; not verified.">
+                            {NULL_LABEL}
+                          </span>{" "}
+                          <DataAvailabilityIndicator state="not_queried" reason="Billing system tables are not verified (needs SQL warehouse access)." />
+                        </td>
+                        <td className="px-3 py-3 text-xs text-slate-600">
+                          {connected
+                            ? "None"
+                            : denied
+                            ? "Review workspace permissions"
+                            : "Authenticate this workspace"}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
           )}
         </div>
@@ -1227,13 +1287,11 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
         const term = getCloudTerminology(currentProv);
 
         return (
-          <div className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 py-3.5 px-4 sm:px-8 shadow-xl">
-            <div className="max-w-7xl mx-auto flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="sticky bottom-0 z-30 -mx-4 sm:-mx-6 lg:-mx-8 bg-white/95 backdrop-blur-md border-t border-slate-200 py-3 px-4 sm:px-6 lg:px-8 shadow-[0_-4px_12px_rgba(15,23,42,0.06)]" data-testid="config-action-bar">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pr-16">
               {/* Dynamic Selection Counts */}
               <div className="flex flex-wrap items-center gap-3 text-xs">
-                <span className="font-bold text-navy-950 uppercase tracking-wider text-[11px]">
-                  Selection Scope:
-                </span>
+                <span className="font-semibold text-slate-500 text-xs">Selection scope</span>
                 {isAzure ? (
                   <>
                     <span className="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-800 border border-blue-200 font-semibold">

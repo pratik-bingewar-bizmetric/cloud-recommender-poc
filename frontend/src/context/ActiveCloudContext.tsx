@@ -11,6 +11,7 @@ import React, {
 } from "react";
 import { CloudConnection } from "@/types";
 import { CloudScope } from "@/types/navigation";
+import { listConnections } from "@/lib/api";
 
 export interface ActiveCloudContextValue {
   activeConnection: CloudConnection | null;
@@ -18,6 +19,8 @@ export interface ActiveCloudContextValue {
   contextGeneration: number;
   isSwitching: boolean;
   switchError: string | null;
+  /** True until the saved session connection (if any) has been looked up, so refresh never flashes the landing page. */
+  isRestoring: boolean;
   /**
    * Switch the active cloud connection executing the canonical 10-step lifecycle:
    * 1. Increment generation counter
@@ -58,6 +61,7 @@ export const ActiveCloudContextProvider: React.FC<{ children: ReactNode }> = ({
   const [contextGeneration, setContextGeneration] = useState<number>(1);
   const [isSwitching, setIsSwitching] = useState<boolean>(false);
   const [switchError, setSwitchError] = useState<string | null>(null);
+  const [restoreChecked, setRestoreChecked] = useState<boolean>(false);
 
   // In-flight request cancellation controller
   const abortControllerRef = useRef<AbortController>(new AbortController());
@@ -181,6 +185,48 @@ export const ActiveCloudContextProvider: React.FC<{ children: ReactNode }> = ({
     []
   );
 
+  // Restore the connection (and its saved scope) the user had selected in this tab, so a refresh or
+  // deep link keeps the account instead of returning to the landing page. Only the connection id is
+  // stored; the connection itself is re-read from the backend, so nothing sensitive is cached.
+  useEffect(() => {
+    let cancelled = false;
+    let savedId: string | null = null;
+    try {
+      savedId = sessionStorage.getItem("finops_active_conn_id");
+    } catch {
+      savedId = null;
+    }
+    if (!savedId) {
+      setRestoreChecked(true);
+      return;
+    }
+    (async () => {
+      try {
+        const list = await listConnections();
+        const conn = list.find((c) => c.id === savedId);
+        if (!conn || cancelled) return;
+        let savedScope: CloudScope | null = null;
+        try {
+          const raw = sessionStorage.getItem("finops_active_scope");
+          savedScope = raw ? (JSON.parse(raw) as CloudScope) : null;
+        } catch {
+          savedScope = null;
+        }
+        await switchConnection(conn);
+        if (!cancelled && savedScope && savedScope.provider === conn.provider) {
+          setActiveCloudScope((prev) => ({ ...prev, ...savedScope }));
+        }
+      } catch {
+        // The landing page remains available if the connection cannot be restored.
+      } finally {
+        if (!cancelled) setRestoreChecked(true);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [switchConnection]);
+
   const updateCloudScope = useCallback(
     (newScope: Partial<CloudScope>) => {
       setActiveCloudScope((prev) => {
@@ -209,6 +255,7 @@ export const ActiveCloudContextProvider: React.FC<{ children: ReactNode }> = ({
         contextGeneration,
         isSwitching,
         switchError,
+        isRestoring: !restoreChecked,
         switchConnection,
         updateCloudScope,
         getAbortSignal,

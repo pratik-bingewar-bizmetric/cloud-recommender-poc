@@ -1,0 +1,297 @@
+[
+  {
+    "name": "actual value is formatted",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "confirmed zero shows $0.00, not NULL",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "missing value shows NULL with reason",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "access denied hides the value and shows NULL",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "partial evidence shows value with coverage",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "estimated is labelled",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "stale value shows observation date",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "loading shows a skeleton, never NULL or 0",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "trend appears only with comparable evidence",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "empty chart is NULL, not zero",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "loading chart shows a skeleton",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "donut renders only real segments",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "partial chart carries a coverage pill",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "financial options include latest billing period, exclude last 1 hour",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "operational options include last 1 hour, exclude latest billing period",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "inventory shows a snapshot note, not a date range",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "stage loader shows only supplied stage states",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "error loader offers retry and no spinner text of success",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "a hung request ends in a timeout with retry (never endless loading)",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "AI workflow is idle: every stage pending, nothing completed",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "AI running without stage data is indeterminate, no fake completed stage",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "AI stages follow reported state only",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "older (slow) provider response never overwrites the newer provider",
+    "ok": true,
+    "detail": "AZURE · last_30d"
+  },
+  {
+    "name": "cache key changes with provider and interval",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "reduced-motion disables shimmer animation",
+    "ok": true,
+    "detail": "none"
+  },
+  {
+    "name": "ui-kit 1920x1080: no horizontal overflow",
+    "ok": true,
+    "detail": "overflow=0px"
+  },
+  {
+    "name": "ui-kit 1440x900: no horizontal overflow",
+    "ok": true,
+    "detail": "overflow=0px"
+  },
+  {
+    "name": "ui-kit 1280x800: no horizontal overflow",
+    "ok": true,
+    "detail": "overflow=0px"
+  },
+  {
+    "name": "ui-kit 768x1024: no horizontal overflow",
+    "ok": true,
+    "detail": "overflow=0px"
+  },
+  {
+    "name": "ui-kit 390x844: no horizontal overflow",
+    "ok": true,
+    "detail": "overflow=0px"
+  },
+  {
+    "name": "connections 1920x1080: 4-column grid, no overflow",
+    "ok": true,
+    "detail": "cols=4 overflow=0"
+  },
+  {
+    "name": "connections 1440x900: 3-column grid, no overflow",
+    "ok": true,
+    "detail": "cols=3 overflow=0"
+  },
+  {
+    "name": "connections 1280x800: 3-column grid, no overflow",
+    "ok": true,
+    "detail": "cols=3 overflow=0"
+  },
+  {
+    "name": "connections 768x1024: 2-column grid, no overflow",
+    "ok": true,
+    "detail": "cols=2 overflow=0"
+  },
+  {
+    "name": "connections 390x844: 1-column grid, no overflow",
+    "ok": true,
+    "detail": "cols=1 overflow=0"
+  },
+  {
+    "name": "discovery KPI is never a premature zero",
+    "ok": true,
+    "detail": "state=loading"
+  },
+  {
+    "name": "summary grid shows all nine fields",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "account header shows provider, name and id",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "permission health is never claimed without evidence",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "after discovery the KPI shows a real value or an honest NULL",
+    "ok": true,
+    "detail": "state=available"
+  },
+  {
+    "name": "Last discovery shows a timestamp or NULL, never a fabricated date",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Continue to Monitoring present; Home absent",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "no top-bar progress percentage is rendered",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "configuration 1920x1080: no horizontal page overflow",
+    "ok": true,
+    "detail": "overflow=0px"
+  },
+  {
+    "name": "configuration 1920x1080: sticky bar does not cover the last section",
+    "ok": true,
+    "detail": "{\"barTop\":951,\"lastBottom\":927}"
+  },
+  {
+    "name": "configuration 1440x900: no horizontal page overflow",
+    "ok": true,
+    "detail": "overflow=0px"
+  },
+  {
+    "name": "configuration 1440x900: sticky bar does not cover the last section",
+    "ok": true,
+    "detail": "{\"barTop\":771,\"lastBottom\":747}"
+  },
+  {
+    "name": "configuration 1280x800: no horizontal page overflow",
+    "ok": true,
+    "detail": "overflow=0px"
+  },
+  {
+    "name": "configuration 1280x800: sticky bar does not cover the last section",
+    "ok": true,
+    "detail": "{\"barTop\":671,\"lastBottom\":647}"
+  },
+  {
+    "name": "configuration 768x1024: no horizontal page overflow",
+    "ok": true,
+    "detail": "overflow=0px"
+  },
+  {
+    "name": "configuration 768x1024: sticky bar does not cover the last section",
+    "ok": true,
+    "detail": "{\"barTop\":802.5,\"lastBottom\":778.5}"
+  },
+  {
+    "name": "configuration 390x844: no horizontal page overflow",
+    "ok": true,
+    "detail": "overflow=0px"
+  },
+  {
+    "name": "configuration 390x844: sticky bar does not cover the last section",
+    "ok": true,
+    "detail": "{\"barTop\":594.5,\"lastBottom\":570.5}"
+  },
+  {
+    "name": "refresh keeps the selected connection on Configuration (no landing page)",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "refresh keeps the selected connection on a deep-linked Monitoring tab",
+    "ok": true,
+    "detail": "http://localhost:3000/?view=monitoring&tab=tokens"
+  },
+  {
+    "name": "mobile navigation drawer opens with Configuration and no Home",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "sidebar collapses and expands",
+    "ok": true,
+    "detail": "256 -> 64"
+  },
+  {
+    "name": "no chargeable, ingestion or Groq request was issued during any navigation or filter change",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "no page errors / 5xx",
+    "ok": true,
+    "detail": ""
+  }
+]

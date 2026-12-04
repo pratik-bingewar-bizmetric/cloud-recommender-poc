@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { DashboardSkeleton } from "../shared/DashboardSkeleton";
 import {
   Activity,
   AlertTriangle,
@@ -163,6 +164,7 @@ const RecommendationCard: React.FC<{ rec: AwsAiRecommendation }> = ({ rec }) => 
 export const AwsAiTokenFinopsPanel: React.FC<AwsAiTokenFinopsPanelProps> = ({ connectionId }) => {
   const [data, setData] = useState<AwsAiTokenEconomicsResponse | null>(null);
   const [loading, setLoading] = useState(false);
+  const loadSeqRef = useRef(0);
   const [error, setError] = useState<string | null>(null);
   const [mode, setMode] = useState<TokenMode>("historical");
   const [dateRange, setDateRange] = useState<string>("auto");
@@ -211,19 +213,25 @@ export const AwsAiTokenFinopsPanel: React.FC<AwsAiTokenFinopsPanelProps> = ({ co
     async (refresh = false) => {
       if (!connectionId) return;
       if (dateRange === "custom" && (!customStart || !customEnd)) return;
+      // Stale-response protection: only the newest request may update state, and data from another
+      // connection or interval is cleared immediately so it can never look current.
+      const seq = ++loadSeqRef.current;
       setLoading(true);
       setError(null);
+      if (!refresh) setData(null);
       try {
         const res = await getAwsAiTokenEconomics(connectionId, {
           refresh,
           dateRange,
           ...(dateRange === "custom" ? { startDate: customStart, endDate: customEnd } : {}),
         });
-        setData(res);
+        if (seq === loadSeqRef.current) setData(res);
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to load AWS AI Token Economics.");
+        if (seq === loadSeqRef.current) {
+          setError(err instanceof Error ? err.message : "Failed to load AWS AI Token Economics.");
+        }
       } finally {
-        setLoading(false);
+        if (seq === loadSeqRef.current) setLoading(false);
       }
     },
     [connectionId, dateRange, customStart, customEnd]
@@ -399,6 +407,8 @@ export const AwsAiTokenFinopsPanel: React.FC<AwsAiTokenFinopsPanelProps> = ({ co
           </button>
         </div>
       </div>
+
+      {loading && !data && <DashboardSkeleton kpis={4} charts={2} tableRows={0} />}
 
       {/* Selected interval and persisted coverage are always visible. */}
       {cov && stateCopy && (

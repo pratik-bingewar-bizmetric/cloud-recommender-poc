@@ -668,7 +668,7 @@ export const FinOpsCommandCenterView: React.FC<FinOpsCommandCenterViewProps> = (
                 <span>Target: <code className="text-[#344054] font-medium">{ingestionStatus?.warehouse_name || "—"} ({ingestionStatus?.warehouse_id || "—"})</code></span>
                 <span>•</span>
                 {(ingestionStatus?.total_usage_records_ingested ?? 0) > 0 ? (
-                  <span>Ingested: <strong className="text-[#182230]">{(ingestionStatus?.total_dbu_consumed ?? 0).toLocaleString()} DBU</strong> across <strong className="text-[#182230]">{ingestionStatus?.total_usage_records_ingested}</strong> usage records</span>
+                  <span>Ingested: <strong className="text-[#182230]">{ingestionStatus?.total_dbu_consumed != null ? ingestionStatus.total_dbu_consumed.toLocaleString() : "NULL"} DBU</strong> across <strong className="text-[#182230]">{ingestionStatus?.total_usage_records_ingested}</strong> usage records</span>
                 ) : (
                   <span>No billing data ingested yet: spend figures stay <strong className="text-[#182230]">unavailable</strong> until an approved read-only ingestion runs.</span>
                 )}
@@ -788,15 +788,29 @@ export const FinOpsCommandCenterView: React.FC<FinOpsCommandCenterViewProps> = (
                   }
                   const max = Math.max(...trend.map((t) => t.actual ?? 0), 1);
                   const stepX = trend.length > 1 ? 480 / (trend.length - 1) : 0;
-                  const pts = trend
-                    .map((t, i) => `${10 + i * stepX},${170 - ((t.actual ?? 0) / max) * 160}`)
-                    .join(" ");
+                  // Missing days stay gaps: the line breaks at a null instead of dropping to an invented zero.
+                  const runs: string[][] = [];
+                  trend.forEach((t, i) => {
+                    if (t.actual === null || t.actual === undefined) {
+                      runs.push([]);
+                      return;
+                    }
+                    if (runs.length === 0) runs.push([]);
+                    runs[runs.length - 1].push(`${10 + i * stepX},${170 - (t.actual / max) * 160}`);
+                  });
+                  const segments = runs.filter((r) => r.length > 0);
                   return (
                     <div className="h-56 w-full flex items-end pt-4">
                       <svg className="w-full h-full overflow-visible" viewBox="0 0 500 180" role="img" aria-label="Daily actual spend">
                         <line x1="0" y1="170" x2="500" y2="170" stroke="#f1f5f9" strokeWidth="1" />
                         <line x1="0" y1="90" x2="500" y2="90" stroke="#f1f5f9" strokeWidth="1" />
-                        <polyline points={pts} fill="none" stroke="#2563eb" strokeWidth="2.5" />
+                        {segments.map((seg, i) =>
+                          seg.length > 1 ? (
+                            <polyline key={i} points={seg.join(" ")} fill="none" stroke="#2563eb" strokeWidth="2.5" />
+                          ) : (
+                            <circle key={i} cx={seg[0].split(",")[0]} cy={seg[0].split(",")[1]} r="3" fill="#2563eb" />
+                          )
+                        )}
                         <text x="0" y="12" fontSize="9" fill="#667085">
                           peak ${max.toLocaleString(undefined, { maximumFractionDigits: 0 })}/day · {trend[0].day} – {trend[trend.length - 1].day}
                         </text>
@@ -2795,7 +2809,7 @@ export const FinOpsCommandCenterView: React.FC<FinOpsCommandCenterViewProps> = (
                     const csvRows: Array<{ metric: string; value: string | number; unit: string }> = [
                       { metric: "Total Spend (list-price basis)", value: spendKnown ? billingSummary?.total_spend_verified ?? "-" : "-", unit: spendKnown ? sourceCurrency.code ?? (sourceCurrency.mixed ? "mixed" : "n/a") : "n/a" },
                       { metric: "Total DBU Ingested", value: spendKnown ? ingestionStatus?.total_dbu_consumed ?? "-" : "-", unit: "DBU" },
-                      { metric: "Billing Rows Ingested", value: ingestionStatus?.total_usage_records_ingested ?? 0, unit: "Count" },
+                      { metric: "Billing Rows Ingested", value: ingestionStatus?.total_usage_records_ingested ?? "NULL", unit: "Count" },
                       { metric: "Billing Source Status", value: spendKnown ? "INGESTED" : "BLOCKED_PENDING_APPROVAL", unit: "n/a" },
                     ];
                     const csvString = [
@@ -2818,7 +2832,7 @@ export const FinOpsCommandCenterView: React.FC<FinOpsCommandCenterViewProps> = (
                       currency: sourceCurrency.code ?? (sourceCurrency.mixed ? "mixed" : "unknown"),
                       kpis: [
                         { label: "Total Spend (list-price basis)", value: (ingestionStatus?.total_usage_records_ingested ?? 0) > 0 && billingSummary?.total_spend_verified != null ? formatCost(billingSummary.total_spend_verified) : "-" },
-                        { label: "Total DBU Ingested", value: (ingestionStatus?.total_usage_records_ingested ?? 0) > 0 ? `${(ingestionStatus?.total_dbu_consumed ?? 0).toLocaleString()} DBU` : "-" },
+                        { label: "Total DBU Ingested", value: (ingestionStatus?.total_usage_records_ingested ?? 0) > 0 ? (ingestionStatus?.total_dbu_consumed != null ? `${ingestionStatus.total_dbu_consumed.toLocaleString()} DBU` : "NULL") : "-" },
                         { label: "SQL Warehouse State", value: ingestionStatus?.warehouse_status || "UNKNOWN" },
                         { label: "Currency", value: sourceCurrencyLabel(sourceCurrency) },
                       ],

@@ -112,3 +112,39 @@ input[type="range"] {
     text-wrap: balance;
   }
 }
+
+/* U6.2 shared loading primitives. Both respect prefers-reduced-motion (static fill instead of motion). */
+@keyframes bm-shimmer-slide {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+.bm-shimmer {
+  background: linear-gradient(90deg, #eef2f7 25%, #f8fafc 50%, #eef2f7 75%);
+  background-size: 200% 100%;
+  animation: bm-shimmer-slide 1.4s ease-in-out infinite;
+}
+
+@keyframes bm-indeterminate-slide {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(350%); }
+}
+
+.bm-indeterminate {
+  position: relative;
+  overflow: hidden;
+}
+
+.bm-indeterminate::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 30%;
+  background: linear-gradient(90deg, transparent, #2563eb, #7c3aed, transparent);
+  animation: bm-indeterminate-slide 1.3s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bm-shimmer { animation: none; background: #eef2f7; }
+  .bm-indeterminate::after { animation: none; width: 100%; opacity: 0.35; transform: none; }
+}

@@ -73,6 +73,8 @@ check("browser back returns to previous view", /view=monitoring/.test(page.url()
 
 // mobile
 await page.setViewportSize({ width: 390, height: 844 });
+// A selected connection is now restored on reload, so clear the tab session to see the landing page.
+await page.evaluate(() => sessionStorage.clear());
 await page.goto(`${BASE}/?view=connections`, { waitUntil: "networkidle" });
 await page.waitForSelector("text=Cloud Connection Management", { timeout: 60000 });
 const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

@@ -1276,10 +1276,10 @@ const GenericTokenEconomics: React.FC<SectionTokenEconomicsProps> = ({
                       Requests: {bedrockObs.total_requests}
                     </span>
                     <span className="px-2 py-0.5 rounded bg-white border border-amber-200">
-                      Input Tokens: {bedrockObs.total_input_tokens ?? 0}
+                      Input Tokens: {bedrockObs.total_input_tokens ?? "NULL"}
                     </span>
                     <span className="px-2 py-0.5 rounded bg-white border border-amber-200">
-                      Output Tokens: {bedrockObs.total_output_tokens ?? 0}
+                      Output Tokens: {bedrockObs.total_output_tokens ?? "NULL"}
                     </span>
                   </div>
                 )}
