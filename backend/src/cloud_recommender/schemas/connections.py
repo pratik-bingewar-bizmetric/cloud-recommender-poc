@@ -141,8 +141,14 @@ class CreateConnectionRequest(BaseModel):
         ),
     )
     name: str = Field(..., min_length=2, max_length=100, description="Friendly connection name.")
-    scope_id: str = Field(
-        ..., min_length=2, max_length=150, description="Subscription ID or GCP Project ID."
+    scope_id: str | None = Field(
+        default=None,
+        max_length=150,
+        description="Subscription ID, GCP Project ID, or optional AWS Account ID (auto-discovered via STS).",
+    )
+    persist_connection: bool = Field(
+        default=True,
+        description="True to persist encrypted in registry; False for session-only connection.",
     )
     # Azure specific fields
     azure_tenant_id: str | None = Field(default=None, description="Azure Tenant ID (GUID).")
@@ -152,13 +158,25 @@ class CreateConnectionRequest(BaseModel):
     azure_client_secret: SecretStr | None = Field(
         default=None, description="Service Principal client secret (never stored in plaintext)."
     )
-    # Optional integrations (non-secret configuration; the Azure credential is reused)
+    # Optional integrations (non-secret for Azure reuse, or independent OAuth M2M for AWS child link)
     databricks_workspace_url: str | None = Field(
         default=None,
-        description="Azure Databricks workspace URL (https://adb-....azuredatabricks.net).",
+        description="Databricks workspace URL (https://adb-... or https://dbc-...).",
     )
     databricks_workspace_id: str | None = Field(
         default=None, description="Databricks workspace ID."
+    )
+    databricks_auth_method: Literal["oauth_m2m", "cli_profile"] | None = Field(
+        default="oauth_m2m", description="Independent Databricks authentication method."
+    )
+    databricks_client_id: str | None = Field(
+        default=None, description="Databricks OAuth M2M Client ID."
+    )
+    databricks_client_secret: SecretStr | None = Field(
+        default=None, description="Databricks OAuth M2M Client Secret (never returned)."
+    )
+    databricks_warehouse_id: str | None = Field(
+        default=None, description="Optional Databricks SQL Warehouse ID."
     )
     fabric_workspace_id: str | None = Field(
         default=None, description="Microsoft Fabric workspace GUID."

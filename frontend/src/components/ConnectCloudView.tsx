@@ -1,6 +1,7 @@
 "use client";
 
 import { CloudProviderIcon } from "./shared/CloudProviderIcon";
+import { AwsConnectionWizard } from "./AwsConnectionWizard";
 import { ResourceStatusIndicator, ResourceStatus, toResourceStatus } from "./shared/ResourceStatusIndicator";
 import { permissionHealth } from "@/lib/configurationSummary";
 import React, { useState, useEffect, useCallback, useMemo } from "react";
@@ -315,14 +316,14 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
     const isAzureSp = addEcosystem === "azure" && newAuthMethod === "service_principal";
     const missing: string[] = [];
     if (!newConnName.trim()) missing.push("Account name");
-    if (!newScopeId.trim()) missing.push(addEcosystem === "azure" ? "Subscription ID" : addEcosystem === "aws" ? "AWS Account ID" : "Project ID");
+    if (!newScopeId.trim()) missing.push(addEcosystem === "azure" ? "Subscription ID" : (addEcosystem as string) === "aws" ? "AWS Account ID" : "Project ID");
     if (isAzureSp) {
       if (!GUID.test(newTenantId.trim())) missing.push("Tenant ID (GUID)");
       if (!GUID.test(newClientId.trim())) missing.push("Client ID (GUID)");
       if (!newClientSecret) missing.push("Client secret");
       if (addEcosystem === "azure" && !GUID.test(newScopeId.trim())) missing.push("Subscription ID (GUID)");
     }
-    if (addEcosystem === "aws") {
+    if ((addEcosystem as string) === "aws") {
       if (!/^\d{12}$/.test(newScopeId.trim())) missing.push("12-digit AWS Account ID");
       if (newAwsAuthMethod === "access_keys") {
         if (!newAwsAccessKeyId.trim()) missing.push("AWS Access Key ID");
@@ -362,7 +363,7 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
                 : {}),
             }
           : {}),
-        ...(addEcosystem === "aws"
+        ...((addEcosystem as string) === "aws"
           ? {
               aws_account_id: newScopeId.trim(),
               aws_region: newAwsRegion.trim() || "eu-north-1",
@@ -998,7 +999,7 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
                     setNewAwsAuthMethod("access_keys");
                   }}
                   className={`p-3 rounded-xl border flex items-center gap-2.5 transition text-left ${
-                    addEcosystem === "aws"
+                    (addEcosystem as string) === "aws"
                       ? "border-orange-500 bg-orange-50/50 text-orange-900 font-bold ring-2 ring-orange-500/20"
                       : "border-slate-200 hover:border-slate-300 text-slate-700"
                   }`}
@@ -1035,6 +1036,15 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
               </div>
             </div>
 
+            {addEcosystem === "aws" ? (
+              <AwsConnectionWizard
+                onCancel={() => setIsAddConnectionOpen(false)}
+                onSuccess={() => {
+                  setIsAddConnectionOpen(false);
+                  void refreshConnections();
+                }}
+              />
+            ) : (
             <form onSubmit={handleAddNewConnection} className="space-y-3.5 text-xs">
               <div>
                 <label className="block font-semibold text-navy-900 mb-1">
@@ -1047,9 +1057,7 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
                   placeholder={
                     addEcosystem === "azure"
                       ? "e.g. Azure Enterprise Production Subscription"
-                      : addEcosystem === "aws"
-                        ? "e.g. AWS Production Account (435305479688)"
-                        : "e.g. Smart Expense GCP Production Project"
+                      : "e.g. Smart Expense GCP Production Project"
                   }
                   className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs focus:ring-1 focus:ring-brand-500 focus:outline-none"
                   required
@@ -1058,7 +1066,7 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
 
               <div>
                 <label className="block font-semibold text-navy-900 mb-1">
-                  {addEcosystem === "azure" ? "Azure Subscription ID" : addEcosystem === "aws" ? "AWS Account ID (12 Digits)" : "GCP Project ID"}
+                  {addEcosystem === "azure" ? "Azure Subscription ID" : (addEcosystem as string) === "aws" ? "AWS Account ID (12 Digits)" : "GCP Project ID"}
                 </label>
                 <input
                   type="text"
@@ -1067,7 +1075,7 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
                   placeholder={
                     addEcosystem === "azure"
                       ? "Azure subscription ID (GUID)"
-                      : addEcosystem === "aws"
+                      : (addEcosystem as string) === "aws"
                         ? "e.g. 435305479688"
                         : "e.g. smart-expense-prod-8812"
                   }
@@ -1076,7 +1084,7 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
                 />
               </div>
 
-              {addEcosystem === "aws" ? (
+              {(addEcosystem as string) === "aws" ? (
                 <div>
                   <label className="block font-semibold text-navy-900 mb-1">
                     Default Region
@@ -1113,9 +1121,9 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
                   Authentication Method
                 </label>
                 <select
-                  value={addEcosystem === "aws" ? newAwsAuthMethod : newAuthMethod}
+                  value={(addEcosystem as string) === "aws" ? newAwsAuthMethod : newAuthMethod}
                   onChange={(e) => {
-                    if (addEcosystem === "aws") {
+                    if ((addEcosystem as string) === "aws") {
                       setNewAwsAuthMethod(e.target.value);
                     } else {
                       setNewAuthMethod(e.target.value);
@@ -1129,7 +1137,7 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
                       <option value="azure_cli">Azure CLI (local development only)</option>
                       <option value="managed_identity">Managed Identity (Azure-hosted backend only)</option>
                     </>
-                  ) : addEcosystem === "aws" ? (
+                  ) : (addEcosystem as string) === "aws" ? (
                     <>
                       <option value="access_keys">AWS Access Keys (Temporary / Reader IAM User)</option>
                       <option value="profile">Local AWS CLI Profile (~/.aws/credentials)</option>
@@ -1144,7 +1152,7 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
                 </select>
               </div>
 
-              {addEcosystem === "aws" && newAwsAuthMethod === "access_keys" && (
+              {(addEcosystem as string) === "aws" && newAwsAuthMethod === "access_keys" && (
                 <div className="space-y-3 p-3 rounded-xl border border-orange-100 bg-orange-50/40">
                   <p className="text-[11px] text-slate-600">
                     Use read-only IAM access keys. All credentials are encrypted using AES-256-GCM at rest.
@@ -1192,7 +1200,7 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
                 </div>
               )}
 
-              {addEcosystem === "aws" && newAwsAuthMethod === "profile" && (
+              {(addEcosystem as string) === "aws" && newAwsAuthMethod === "profile" && (
                 <div className="space-y-3 p-3 rounded-xl border border-orange-100 bg-orange-50/40">
                   <p className="text-[11px] text-slate-600">
                     Uses local AWS credentials from <code>~/.aws/credentials</code>.
@@ -1212,7 +1220,7 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
                 </div>
               )}
 
-              {addEcosystem === "aws" && newAwsAuthMethod === "assume_role" && (
+              {(addEcosystem as string) === "aws" && newAwsAuthMethod === "assume_role" && (
                 <div className="space-y-3 p-3 rounded-xl border border-orange-100 bg-orange-50/40">
                   <div>
                     <label className="block font-semibold text-navy-900 mb-1">
@@ -1381,6 +1389,7 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
                 </button>
               </div>
             </form>
+            )}
           </div>
         </div>
       )}

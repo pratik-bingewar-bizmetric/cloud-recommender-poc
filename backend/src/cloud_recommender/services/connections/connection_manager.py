@@ -65,6 +65,10 @@ from cloud_recommender.services.connections.integration_checks import (
     check_fabric,
     fetch_permission_report,
 )
+from cloud_recommender.services.connections.secret_store import (
+    VaultBackedSecretStore,
+    get_session_secret_store,
+)
 
 logger = structlog.get_logger(__name__)
 
@@ -476,19 +480,34 @@ class ConnectionManager:
             session_tok_val = (
                 req.aws_session_token.get_secret_value() if req.aws_session_token else ""
             )
+            dbx_secret_val = (
+                req.databricks_client_secret.get_secret_value()
+                if req.databricks_client_secret
+                else ""
+            )
             aws_resp = await self.create_aws(
                 owner_key=owner_key,
                 name=req.name,
                 account_id=req.scope_id or req.aws_account_id or "",
                 default_region=req.aws_region or "eu-north-1",
-                auth_method=req.aws_auth_method or "profile",
+                auth_method=req.aws_auth_method or "access_keys",
                 profile_name=req.aws_profile,
                 role_arn=req.aws_role_arn,
                 external_id=req.aws_external_id,
                 access_key_id=req.aws_access_key_id,
                 secret_access_key=secret_key_val,
                 session_token=session_tok_val,
+                persist_connection=req.persist_connection,
+                databricks_workspace_url=req.databricks_workspace_url,
+                databricks_auth_method=req.databricks_auth_method or "oauth_m2m",
+                databricks_client_id=req.databricks_client_id,
+                databricks_client_secret=dbx_secret_val,
+                databricks_warehouse_id=req.databricks_warehouse_id,
             )
+            if not req.persist_connection:
+                sess = get_session_secret_store().get(owner_key, aws_resp.id)
+                if sess:
+                    return self._view(sess[1]["record"])
             stored_aws = await self._owned(owner_key, aws_resp.id)
             return self._view(stored_aws)
 
@@ -988,15 +1007,21 @@ class ConnectionManager:
         self,
         owner_key: str,
         name: str,
-        account_id: str,
+        account_id: str = "",
         default_region: str = "eu-north-1",
-        auth_method: str = "profile",
+        auth_method: str = "access_keys",
         profile_name: str | None = None,
         role_arn: str | None = None,
         external_id: str | None = None,
         access_key_id: str | None = None,
         secret_access_key: str | None = None,
         session_token: str | None = None,
+        persist_connection: bool = True,
+        databricks_workspace_url: str | None = None,
+        databricks_auth_method: str = "oauth_m2m",
+        databricks_client_id: str | None = None,
+        databricks_client_secret: str | None = None,
+        databricks_warehouse_id: str | None = None,
     ) -> AwsConnectionResponse:
         if not name or not name.strip() or len(name.strip()) < 2 or len(name.strip()) > 100:
             raise _err(
@@ -1005,21 +1030,12 @@ class ConnectionManager:
                 "Connection name must be between 2 and 100 characters.",
             )
         clean_account = (account_id or "").strip()
-        if not re.match(r"^\d{12}$", clean_account):
+        if clean_account and not re.match(r"^\d{12}$", clean_account):
             raise _err(
                 422,
                 "INVALID_ACCOUNT_ID",
                 "AWS Account ID must be a 12-digit number.",
             )
-
-        existing = await self._repo.list(owner_key)
-        for ec in existing:
-            if ec.provider == "aws" and ec.scope_id.lower() == clean_account.lower():
-                raise _err(
-                    409,
-                    "DUPLICATE_CONNECTION",
-                    f"A connection for AWS account '{clean_account}' already exists.",
-                )
 
         from cloud_recommender.services.aws.connectivity_service import (
             get_aws_connectivity_service,
@@ -1027,7 +1043,7 @@ class ConnectionManager:
 
         conn_service = get_aws_connectivity_service()
         test_res = await conn_service.test_connection(
-            account_id=clean_account,
+            account_id=clean_account or None,
             default_region=default_region,
             auth_method=auth_method,
             profile_name=profile_name,
@@ -1046,27 +1062,65 @@ class ConnectionManager:
                 400,
                 "AWS_VALIDATION_FAILED",
                 test_res.error_summary
-                or f"Failed to validate AWS account '{clean_account}': {test_res.overall_status}",
+                or f"Failed to validate AWS account '{clean_account or 'unknown'}': {test_res.overall_status}",
             )
 
-        if await self._repo.count(owner_key) >= self._settings.connections_max_per_user:
-            raise _err(
-                409,
-                "CONNECTION_LIMIT_REACHED",
-                "Maximum number of connections reached. Delete one first.",
-            )
+        discovered_account = test_res.account_id or clean_account
+        if persist_connection:
+            existing = await self._repo.list(owner_key)
+            for ec in existing:
+                if ec.provider == "aws" and ec.scope_id.lower() == discovered_account.lower():
+                    raise _err(
+                        409,
+                        "DUPLICATE_CONNECTION",
+                        f"A connection for AWS account '{discovered_account}' already exists.",
+                    )
+            if await self._repo.count(owner_key) >= self._settings.connections_max_per_user:
+                raise _err(
+                    409,
+                    "CONNECTION_LIMIT_REACHED",
+                    "Maximum number of connections reached. Delete one first.",
+                )
 
-        cipher = self._cipher()
+        # Optional Databricks child integration (independent; failure never invalidates AWS)
+        child_integrations: dict[str, Any] | None = None
+        if databricks_workspace_url:
+            dbx_state = "not_configured"
+            dbx_msg = "Databricks URL configured; OAuth M2M credentials not supplied."
+            if databricks_auth_method == "oauth_m2m" and databricks_client_id and databricks_client_secret:
+                try:
+                    async with httpx.AsyncClient(timeout=8.0) as dbx_http:
+                        r = await dbx_http.get(
+                            f"{databricks_workspace_url.rstrip('/')}/api/2.0/clusters/list-node-types"
+                        )
+                        if r.status_code in (401, 403):
+                            dbx_state = "auth_failed"
+                            dbx_msg = "Databricks endpoint reachable; OAuth M2M token validation required."
+                        else:
+                            dbx_state = "connected"
+                            dbx_msg = "Databricks workspace endpoint reachable."
+                except Exception as exc:
+                    dbx_state = "unavailable"
+                    dbx_msg = f"Databricks reachability check failed ({type(exc).__name__}); AWS connection remains valid."
+            child_integrations = {
+                "databricks": {
+                    "workspace_url": databricks_workspace_url.rstrip("/"),
+                    "auth_method": databricks_auth_method,
+                    "client_id": databricks_client_id,
+                    "warehouse_id": databricks_warehouse_id,
+                    "status": dbx_state,
+                    "message": dbx_msg,
+                }
+            }
+
         connection_id = str(uuid.uuid4())
-
-        # Store secret payload encrypted if provided
         secret_payload = json.dumps(
             {
                 "secret_access_key": secret_access_key or "",
                 "session_token": session_token or "",
+                "databricks_client_secret": databricks_client_secret or "",
             }
         )
-        ciphertext, kid = cipher.encrypt(secret_payload, connection_id, owner_key)
 
         status_str = (
             "connected"
@@ -1075,13 +1129,53 @@ class ConnectionManager:
                 "permission_denied" if test_res.overall_status == "Access Denied" else "auth_failed"
             )
         )
+        if not persist_connection:
+            session_record = StoredConnection(
+                id=connection_id,
+                owner_key=owner_key,
+                provider="aws",
+                auth_method=auth_method,
+                name=name.strip(),
+                scope_id=discovered_account,
+                credential_tenant_id=None,
+                credential_client_id=test_res.arn,
+                secret_ciphertext=b"",
+                secret_kid="session-only",
+                integration_config={
+                    "profile_name": profile_name,
+                    "role_arn": role_arn,
+                    "external_id": external_id,
+                    "access_key_id": access_key_id,
+                    "default_region": default_region,
+                    "session_only": True,
+                    **(child_integrations or {}),
+                },
+                last_validation={
+                    "services": [s.model_dump(mode="json") for s in test_res.services],
+                    "overall_status": test_res.overall_status,
+                    "warnings": [
+                        s.message
+                        for s in test_res.services
+                        if s.status != AwsServiceConnectivityState.SUCCESS and s.message
+                    ],
+                },
+                status=status_str,
+                last_validated_at=datetime.now(UTC),
+            )
+            get_session_secret_store().put(
+                owner_key, connection_id, secret_payload, {"record": session_record}
+            )
+            return to_aws_connection_response(session_record)
+
+        secret_store = VaultBackedSecretStore(self._settings)
+        ciphertext, kid = secret_store.encrypt_secret(secret_payload, connection_id, owner_key)
         record = StoredConnection(
             id=connection_id,
             owner_key=owner_key,
             provider="aws",
             auth_method=auth_method,
             name=name.strip(),
-            scope_id=test_res.account_id,
+            scope_id=discovered_account,
             credential_tenant_id=None,
             credential_client_id=test_res.arn,
             secret_ciphertext=ciphertext,
@@ -1092,6 +1186,7 @@ class ConnectionManager:
                 "external_id": external_id,
                 "access_key_id": access_key_id,
                 "default_region": default_region,
+                **(child_integrations or {}),
             },
             last_validation={
                 "services": [s.model_dump(mode="json") for s in test_res.services],
@@ -1120,6 +1215,29 @@ class ConnectionManager:
             arn=stored.credential_client_id,
         )
         return to_aws_connection_response(stored)
+
+    async def disconnect(self, owner_key: str, connection_id: str) -> CloudConnection:
+        """Disconnect an owned or session-only connection without losing saved config."""
+        if get_session_secret_store().delete(owner_key, connection_id):
+            return CloudConnection(
+                id=connection_id,
+                name="Session Connection",
+                provider=CloudProvider.AWS,
+                scope_id="disconnected",
+                display_name="Disconnected Session",
+                auth_method="session_only",
+                status="ready_to_connect",
+                is_live=False,
+                ownership="owned",
+            )
+        record = await self._owned(owner_key, connection_id)
+        record.status = "ready_to_connect"
+        record.last_validation = {
+            **(record.last_validation or {}),
+            "warnings": ["Disconnected by user; saved configuration retained."],
+        }
+        updated = await self._repo.update(record)
+        return self._view(updated)
 
     async def list_aws(self, owner_key: str) -> builtins.list[AwsConnectionResponse]:
         records = await self._repo.list(owner_key)

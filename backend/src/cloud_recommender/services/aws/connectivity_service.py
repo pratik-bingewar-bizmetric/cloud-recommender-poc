@@ -873,75 +873,77 @@ class AwsConnectivityService:
 
     async def test_connection(
         self,
-        account_id: str,
+        account_id: str | None = None,
         default_region: str = "eu-north-1",
-        auth_method: str = "profile",
+        auth_method: str = "access_keys",
         profile_name: str | None = None,
         role_arn: str | None = None,
         external_id: str | None = None,
         access_key_id: str | None = None,
         secret_access_key: str | None = None,
         session_token: str | None = None,
-        connection_name: str = "AWS Production",
+        connection_name: str = "AWS Connection",
         include_discovery: bool = True,
     ) -> AwsTestConnectionResponse:
-        """Validate credentials and probe 8 core AWS services without saving to database."""
-        _ = external_id
+        """Validate credentials and probe core AWS services without saving to database."""
         _ = connection_name
-        clean_account = self.auth_service.validate_account_id(account_id)
+        clean_account = self.auth_service.validate_account_id(account_id) if account_id else ""
         clean_region = self.auth_service.validate_region(default_region)
+        is_prod = os.environ.get("APP_ENV", "").strip().lower() in ("production", "prod")
 
-        # Resolve credentials
+        # Resolve credentials (never silently fall back to developer/ambient credentials)
         creds: AwsCredentials
+        role_base_creds: AwsCredentials | None = None
         if auth_method == "profile":
-            p_name = profile_name or "finops-dev"
-            parsed = self.auth_service.parse_profile_credentials(p_name)
-            ak = (
-                parsed.get("aws_access_key_id")
-                or access_key_id
-                or os.environ.get("AWS_ACCESS_KEY_ID", "")
-            )
-            sk = (
-                parsed.get("aws_secret_access_key")
-                or secret_access_key
-                or os.environ.get("AWS_SECRET_ACCESS_KEY", "")
-            )
-            st = (
-                parsed.get("aws_session_token")
-                or session_token
-                or os.environ.get("AWS_SESSION_TOKEN")
-            )
+            if is_prod:
+                raise AwsAuthenticationError(
+                    "Local AWS CLI profile authentication is disabled in production.",
+                    "PROFILE_DISABLED_IN_PRODUCTION",
+                )
+            if not profile_name:
+                raise AwsAuthenticationError(
+                    "Explicit AWS CLI profile name is required in development profile mode.",
+                    "MISSING_PROFILE_NAME",
+                )
+            parsed = self.auth_service.parse_profile_credentials(profile_name)
+            ak = parsed.get("aws_access_key_id", "")
+            sk = parsed.get("aws_secret_access_key", "")
+            st = parsed.get("aws_session_token")
             if not ak or not sk:
                 raise AwsAuthenticationError(
-                    f"AWS session credentials for profile '{p_name}' could not be resolved or the session has expired. "
-                    f"Please run 'aws login --profile {p_name}' in PowerShell to refresh your credentials.",
+                    f"AWS session credentials for profile '{profile_name}' could not be resolved or have expired.",
                     "AUTHENTICATION_EXPIRED",
                 )
             creds = AwsCredentials(
                 access_key_id=ak,
                 secret_access_key=sk,
                 session_token=st,
-                account_id=clean_account,
+                account_id=clean_account or parsed.get("account_id", ""),
                 auth_method="profile",
                 ca_bundle=parsed.get("ca_bundle"),
             )
         elif auth_method == "role_arn":
             if not role_arn:
                 raise AwsAuthenticationError(
-                    "IAM Role ARN is required for AssumeRole auth.", "MISSING_ROLE_ARN"
+                    "IAM Role ARN is required for Cross-Account AssumeRole auth.", "MISSING_ROLE_ARN"
                 )
-            base_ak = access_key_id or os.environ.get("AWS_ACCESS_KEY_ID", "AKIAIOSFODNN7EXAMPLE")
-            base_sk = secret_access_key or os.environ.get(
-                "AWS_SECRET_ACCESS_KEY", "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"
-            )
-            base_creds = AwsCredentials(
+            self.auth_service.validate_role_arn(role_arn)
+            base_ak = access_key_id or os.environ.get("AWS_BOOTSTRAP_ACCESS_KEY_ID", "")
+            base_sk = secret_access_key or os.environ.get("AWS_BOOTSTRAP_SECRET_ACCESS_KEY", "")
+            base_st = session_token or os.environ.get("AWS_BOOTSTRAP_SESSION_TOKEN")
+            if not base_ak or not base_sk:
+                raise AwsAuthenticationError(
+                    "Cross-account IAM Role mode requires a configured backend AWS bootstrap identity.",
+                    "ROLE_BOOTSTRAP_NOT_CONFIGURED",
+                )
+            role_base_creds = AwsCredentials(
                 access_key_id=base_ak,
                 secret_access_key=base_sk,
-                session_token=session_token,
-                account_id=clean_account,
+                session_token=base_st,
+                account_id=clean_account or role_arn.split(":")[4],
                 auth_method="role_arn",
             )
-            creds = base_creds
+            creds = role_base_creds
         else:
             if not access_key_id or not secret_access_key:
                 raise AwsAuthenticationError(
@@ -956,15 +958,27 @@ class AwsConnectivityService:
             )
 
         services_status: list[AwsServiceStatus] = []
-        verified_arn = f"arn:aws:iam::{clean_account}:caller"
+        verified_arn = f"arn:aws:iam::{clean_account}:caller" if clean_account else ""
 
         async with httpx.AsyncClient(**self._get_client_kwargs(creds)) as client:
+            if role_base_creds is not None and role_arn:
+                creds = await self.auth_service.assume_role(
+                    client,
+                    role_base_creds,
+                    role_arn=role_arn,
+                    external_id=external_id,
+                    region=clean_region,
+                )
+
             # 1. STS (Mandatory identity & account scope verification)
             sts_status, identity = await self.check_sts(client, creds, clean_region)
             services_status.append(sts_status)
             if identity:
                 verified_arn = identity.arn
-                if identity.account_id and identity.account_id != clean_account:
+                if not clean_account and identity.account_id:
+                    clean_account = identity.account_id
+                    creds.account_id = clean_account
+                elif identity.account_id and clean_account and identity.account_id != clean_account:
                     sts_status = AwsServiceStatus(
                         service="sts",
                         service_name="AWS STS",

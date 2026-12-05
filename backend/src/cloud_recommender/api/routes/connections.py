@@ -177,3 +177,70 @@ async def update_connection(
 async def delete_connection(connection_id: str, user: CurrentUser, manager: Manager) -> Response:
     await manager.delete(owner_key_for(user), connection_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post(
+    "/{connection_id}/disconnect",
+    response_model=CloudConnection,
+    summary="Disconnect an owned or session-only connection without losing saved configuration",
+)
+async def disconnect_connection(
+    connection_id: str, user: CurrentUser, manager: Manager
+) -> CloudConnection:
+    return await manager.disconnect(owner_key_for(user), connection_id)
+
+
+@router.get(
+    "/aws/bootstrap-status",
+    summary="Get AWS Cross-Account Role bootstrap readiness and generated External ID",
+)
+async def get_aws_bootstrap_status(
+    user: CurrentUser,
+    settings: Settings = Depends(get_settings),
+) -> dict[str, object]:
+    """Return whether Cross-Account IAM Role mode is configured (never returns secrets)."""
+    import os
+    import secrets
+
+    _ = user
+    is_prod = (settings.app_env or "").strip().lower() in ("production", "prod")
+    has_bootstrap = bool(
+        os.environ.get("AWS_BOOTSTRAP_ACCESS_KEY_ID")
+        and os.environ.get("AWS_BOOTSTRAP_SECRET_ACCESS_KEY")
+    )
+    return {
+        "role_mode_configured": has_bootstrap,
+        "bootstrap_identity_type": "iam_bootstrap_env" if has_bootstrap else None,
+        "generated_external_id": f"bizmetric-finops-{secrets.token_hex(12)}",
+        "cli_profile_allowed": not is_prod,
+    }
+
+
+@router.post(
+    "/aws/test",
+    summary="Test AWS credentials and independent service capabilities without persisting",
+)
+async def test_aws_connection_c1(
+    request: CreateConnectionRequest,
+    user: CurrentUser,
+) -> dict[str, object]:
+    """Validate AWS credentials via STS GetCallerIdentity and return capability checks."""
+    from cloud_recommender.services.aws.connectivity_service import get_aws_connectivity_service
+
+    _ = user
+    sk = request.aws_secret_access_key.get_secret_value() if request.aws_secret_access_key else ""
+    st = request.aws_session_token.get_secret_value() if request.aws_session_token else None
+    svc = get_aws_connectivity_service()
+    res = await svc.test_connection(
+        account_id=request.scope_id or request.aws_account_id or None,
+        default_region=request.aws_region or "eu-north-1",
+        auth_method=request.aws_auth_method or "access_keys",
+        profile_name=request.aws_profile,
+        role_arn=request.aws_role_arn,
+        external_id=request.aws_external_id,
+        access_key_id=request.aws_access_key_id,
+        secret_access_key=sk,
+        session_token=st,
+        connection_name=request.name,
+    )
+    return res.model_dump(mode="json")
