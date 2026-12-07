@@ -199,7 +199,9 @@ export const SectionCostWaste: React.FC<SectionCostWasteProps> = ({
               }`}
             >
               {monthlySpend !== null && (overview?.kpis.unpriced_resource_count ?? 0) === 0
-                ? "Catalog Estimate (Complete Scope)"
+                ? provider === "azure"
+                  ? "Catalog Estimate Only (Not Actual Billing)"
+                  : "Catalog Estimate (Complete Scope)"
                 : "Partial / Unpriced Scope"}
             </span>
           </div>

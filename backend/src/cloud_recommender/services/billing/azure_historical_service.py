@@ -131,6 +131,7 @@ class AzureHistoricalSummaryResponse(BaseModel):
     anomalies: list[SpendingAnomalyInsight] = Field(default_factory=list)
     breakdown_coverage: dict[str, Any] = Field(default_factory=dict)
     provider_subscription_total: float | None = None
+    provider_monthly_series: list[MonthlyBillingPoint] = Field(default_factory=list)
     provider_service_breakdown: list[ServiceBreakdownItem] = Field(default_factory=list)
     sync_state: dict[str, Any] = Field(default_factory=dict)
     record_count: int = 0
@@ -514,7 +515,7 @@ async def get_azure_historical_summary(
     owner_key: str,
     connection_id: str,
     subscription_id: str,
-    date_preset: DatePresetLiteral = "last_3_completed",
+    date_preset: DatePresetLiteral = "last_6_completed",
     start_month: str | None = None,
     end_month: str | None = None,
     arbitrary_daily_requested: bool = False,
@@ -532,6 +533,19 @@ async def get_azure_historical_summary(
         .order_by(AzureBillingSnapshotModel.billing_month.asc())
     )
     rows = list((await db.execute(stmt)).scalars().all())
+    effective_conn_id = connection_id
+    if not rows:
+        sub_stmt = (
+            select(AzureBillingSnapshotModel)
+            .where(
+                AzureBillingSnapshotModel.owner_key == owner_key,
+                AzureBillingSnapshotModel.subscription_id == subscription_id,
+            )
+            .order_by(AzureBillingSnapshotModel.billing_month.asc())
+        )
+        rows = list((await db.execute(sub_stmt)).scalars().all())
+        if rows:
+            effective_conn_id = rows[0].connection_id
 
     sync_stmt = select(AzureBillingSyncStateModel).where(
         AzureBillingSyncStateModel.owner_key == owner_key,
@@ -664,11 +678,12 @@ async def get_azure_historical_summary(
 
     # Query Historical Provider Billing service breakdown for the exact same month range
     svc_breakdown: list[ServiceBreakdownItem] = []
+    prov_monthly: list[MonthlyBillingPoint] = []
     prov_total: float | None = None
     if applied_start and applied_end:
         svc_stmt = select(AzureProviderBillingServiceModel).where(
             AzureProviderBillingServiceModel.owner_key == owner_key,
-            AzureProviderBillingServiceModel.connection_id == connection_id,
+            AzureProviderBillingServiceModel.connection_id == effective_conn_id,
             AzureProviderBillingServiceModel.subscription_id == subscription_id,
             AzureProviderBillingServiceModel.billing_month >= applied_start,
             AzureProviderBillingServiceModel.billing_month <= applied_end,
@@ -676,11 +691,13 @@ async def get_azure_historical_summary(
         svc_rows = list((await db.execute(svc_stmt)).scalars().all())
         if svc_rows:
             by_svc: dict[tuple[str, str], float] = {}
+            by_month_prov: dict[str, float] = {}
             prov_sum = Decimal("0")
             for sr in svc_rows:
                 prov_sum += sr.actual_cost
                 key = (sr.service_family, sr.service_name)
                 by_svc[key] = by_svc.get(key, 0.0) + float(sr.actual_cost)
+                by_month_prov[sr.billing_month] = by_month_prov.get(sr.billing_month, 0.0) + float(sr.actual_cost)
             prov_total = float(prov_sum)
             svc_breakdown = [
                 ServiceBreakdownItem(
@@ -692,6 +709,26 @@ async def get_azure_historical_summary(
                 )
                 for (fam, sn), val in sorted(by_svc.items(), key=lambda kv: kv[1], reverse=True)
             ]
+            sorted_months = sorted(by_month_prov.keys())
+            for idx_m, ym in enumerate(sorted_months):
+                m_cost = round(by_month_prov[ym], 6)
+                prev_m = by_month_prov[sorted_months[idx_m - 1]] if idx_m > 0 else None
+                m_delta = (m_cost - prev_m) if prev_m is not None else None
+                m_pct = ((m_delta / prev_m) * 100.0) if (m_delta is not None and prev_m) else None
+                prov_monthly.append(
+                    MonthlyBillingPoint(
+                        billing_month=ym,
+                        label=_month_label(ym),
+                        billing_period_start=f"{ym}-01",
+                        billing_period_end=_next_month_start(ym),
+                        actual_cost=m_cost,
+                        currency=svc_rows[0].currency,
+                        is_partial_period=False,
+                        mom_delta=round(m_delta, 4) if m_delta is not None else None,
+                        mom_pct=round(m_pct, 2) if m_pct is not None else None,
+                        data_source="Azure Historical Billing",
+                    )
+                )
 
     return AzureHistoricalSummaryResponse(
         connection_id=connection_id,
@@ -737,6 +774,7 @@ async def get_azure_historical_summary(
             ),
         },
         provider_subscription_total=prov_total,
+        provider_monthly_series=prov_monthly,
         provider_service_breakdown=svc_breakdown,
         sync_state=sync_state,
         record_count=len(series),
@@ -749,7 +787,7 @@ async def analyze_azure_spending_with_ai(
     owner_key: str,
     connection_id: str,
     subscription_id: str,
-    date_preset: DatePresetLiteral = "last_3_completed",
+    date_preset: DatePresetLiteral = "last_6_completed",
     start_month: str | None = None,
     end_month: str | None = None,
     approved: bool = False,
@@ -833,6 +871,8 @@ async def analyze_azure_spending_with_ai(
                 "period": f"{summary.applied_start_month} to {summary.applied_end_month}",
                 "currency": summary.currency,
                 "total_actual_cost": summary.total_actual_cost,
+                "provider_subscription_total": summary.provider_subscription_total,
+                "provider_service_breakdown": [s.model_dump() for s in summary.provider_service_breakdown[:12]],
                 "average_completed_monthly_cost": summary.average_completed_monthly_cost,
                 "highest_month": summary.highest_month.model_dump() if summary.highest_month else None,
                 "lowest_month": summary.lowest_month.model_dump() if summary.lowest_month else None,

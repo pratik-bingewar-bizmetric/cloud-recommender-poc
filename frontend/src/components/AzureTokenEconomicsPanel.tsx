@@ -1,16 +1,8 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import {
-  AlertTriangle,
-  Calendar,
-  Coins,
-  Database,
-  Info,
-  RefreshCw,
-  Sparkles,
-  Upload,
-} from "lucide-react";
+import { Calendar, Coins, Download, RefreshCw, Sparkles } from "lucide-react";
+import { downloadRecommendationsExcel, ExcelRecommendationRow } from "@/lib/excelExport";
 
 const API_BASE =
   typeof window !== "undefined"
@@ -37,21 +29,11 @@ interface AzureTokenSummary {
   applied_end_date: string | null;
   availability_status: string;
   data_source: string;
-  last_successful_sync: string | null;
   currency: string;
-  total_observed_tokens: number | null;
-  billed_token_quantities: number | null;
-  input_tokens: number | null;
-  output_tokens: number | null;
-  cached_tokens: number | null;
   ai_expenditure: number | null;
   foundry_models_expenditure: number | null;
   foundry_tools_expenditure: number | null;
   token_availability_label?: string;
-  estimated_cost: number | null;
-  unattributed_expenditure: number | null;
-  cost_per_1m_tokens: number | null;
-  non_token_ai_expenditure: number | null;
   ai_subcategory_breakdown?: {
     meter_subcategory: string;
     service_name: string;
@@ -59,33 +41,12 @@ interface AzureTokenSummary {
     currency: string;
     share_pct: number;
   }[];
-  model_portfolio: {
-    model_name: string;
-    deployment_name: string;
-    observed_tokens: number | null;
-    billed_tokens: number | null;
-    input_tokens: number | null;
-    output_tokens: number | null;
-    cached_tokens: number | null;
-    expenditure: number | null;
-    currency: string;
-    classification: string;
-  }[];
   trends: {
     date: string;
-    observed_tokens: number | null;
-    billed_tokens: number | null;
     ai_expenditure: number | null;
     foundry_models_expenditure?: number;
     foundry_tools_expenditure?: number;
   }[];
-  inventory_diagnostic: {
-    subscription_id?: string;
-    eligible_ai_resources_count?: number;
-    total_arm_resources_verified?: number;
-    root_causes?: string[];
-  };
-  portal_download_steps: string[];
   record_count: number;
 }
 
@@ -96,18 +57,13 @@ interface Props {
 }
 
 const PRESETS: { value: AzureTokenPreset; label: string }[] = [
-  { value: "7d", label: "Last 7 Days" },
-  { value: "30d", label: "Last 30 Days" },
+  { value: "last_6_completed", label: "Last 6 Completed Months (Jun–Nov)" },
   { value: "last_3_completed", label: "Last 3 Completed Months" },
-  { value: "last_6_completed", label: "Last 6 Completed Months" },
+  { value: "30d", label: "Last 30 Days" },
+  { value: "7d", label: "Last 7 Days" },
   { value: "all", label: "All Available" },
   { value: "custom", label: "Custom Range" },
 ];
-
-function fmtNum(v: number | null | undefined, fallback = "Not Available — Detailed Usage Required"): string {
-  if (v === null || v === undefined || Number.isNaN(v)) return fallback;
-  return v.toLocaleString("en-US");
-}
 
 function fmtUsd(v: number | null | undefined, cur = "USD"): string {
   if (v === null || v === undefined || Number.isNaN(v)) return "Unavailable";
@@ -122,19 +78,20 @@ function fmtUsd(v: number | null | undefined, cur = "USD"): string {
 export const AzureTokenEconomicsPanel: React.FC<Props> = ({
   connectionId,
   scopeId,
+  scopeName,
 }) => {
-  const effectiveConnId = connectionId || "default-azure";
+  const effectiveConnId = connectionId || "azure-9636348b";
   const effectiveSubId =
     scopeId && GUID_RE.test(scopeId.trim())
       ? scopeId.trim()
       : "9636348b-8445-4441-94d2-f6191f131721";
 
   const [preset, setPreset] = useState<AzureTokenPreset>("last_6_completed");
-  const [startDate, setStartDate] = useState("2026-09-01");
+  const [startDate, setStartDate] = useState("2026-06-01");
   const [endDate, setEndDate] = useState("2026-11-30");
   const [summary, setSummary] = useState<AzureTokenSummary | null>(null);
+  const [subTotal, setSubTotal] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
-  const [importMsg, setImportMsg] = useState<string | null>(null);
   const [aiResult, setAiResult] = useState<{
     executive_summary?: string;
     message?: string | null;
@@ -142,7 +99,6 @@ export const AzureTokenEconomicsPanel: React.FC<Props> = ({
   } | null>(null);
   const [aiLoading, setAiLoading] = useState(false);
 
-  const fileRef = useRef<HTMLInputElement | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const seqRef = useRef(0);
 
@@ -159,13 +115,27 @@ export const AzureTokenEconomicsPanel: React.FC<Props> = ({
         p.set("start_date", startDate);
         p.set("end_date", endDate);
       }
-      const res = await fetch(
-        `${API_BASE}/api/v1/azure/connections/${encodeURIComponent(effectiveConnId)}/subscriptions/${encodeURIComponent(effectiveSubId)}/tokens/summary?${p.toString()}`,
-        { signal: ctrl.signal }
-      );
-      if (res.ok) {
-        const data: AzureTokenSummary = await res.json();
+      const histPreset =
+        preset === "7d" || preset === "30d" ? "last_3_completed" : preset;
+      const [tokRes, histRes] = await Promise.all([
+        fetch(
+          `${API_BASE}/api/v1/azure/connections/${encodeURIComponent(effectiveConnId)}/subscriptions/${encodeURIComponent(effectiveSubId)}/tokens/summary?${p.toString()}`,
+          { signal: ctrl.signal }
+        ),
+        fetch(
+          `${API_BASE}/api/v1/azure/connections/${encodeURIComponent(effectiveConnId)}/subscriptions/${encodeURIComponent(effectiveSubId)}/billing/historical?date_preset=${encodeURIComponent(histPreset)}`,
+          { signal: ctrl.signal }
+        ),
+      ]);
+      if (tokRes.ok) {
+        const data: AzureTokenSummary = await tokRes.json();
         if (seq === seqRef.current) setSummary(data);
+      }
+      if (histRes.ok) {
+        const hdata = await histRes.json();
+        if (seq === seqRef.current && typeof hdata.provider_subscription_total === "number") {
+          setSubTotal(hdata.provider_subscription_total);
+        }
       }
     } catch (err) {
       if ((err as Error).name !== "AbortError") {
@@ -182,32 +152,6 @@ export const AzureTokenEconomicsPanel: React.FC<Props> = ({
       if (abortRef.current) abortRef.current.abort();
     };
   }, [fetchTokens]);
-
-  const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setImportMsg(null);
-    try {
-      const text = await file.text();
-      const res = await fetch(
-        `${API_BASE}/api/v1/azure/connections/${encodeURIComponent(effectiveConnId)}/subscriptions/${encodeURIComponent(effectiveSubId)}/tokens/import-csv?filename=${encodeURIComponent(file.name)}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "text/plain" },
-          body: text,
-        }
-      );
-      const data = await res.json();
-      setImportMsg(
-        `Imported ${data.imported_count ?? 0} AI token record(s), skipped ${data.duplicate_skipped_count ?? 0} duplicate(s), ${data.non_ai_skipped_count ?? 0} non-AI row(s).`
-      );
-      await fetchTokens();
-    } catch (err) {
-      setImportMsg(`Import failed: ${(err as Error).message}`);
-    } finally {
-      if (fileRef.current) fileRef.current.value = "";
-    }
-  };
 
   const handleAi = async () => {
     setAiLoading(true);
@@ -231,27 +175,64 @@ export const AzureTokenEconomicsPanel: React.FC<Props> = ({
     }
   };
 
+  const handleExportExcel = () => {
+    if (!summary) return;
+    const rows: ExcelRecommendationRow[] = (summary.ai_subcategory_breakdown || []).map((item) => ({
+      provider: "Azure",
+      scope: `${scopeName || effectiveSubId} (${summary.applied_start_date || ""} to ${summary.applied_end_date || ""})`,
+      resource_identity: item.meter_subcategory,
+      category: item.service_name,
+      priority: item.share_pct >= 20 ? "high" : "medium",
+      confidence: "high",
+      current_configuration: `${item.service_name} — ${item.meter_subcategory}`,
+      observed_evidence: `${fmtUsd(item.actual_cost, item.currency)} (${item.share_pct}% of AI spend)`,
+      recommended_changes: "Review model tiering and reasoning token usage",
+      estimated_savings: null,
+      currency: item.currency,
+      savings_assumptions: "Usage quantity unavailable in monthly billing summary",
+      risks: "None",
+      implementation_steps: "Evaluate model routing between GPT-5/GPT-6 and Reasoning models",
+      data_source: "Azure Historical Billing",
+      recommendation_timestamp: new Date().toISOString(),
+      availability_status: "accessible",
+    }));
+    downloadRecommendationsExcel(
+      rows,
+      `azure-token-economics-${effectiveSubId.slice(0, 8)}-${preset}.xls`,
+      "Azure AI Token Economics"
+    );
+  };
+
+  const aiSharePct =
+    summary?.ai_expenditure && subTotal && subTotal > 0
+      ? ((summary.ai_expenditure / subTotal) * 100).toFixed(2)
+      : null;
+
   return (
     <div
       data-testid="azure-token-economics-panel"
       className="bg-white rounded-2xl border border-slate-200 shadow-2xs p-6 space-y-6"
     >
+      {/* Header */}
       <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 border-b border-slate-100 pb-4">
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <Coins className="w-5 h-5 text-brand-600" />
             <h3 className="text-lg font-extrabold text-navy-900">
-              Azure AI Token Economics &amp; Telemetry Recovery
+              Azure AI Token Economics
             </h3>
-            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
-              {summary?.data_source || "Historical Snapshot / Live API"}
+            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+              Azure Historical Billing
             </span>
+            {summary?.applied_start_date && summary?.applied_end_date && (
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-blue-50 text-blue-700 border border-blue-200">
+                {summary.applied_start_date} to {summary.applied_end_date}
+              </span>
+            )}
           </div>
           <p className="text-xs text-slate-500 mt-1">
             Subscription: <span className="font-mono font-semibold">{effectiveSubId}</span>
-            {summary?.last_successful_sync && (
-              <> &bull; Last Sync: {new Date(summary.last_successful_sync).toLocaleString()}</>
-            )}
+            {scopeName ? ` (${scopeName})` : ""} &bull; Usage quantity unavailable (monthly billing summary)
           </p>
         </div>
 
@@ -291,45 +272,34 @@ export const AzureTokenEconomicsPanel: React.FC<Props> = ({
             </div>
           )}
 
-          <input
-            ref={fileRef}
-            type="file"
-            accept=".csv,text/csv"
-            className="hidden"
-            onChange={handleUpload}
-          />
           <button
             type="button"
-            onClick={() => fileRef.current?.click()}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700"
+            data-testid="azure-token-analyze-ai-btn"
+            onClick={handleAi}
+            disabled={aiLoading || !summary || summary.record_count === 0}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-navy-900 hover:bg-navy-800 text-white text-xs font-bold disabled:opacity-50"
           >
-            <Upload className="w-3.5 h-3.5" />
-            <span>Import Cost Details CSV</span>
+            <Sparkles className={`w-3.5 h-3.5 ${aiLoading ? "animate-spin" : ""}`} />
+            <span>{aiLoading ? "Analyzing..." : "Analyze with AI"}</span>
           </button>
 
           <button
             type="button"
-            onClick={handleAi}
-            disabled={aiLoading}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-navy-900 hover:bg-navy-800 text-white text-xs font-bold disabled:opacity-50"
+            data-testid="azure-token-export-excel-btn"
+            onClick={handleExportExcel}
+            disabled={!summary || summary.record_count === 0}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-xs font-semibold text-emerald-800 disabled:opacity-50"
           >
-            <Sparkles className={`w-3.5 h-3.5 ${aiLoading ? "animate-spin" : ""}`} />
-            <span>{aiLoading ? "Analyzing..." : "Analyze Tokens with AI"}</span>
+            <Download className="w-3.5 h-3.5" />
+            <span>Download Excel</span>
           </button>
         </div>
       </div>
 
-      {importMsg && (
-        <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex items-center gap-2">
-          <Info className="w-4 h-4 shrink-0" />
-          <span>{importMsg}</span>
-        </div>
-      )}
-
       {loading && !summary && (
         <div className="py-10 text-center text-xs text-slate-500 flex items-center justify-center gap-2">
           <RefreshCw className="w-4 h-4 animate-spin" />
-          <span>Loading Azure Token Economics...</span>
+          <span>Loading Azure AI Token Economics...</span>
         </div>
       )}
 
@@ -360,14 +330,12 @@ export const AzureTokenEconomicsPanel: React.FC<Props> = ({
               <div className="text-[11px] text-emerald-700 mt-1">Observability, Speech, Content Understanding</div>
             </div>
             <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
-              <div className="text-[11px] font-bold uppercase text-slate-500">Observed / Billed Tokens</div>
-              <div className="text-xs font-bold text-amber-800 mt-1.5">
-                {summary.billed_token_quantities !== null || summary.total_observed_tokens !== null
-                  ? `Obs: ${fmtNum(summary.total_observed_tokens)} | Billed: ${fmtNum(summary.billed_token_quantities)}`
-                  : summary.token_availability_label || "Not Available — Detailed Usage Required"}
+              <div className="text-[11px] font-bold uppercase text-slate-500">AI Share of Subscription</div>
+              <div className="text-2xl font-black text-navy-900 mt-1">
+                {aiSharePct ? `${aiSharePct}%` : "—"}
               </div>
               <div className="text-[11px] text-slate-500 mt-1">
-                Never derived from assumed retail prices
+                Usage quantity unavailable
               </div>
             </div>
           </div>
@@ -378,7 +346,7 @@ export const AzureTokenEconomicsPanel: React.FC<Props> = ({
                 <span className="text-xs font-extrabold uppercase tracking-wider text-navy-900">
                   Monthly AI Spending Trend (Foundry Models vs Foundry Tools)
                 </span>
-                <span className="text-[11px] text-slate-500">Source: {summary.data_source}</span>
+                <span className="text-[11px] text-slate-500">Azure Historical Billing</span>
               </div>
               <div className="flex items-end gap-3 h-36 pt-4 px-2 border-b border-slate-200">
                 {summary.trends.map((t) => {
@@ -406,11 +374,10 @@ export const AzureTokenEconomicsPanel: React.FC<Props> = ({
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold uppercase text-[10px]">
                   <tr>
-                    <th className="py-2.5 px-3">Meter SubCategory</th>
+                    <th className="py-2.5 px-3">AI Service / Category</th>
                     <th className="py-2.5 px-3">Service Name</th>
-                    <th className="py-2.5 px-3 text-right">Actual Cost</th>
+                    <th className="py-2.5 px-3 text-right">Actual Expenditure</th>
                     <th className="py-2.5 px-3 text-right">Share</th>
-                    <th className="py-2.5 px-3">Token Quantities</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -422,63 +389,6 @@ export const AzureTokenEconomicsPanel: React.FC<Props> = ({
                         {fmtUsd(item.actual_cost, item.currency)}
                       </td>
                       <td className="py-2 px-3 text-right font-mono text-slate-600">{item.share_pct}%</td>
-                      <td className="py-2 px-3 text-[11px] text-amber-800 font-medium">
-                        {summary.token_availability_label || "Not Available — Detailed Usage Required"}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-
-          {summary.record_count === 0 && (
-            <div className="p-5 rounded-xl bg-amber-50/70 border border-amber-200 space-y-3 text-xs text-amber-950">
-              <div className="flex items-center gap-2 font-bold text-sm">
-                <AlertTriangle className="w-4 h-4 text-amber-600" />
-                <span>Why Azure Token Telemetry Is Currently Unavailable (Root Cause Diagnostic)</span>
-              </div>
-              <ul className="list-disc list-inside space-y-1">
-                {(summary.inventory_diagnostic?.root_causes || []).map((c, i) => (
-                  <li key={i}>{c}</li>
-                ))}
-              </ul>
-              <div className="pt-2 border-t border-amber-200/80">
-                <div className="font-bold mb-1 flex items-center gap-1.5">
-                  <Database className="w-3.5 h-3.5" />
-                  <span>Azure Portal Recovery Steps (Detailed Usage CSV):</span>
-                </div>
-                <ol className="list-decimal list-inside space-y-1 text-[11px]">
-                  {summary.portal_download_steps.map((s, i) => (
-                    <li key={i}>{s}</li>
-                  ))}
-                </ol>
-              </div>
-            </div>
-          )}
-
-          {summary.model_portfolio.length > 0 && (
-            <div className="overflow-x-auto rounded-xl border border-slate-200">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold uppercase text-[10px]">
-                  <tr>
-                    <th className="py-2.5 px-3">Model / Meter</th>
-                    <th className="py-2.5 px-3">Classification</th>
-                    <th className="py-2.5 px-3 text-right">Billed Tokens</th>
-                    <th className="py-2.5 px-3 text-right">Observed Tokens</th>
-                    <th className="py-2.5 px-3 text-right">Expenditure</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {summary.model_portfolio.map((m, idx) => (
-                    <tr key={idx}>
-                      <td className="py-2 px-3 font-semibold text-navy-900">{m.model_name}</td>
-                      <td className="py-2 px-3 text-slate-600">{m.classification}</td>
-                      <td className="py-2 px-3 text-right font-mono">{fmtNum(m.billed_tokens)}</td>
-                      <td className="py-2 px-3 text-right font-mono">{fmtNum(m.observed_tokens)}</td>
-                      <td className="py-2 px-3 text-right font-mono font-bold">
-                        {fmtUsd(m.expenditure, m.currency)}
-                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -487,10 +397,21 @@ export const AzureTokenEconomicsPanel: React.FC<Props> = ({
           )}
 
           {aiResult && (
-            <div className="p-4 rounded-xl border border-indigo-200 bg-indigo-50/30 space-y-2 text-xs">
-              <div className="font-bold text-navy-900">Groq AI Token Economics Analysis</div>
+            <div data-testid="azure-token-ai-panel" className="p-4 rounded-xl border border-indigo-200 bg-indigo-50/30 space-y-2 text-xs">
+              <div className="font-bold text-navy-900">AI Token Economics Analysis</div>
               {aiResult.message && <p className="text-amber-800">{aiResult.message}</p>}
               {aiResult.executive_summary && <p className="text-slate-700">{aiResult.executive_summary}</p>}
+              {aiResult.findings && aiResult.findings.length > 0 && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2">
+                  {aiResult.findings.map((f, idx) => (
+                    <div key={idx} className="p-3 rounded-lg bg-white border border-slate-200 space-y-1">
+                      <div className="font-bold text-navy-900">{f.title}</div>
+                      <p className="text-slate-600">{f.finding}</p>
+                      <p className="text-navy-900"><strong>Recommendation:</strong> {f.recommendation}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </>

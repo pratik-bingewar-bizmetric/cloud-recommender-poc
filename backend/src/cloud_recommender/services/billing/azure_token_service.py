@@ -403,6 +403,16 @@ async def get_azure_token_summary(
         .order_by(AzureTokenTelemetryModel.usage_date.asc())
     )
     rows = list((await db.execute(stmt)).scalars().all())
+    if not rows:
+        sub_stmt = (
+            select(AzureTokenTelemetryModel)
+            .where(
+                AzureTokenTelemetryModel.owner_key == owner_key,
+                AzureTokenTelemetryModel.subscription_id == subscription_id,
+            )
+            .order_by(AzureTokenTelemetryModel.usage_date.asc())
+        )
+        rows = list((await db.execute(sub_stmt)).scalars().all())
 
     portal_steps = [
         "Open Azure Portal -> Cost Management + Billing -> Subscriptions -> Microsoft Azure India (9636348b-8445-4441-94d2-f6191f131721).",

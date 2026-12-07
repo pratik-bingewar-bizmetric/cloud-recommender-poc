@@ -2132,7 +2132,6 @@ export const SectionTokenEconomics: React.FC<SectionTokenEconomicsProps> = (prop
           scopeId={props.scopeId}
           scopeName={props.scopeName}
         />
-        <GenericTokenEconomics {...props} />
       </div>
     );
   }
