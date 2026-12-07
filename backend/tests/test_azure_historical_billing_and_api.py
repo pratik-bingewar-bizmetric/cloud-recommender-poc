@@ -8,10 +8,11 @@ from decimal import Decimal
 import httpx
 import pytest
 from sqlalchemy import delete
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.pool import NullPool
 
-from cloud_recommender.core.config import Settings
+from cloud_recommender.core.config import Settings, get_settings
 from cloud_recommender.db.models import AzureBillingSnapshotModel, AzureBillingSyncStateModel
-from cloud_recommender.db.session import get_session_factory
 from cloud_recommender.services.azure_live.credentials import AzureToken
 from cloud_recommender.services.azure_live.data_service import API_COST, AzureLiveDataService
 from cloud_recommender.services.azure_live.session_store import AzureSession
@@ -84,7 +85,8 @@ def test_csv_importer_classifies_13_records_and_requires_subscription() -> None:
 
 @pytest.mark.asyncio
 async def test_db_persistence_date_filters_isolation_and_sync_failure_preservation() -> None:
-    db = get_session_factory()()
+    engine = create_async_engine(get_settings().database_url, poolclass=NullPool)
+    db = async_sessionmaker(engine, expire_on_commit=False)()
     await ensure_azure_billing_tables(db)
     test_owner = "test-owner-c-azure-billing"
     try:
@@ -179,6 +181,7 @@ async def test_db_persistence_date_filters_isolation_and_sync_failure_preservati
         )
         await db.commit()
         await db.close()
+        await engine.dispose()
 
 
 @pytest.mark.asyncio
@@ -236,3 +239,68 @@ async def test_official_cost_management_api_2026_06_01_pagination_and_429() -> N
     res_429 = await svc_429.cost_query(SUB_A, from_date="2026-09-01", to_date="2026-11-30")
     assert res_429.http_status == 429
     assert res_429.retry_after_seconds == 42
+
+
+@pytest.mark.asyncio
+async def test_june_to_november_reconciles_to_4129_49_and_token_csv_import() -> None:
+    from cloud_recommender.db.models import AzureTokenTelemetryModel
+    from cloud_recommender.services.billing.azure_token_service import (
+        ensure_azure_token_table,
+        get_azure_token_summary,
+        import_cost_details_csv_for_tokens,
+    )
+
+    engine = create_async_engine(get_settings().database_url, poolclass=NullPool)
+    db = async_sessionmaker(engine, expire_on_commit=False)()
+    await ensure_azure_billing_tables(db)
+    await ensure_azure_token_table(db)
+    test_owner = "test-owner-c-azure-token"
+    token_csv = """Date,SubscriptionId,ResourceId,MeterCategory,MeterName,UnitOfMeasure,Quantity,CostInBillingCurrency,Currency,AdditionalInfo
+2026-10-01,9636348b-8445-4441-94d2-f6191f131721,/subscriptions/9636348b-8445-4441-94d2-f6191f131721/resourceGroups/rg-ai/providers/Microsoft.CognitiveServices/accounts/aoai-1,Cognitive Services,gpt-4o-mini Input Tokens,1K Tokens,150,0.0225,USD,gpt-4o-mini
+2026-10-01,9636348b-8445-4441-94d2-f6191f131721,/subscriptions/9636348b-8445-4441-94d2-f6191f131721/resourceGroups/rg-ai/providers/Microsoft.CognitiveServices/accounts/aoai-1,Cognitive Services,gpt-4o-mini Output Tokens,1K Tokens,50,0.0300,USD,gpt-4o-mini
+2026-10-01,9636348b-8445-4441-94d2-f6191f131721,/subscriptions/9636348b-8445-4441-94d2-f6191f131721/resourceGroups/rg-ai/providers/Microsoft.CognitiveServices/accounts/aoai-1,Cognitive Services,Provisioned Managed Throughput Unit,1 Hour,10,20.00,USD,PTU
+"""
+    try:
+        await db.execute(
+            delete(AzureBillingSnapshotModel).where(AzureBillingSnapshotModel.owner_key == test_owner)
+        )
+        await db.execute(
+            delete(AzureTokenTelemetryModel).where(AzureTokenTelemetryModel.owner_key == test_owner)
+        )
+        await db.commit()
+
+        await import_csv_to_db(
+            db, csv_text=SAMPLE_CSV, owner_key=test_owner, connection_id="conn-a", subscription_id=SUB_A
+        )
+        s6 = await get_azure_historical_summary(
+            db, owner_key=test_owner, connection_id="conn-a", subscription_id=SUB_A, date_preset="last_6_completed"
+        )
+        assert s6.total_actual_cost == pytest.approx(4129.491281964643, rel=1e-9)
+
+        imp_tok = await import_cost_details_csv_for_tokens(
+            db, csv_text=token_csv, owner_key=test_owner, connection_id="conn-a", subscription_id=SUB_A
+        )
+        assert imp_tok["imported_count"] == 3
+        dup_tok = await import_cost_details_csv_for_tokens(
+            db, csv_text=token_csv, owner_key=test_owner, connection_id="conn-a", subscription_id=SUB_A
+        )
+        assert dup_tok["duplicate_skipped_count"] == 3
+
+        tok_sum = await get_azure_token_summary(
+            db, owner_key=test_owner, connection_id="conn-a", subscription_id=SUB_A, date_preset="last_3_completed"
+        )
+        assert tok_sum.total_observed_tokens is None
+        assert tok_sum.billed_token_quantities == 200_000
+        assert tok_sum.input_tokens == 150_000
+        assert tok_sum.output_tokens == 50_000
+        assert tok_sum.non_token_ai_expenditure == pytest.approx(20.0, rel=1e-6)
+    finally:
+        await db.execute(
+            delete(AzureBillingSnapshotModel).where(AzureBillingSnapshotModel.owner_key == test_owner)
+        )
+        await db.execute(
+            delete(AzureTokenTelemetryModel).where(AzureTokenTelemetryModel.owner_key == test_owner)
+        )
+        await db.commit()
+        await db.close()
+        await engine.dispose()

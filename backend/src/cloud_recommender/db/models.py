@@ -2783,3 +2783,54 @@ class AzureBillingSyncStateModel(Base):
     last_http_status: Mapped[int | None] = mapped_column(Integer, nullable=True)
     last_error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
     retry_after_seconds: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
+class AzureTokenTelemetryModel(Base):
+    """Idempotent Azure Token Economics store (Azure Monitor telemetry & Cost Details billed tokens)."""
+
+    __tablename__ = "azure_token_telemetry"
+    __table_args__ = (
+        UniqueConstraint(
+            "owner_key",
+            "connection_id",
+            "subscription_id",
+            "resource_id",
+            "meter_id",
+            "deployment_name",
+            "period_start",
+            "period_end",
+            "granularity",
+            "data_source",
+            name="uq_azure_token_telemetry_key",
+        ),
+        Index("ix_azure_token_sub_date", "subscription_id", "usage_date"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
+    owner_key: Mapped[str] = mapped_column(String(140), nullable=False, index=True)
+    connection_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    subscription_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    resource_id: Mapped[str] = mapped_column(String(512), nullable=False, default="")
+    resource_name: Mapped[str] = mapped_column(String(200), nullable=False, default="")
+    model_name: Mapped[str] = mapped_column(String(120), nullable=False, default="")
+    deployment_name: Mapped[str] = mapped_column(String(120), nullable=False, default="")
+    meter_id: Mapped[str] = mapped_column(String(120), nullable=False, default="")
+    meter_name: Mapped[str] = mapped_column(String(200), nullable=False, default="")
+    unit_of_measure: Mapped[str] = mapped_column(String(64), nullable=False, default="")
+    period_start: Mapped[str] = mapped_column(String(32), nullable=False)
+    period_end: Mapped[str] = mapped_column(String(32), nullable=False)
+    usage_date: Mapped[str] = mapped_column(String(16), nullable=False)
+    granularity: Mapped[str] = mapped_column(String(16), nullable=False, default="Daily")
+    classification: Mapped[str] = mapped_column(
+        String(48), nullable=False, default="billed_token_quantities"
+    )
+    input_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    output_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    cached_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    total_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    billed_quantity: Mapped[Decimal | None] = mapped_column(Numeric(24, 6), nullable=True)
+    expenditure: Mapped[Decimal | None] = mapped_column(Numeric(24, 12), nullable=True)
+    currency: Mapped[str] = mapped_column(String(12), nullable=False, default="USD")
+    data_source: Mapped[str] = mapped_column(String(64), nullable=False, default="Cost Details CSV")
+    source_checksum: Mapped[str] = mapped_column(String(64), nullable=False, default="")
+    import_timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

@@ -695,6 +695,15 @@ Every tracked capability is evaluated against the following strict status defini
 - **Live Blocker Investigation:** Verified `CATALOG_OFFLINE_MODE=true` and missing `AZURE_CLIENT_SECRET` (with no saved `azure` connection in `cloud_connections`) prevent Entra token acquisition in the current local environment. Exports API `RBACAccessDenied` does not disable Query API `2026-06-01`.
 - **Verification:** `ruff check` (0), `pytest tests/test_azure_historical_billing_and_api.py` (**3/3 passed**), frontend `tsc --noEmit` (0), `next lint` (0), `25/25` frontend suites, and `1440x900` Chrome Playwright acceptance (`$675.45` default -> `$6,771.63` all, `0` HTTP 5xx). See `docs/AZURE_HISTORICAL_BILLING_AND_LIVE_API_REPORT.md`.
 
+---
+
+## 20. Azure Live Connection, SP Auth & Token Economics Recovery (7 December 2026)
+
+- **Entra SP Auth (`azure.identity.ClientSecretCredential`):** Wired `ClientSecretCredential` (no `DefaultAzureCredential` or CLI fallback) in `services/azure_live/credentials.py`. Live test of `.env` SP `1dc51b34-ba35-46c9-8f2a-71930fa5e9a7` failed with `AADSTS7000215: Invalid client secret provided`; `backend/.env` also has `CATALOG_OFFLINE_MODE=true`.
+- **CLI Diagnostic Fallback (`9636348b-8445-4441-94d2-f6191f131721`):** `GET /subscriptions` (`200 OK`, Enabled) and `GET .../resources` (`200 OK`, `21` resources, `0` CognitiveServices/OpenAI/Foundry resources). Live `POST .../Microsoft.CostManagement/query?api-version=2026-06-01` returned **HTTP `401 RBACAccessDenied`** (`x-ms-request-id: 5a06bb36-0c35-464a-b7f9-4879182dd648`).
+- **Historical Reconciliation & Token Recovery:** Corrected June–Nov 2026 total to **USD 4,129.49** (`4129.491281964643`). Added `AzureTokenTelemetryModel` (`azure_token_telemetry`), `services/billing/azure_token_service.py`, `/tokens/summary`, `/tokens/import-csv`, `/tokens/analyze-ai`, `AzureTokenEconomicsPanel.tsx` (in `SectionTokenEconomics.tsx`), and removed obsolete `Pricing: not evaluated` badge from `TopNav.tsx`.
+- **Verification:** `ruff check` (0), `pytest tests/test_azure_historical_billing_and_api.py` (**4/4 passed**), `tsc --noEmit` (0), `next lint` (0), `25/25` frontend suites, and live `GET /tokens/summary` (`200 OK`). See `docs/AZURE_LIVE_CONNECTION_AND_TOKEN_RECOVERY_REPORT.md`.
+
 
 
 - **PostgreSQL Persistence & Migration:** Applied Alembic `2026_12_03_0013` (`aws_database_resources` and `aws_database_recovery_points`, reusing `aws_observability_metric_points` for CloudWatch metrics).
@@ -744,5 +753,14 @@ Every tracked capability is evaluated against the following strict status defini
 - **Dynamic Date Filters, Groq AI & Dashboard UI:** Added `/billing/historical`, `/billing/sync`, `/billing/analyze-ai` in `api/routes/azure_live.py` and `AzureHistoricalBillingPanel.tsx` inside `SectionCostWaste.tsx` (default `last_3_completed` = `USD 675.45`, half-open intervals, chronological sorting, AbortController stale-response guard, anomaly insights, Excel export, and explicit `Analyze Spending with AI` with Token Economics boundary preserved).
 - **Live Blocker Investigation:** Verified `CATALOG_OFFLINE_MODE=true` and missing `AZURE_CLIENT_SECRET` (with no saved `azure` connection in `cloud_connections`) prevent Entra token acquisition in the current local environment. Exports API `RBACAccessDenied` does not disable Query API `2026-06-01`.
 - **Verification:** `ruff check` (0), `pytest tests/test_azure_historical_billing_and_api.py` (**3/3 passed**), frontend `tsc --noEmit` (0), `next lint` (0), `25/25` frontend suites, and `1440x900` Chrome Playwright acceptance (`$675.45` default -> `$6,771.63` all, `0` HTTP 5xx). See `docs/AZURE_HISTORICAL_BILLING_AND_LIVE_API_REPORT.md`.
+
+---
+
+## 20. Azure Live Connection, SP Auth & Token Economics Recovery (7 December 2026)
+
+- **Entra SP Auth (`azure.identity.ClientSecretCredential`):** Wired `ClientSecretCredential` (no `DefaultAzureCredential` or CLI fallback) in `services/azure_live/credentials.py`. Live test of `.env` SP `1dc51b34-ba35-46c9-8f2a-71930fa5e9a7` failed with `AADSTS7000215: Invalid client secret provided`; `backend/.env` also has `CATALOG_OFFLINE_MODE=true`.
+- **CLI Diagnostic Fallback (`9636348b-8445-4441-94d2-f6191f131721`):** `GET /subscriptions` (`200 OK`, Enabled) and `GET .../resources` (`200 OK`, `21` resources, `0` CognitiveServices/OpenAI/Foundry resources). Live `POST .../Microsoft.CostManagement/query?api-version=2026-06-01` returned **HTTP `401 RBACAccessDenied`** (`x-ms-request-id: 5a06bb36-0c35-464a-b7f9-4879182dd648`).
+- **Historical Reconciliation & Token Recovery:** Corrected June–Nov 2026 total to **USD 4,129.49** (`4129.491281964643`). Added `AzureTokenTelemetryModel` (`azure_token_telemetry`), `services/billing/azure_token_service.py`, `/tokens/summary`, `/tokens/import-csv`, `/tokens/analyze-ai`, `AzureTokenEconomicsPanel.tsx` (in `SectionTokenEconomics.tsx`), and removed obsolete `Pricing: not evaluated` badge from `TopNav.tsx`.
+- **Verification:** `ruff check` (0), `pytest tests/test_azure_historical_billing_and_api.py` (**4/4 passed**), `tsc --noEmit` (0), `next lint` (0), `25/25` frontend suites, and live `GET /tokens/summary` (`200 OK`). See `docs/AZURE_LIVE_CONNECTION_AND_TOKEN_RECOVERY_REPORT.md`.
 
 

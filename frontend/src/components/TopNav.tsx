@@ -145,17 +145,7 @@ export const TopNav: React.FC<TopNavProps> = ({
               <Calculator className="w-3 h-3" />
               <span>Retail Prices Verified</span>
             </span>
-          ) : connectedScope?.provider === "aws" ? null : (
-            // The standby pill describes the architecture-pricing session, which does not apply to a
-            // connected AWS account (its pricing coverage is shown inside AWS Token Economics).
-            <span
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-100 text-navy-700 border border-slate-200 text-xs font-medium"
-              title="No architecture has been priced in this session"
-            >
-              <Calculator className="w-3 h-3" />
-              <span>Pricing: not evaluated</span>
-            </span>
-          )}
+          ) : null}
         </div>
 
         {/* Live Monthly Cost Pill */}

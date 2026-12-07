@@ -70,9 +70,43 @@ async def acquire_service_principal_token(
 ) -> AzureToken:
     """Exchange the service principal credentials for an ARM token (client credentials).
 
-    ``tenant_id`` and ``client_id`` must already be validated GUIDs. The secret is sent only in
-    the form body to Microsoft Entra ID and is not retained by this function.
+    Uses ``azure.identity.ClientSecretCredential`` when no custom HTTP test transport is injected.
+    Never falls back to Azure CLI or ``DefaultAzureCredential``.
     """
+    if transport is None and authority_url.rstrip("/") == "https://login.microsoftonline.com":
+        import asyncio
+
+        from azure.core.exceptions import ClientAuthenticationError
+        from azure.identity import ClientSecretCredential
+
+        def _fetch_sync() -> AzureToken:
+            cred = ClientSecretCredential(
+                tenant_id=tenant_id,
+                client_id=client_id,
+                client_secret=client_secret,
+            )
+            tok = cred.get_token(scope)
+            return AzureToken(value=tok.token, expires_at=float(tok.expires_on))
+
+        try:
+            return await asyncio.to_thread(_fetch_sync)
+        except ClientAuthenticationError as exc:
+            msg = str(exc)
+            m = _AADSTS.search(msg)
+            code = m.group(1) if m else None
+            category, safe_msg = _CATEGORIES.get(
+                code or "", ("authentication_failed", "Azure Service Principal authentication failed.")
+            )
+            logger.warning("entra_identity_auth_failed", category=category, aadsts=code)
+            raise AzureCredentialError(category, safe_msg, aadsts=code) from None
+        except Exception as exc:
+            logger.warning("entra_identity_request_failed", error_type=type(exc).__name__)
+            raise AzureCredentialError(
+                "entra_unreachable",
+                "Microsoft Entra ID could not be reached. Try again shortly.",
+                upstream=True,
+            ) from None
+
     url = f"{authority_url.rstrip('/')}/{tenant_id}/oauth2/v2.0/token"
     form = {
         "grant_type": "client_credentials",

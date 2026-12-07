@@ -16,7 +16,7 @@
 - **Idempotency:** Unique constraint on `(owner_key, connection_id, subscription_id, billing_period_start, billing_period_end, granularity, record_type)` and SHA-256 `source_checksum` prevent duplicate billing on re-import.
 
 ## 2. Dynamic Date Filters & Deterministic KPIs
-- Presets supported: `last_3_completed` (default: **USD 675.4520654183251** for Sep–Nov 2026), `last_6_completed` (**USD 3,830.4368319646431**), `current_month` (**USD 117.702916623906** partial), `previous_month` (**USD 313.3925628237309**), `ytd`, `all` (**USD 6,771.6320118264936**), and `custom` month range (`[start_month-01, next_month-01)` half-open intervals).
+- Presets supported: `last_3_completed` (default: **USD 675.4520654183251** for Sep–Nov 2026), `last_6_completed` (**USD 4,129.491281964643**), `current_month` (**USD 117.702916623906** partial), `previous_month` (**USD 313.3925628237309**), `ytd`, `all` (**USD 6,771.6320118264936**), and `custom` month range (`[start_month-01, next_month-01)` half-open intervals).
 - Frontend (`frontend/src/components/AzureHistoricalBillingPanel.tsx` in `SectionCostWaste.tsx`) uses `AbortController` + request sequence tracking so stale responses never overwrite active filters.
 
 ## 3. Official Cost Management Query API (`2026-06-01`) & Blocker Investigation

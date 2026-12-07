@@ -639,6 +639,105 @@ async def analyze_azure_billing_with_ai(
     return res.model_dump(mode="json")
 
 
+@router.get("/{connection_id}/subscriptions/{subscription_id}/tokens/summary")
+async def get_azure_token_economics_summary(
+    connection_id: str,
+    subscription_id: str,
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+    date_preset: Annotated[str, Query()] = "last_3_completed",
+    start_date: Annotated[str | None, Query()] = None,
+    end_date: Annotated[str | None, Query()] = None,
+) -> dict[str, object]:
+    """Return persisted Azure Token Economics summary (observed vs billed tokens strictly separated)."""
+    from cloud_recommender.services.billing.azure_token_service import (
+        TokenDatePreset,
+        get_azure_token_summary,
+    )
+
+    sub = require_guid(subscription_id, "subscription_id")
+    valid = {"7d", "30d", "last_3_completed", "last_6_completed", "all", "custom"}
+    preset: TokenDatePreset = (
+        date_preset if date_preset in valid else "last_3_completed"  # type: ignore[assignment]
+    )
+    res = await get_azure_token_summary(
+        db,
+        owner_key=owner_key_for(user),
+        connection_id=connection_id,
+        subscription_id=sub,
+        date_preset=preset,
+        start_date=start_date,
+        end_date=end_date,
+    )
+    return res.model_dump(mode="json")
+
+
+@router.post("/{connection_id}/subscriptions/{subscription_id}/tokens/import-csv")
+async def import_azure_token_cost_details_csv(
+    connection_id: str,
+    subscription_id: str,
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+    csv_content: str = Body(..., media_type="text/plain"),
+    filename: Annotated[str, Query()] = "azure-cost-details.csv",
+) -> dict[str, object]:
+    """Idempotently import Azure Cost Details CSV and normalize verified AI token meters."""
+    from cloud_recommender.services.billing.azure_token_service import (
+        import_cost_details_csv_for_tokens,
+    )
+
+    sub = require_guid(subscription_id, "subscription_id")
+    return await import_cost_details_csv_for_tokens(
+        db,
+        csv_text=csv_content,
+        owner_key=owner_key_for(user),
+        connection_id=connection_id,
+        subscription_id=sub,
+        source_filename=filename,
+    )
+
+
+class AzureTokenAiRequest(BaseModel):
+    date_preset: str = "last_3_completed"
+    start_date: str | None = None
+    end_date: str | None = None
+    approved: bool = False
+
+
+@router.post("/{connection_id}/subscriptions/{subscription_id}/tokens/analyze-ai")
+async def analyze_azure_token_economics_with_ai(
+    connection_id: str,
+    subscription_id: str,
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+    payload: AzureTokenAiRequest = Body(default_factory=AzureTokenAiRequest),
+) -> dict[str, object]:
+    """Explicit Groq AI analysis over verified Azure Token Economics evidence."""
+    from cloud_recommender.services.billing.azure_token_service import (
+        TokenDatePreset,
+        analyze_azure_tokens_with_ai,
+    )
+
+    sub = require_guid(subscription_id, "subscription_id")
+    valid = {"7d", "30d", "last_3_completed", "last_6_completed", "all", "custom"}
+    preset: TokenDatePreset = (
+        payload.date_preset if payload.date_preset in valid else "last_3_completed"  # type: ignore[assignment]
+    )
+    res = await analyze_azure_tokens_with_ai(
+        db,
+        owner_key=owner_key_for(user),
+        connection_id=connection_id,
+        subscription_id=sub,
+        date_preset=preset,
+        start_date=payload.start_date,
+        end_date=payload.end_date,
+        approved=payload.approved,
+        settings=settings,
+    )
+    return res.model_dump(mode="json")
+
+
 @router.get(
     "/{connection_id}/subscriptions/{subscription_id}/overview", response_model=OverviewResponse
 )

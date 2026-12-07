@@ -16,6 +16,7 @@ import type { AwsBedrockObservabilityResponse } from "@/types/awsObservability";
 import { formatDeterministicTime } from "@/lib/dateTimeFormat";
 import { TokenConsumptionChart } from "@/components/TokenConsumptionChart";
 import { AwsAiTokenFinopsPanel } from "@/components/monitoring/AwsAiTokenFinopsPanel";
+import { AzureTokenEconomicsPanel } from "@/components/AzureTokenEconomicsPanel";
 import {
   Coins,
   ArrowUpRight,
@@ -2120,6 +2121,18 @@ export const SectionTokenEconomics: React.FC<SectionTokenEconomicsProps> = (prop
     return (
       <div data-testid="aws-token-economics-root">
         <AwsAiTokenFinopsPanel connectionId={awsConnId} accountId={props.scopeId} accountName={props.scopeName} />
+      </div>
+    );
+  }
+  if (props.provider === "azure") {
+    return (
+      <div className="space-y-6" data-testid="azure-token-economics-root">
+        <AzureTokenEconomicsPanel
+          connectionId={props.connectionId}
+          scopeId={props.scopeId}
+          scopeName={props.scopeName}
+        />
+        <GenericTokenEconomics {...props} />
       </div>
     );
   }
