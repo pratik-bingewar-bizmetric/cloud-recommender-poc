@@ -47,3 +47,4 @@
 - **Frontend Unit Tests (`npm --prefix frontend run test`):** `ALL TEST SUITES PASSED (24 suites)`.
 - **Frontend Production Build (`NEXT_DIST_DIR=.next_verify npm --prefix frontend run build`):** Compiled successfully (5/5 static pages).
 - **Playwright Live Acceptance (`channel: "chrome"`):** Verified `1920x1080`, `1440x900`, `1280x800`, `768x1024`, and `390x844` with `0` console errors and real persisted AWS September data (`$67.96`, `55.62M` tokens, `624` invocations, 7 models, Groq recommendations, and Monitoring Overview `NULL` states).
+

@@ -11,7 +11,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from cloud_recommender.core.auth import AuthenticatedUser, ROLE_FINOPS_ADMIN
+from cloud_recommender.core.auth import ROLE_FINOPS_ADMIN, AuthenticatedUser
 from cloud_recommender.core.config import Settings, get_settings
 from cloud_recommender.db.models import (
     AccessRequestApprovalRecordModel,
@@ -19,7 +19,6 @@ from cloud_recommender.db.models import (
     AccessRequestEventModel,
     AccessRequestItemModel,
     AccessRequestModel,
-    WorkloadPermissionFindingModel,
 )
 from cloud_recommender.schemas.access_requests import (
     AccessRequestApprovalRecordView,

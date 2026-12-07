@@ -123,3 +123,4 @@ async def test_resource_rightsizing_api_endpoint() -> None:
         assert body["total_resources_evaluated"] == 1
         assert body["findings_count"] == 2  # unused_idle_resource + missing_tags_governance
         assert body["total_supported_monthly_savings_usd"] is None
+

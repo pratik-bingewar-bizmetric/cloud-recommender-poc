@@ -24,3 +24,4 @@
 | **12. Databricks Historical Data Recovery** | Partial | Yes | AWS (`2250283018608626`): `10` jobs, `52` runs, `55` endpoints, warehouse `49b83e4b7b4b75f2` `STOPPED`; Azure (`642006393507276`): `27` endpoints, warehouse `05ed10a52697a344` `RUNNING`, 15-table SQL plan ready | AWS `system.*` `PERMISSION_DENIED` (`USE SCHEMA`); Azure SQL execution awaits explicit approval |
 | **13. Historical Data Visibility & Persistence** | Yes | Yes | PostgreSQL persistence, auto latest-period default, source timestamps, and `NULL` / partial indicators verified | None |
 | **14. Fast Testing & Safety** | Yes | Yes | `16` backend monitoring tests + `ruff` passed; `tsc --noEmit`, `next lint`, `25` frontend test suites passed; `1440x900` Chrome `$67.96` / `55.62M` / `0` errors; **$0.00** paid API spend | None |
+

@@ -29,3 +29,4 @@
 - **Backend Tests & Lint:** `24` Databricks tests passed (`d2`, `d3`, `d5`, `d6`); `ruff check` passed.
 - **Frontend Checks:** `tsc --noEmit` (0 errors), `next lint` (0 warnings/errors), `24` unit test suites passed.
 - **Browser (`1440x900` System Chrome):** Loaded `http://localhost:3000` with `0` console errors and `0` HTTP 5xx; verified AWS Token Economics (`$67.96`, `55.62M`, `awsHeroRecs: true`).
+

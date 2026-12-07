@@ -13,6 +13,8 @@ from typing import Any
 
 from cloud_recommender.schemas.workload_optimization import (
     PermissionAvailabilityStatus as Status,
+)
+from cloud_recommender.schemas.workload_optimization import (
     PermissionFindingItem,
 )
 

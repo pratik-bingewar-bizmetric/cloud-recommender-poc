@@ -30,3 +30,4 @@
 - **API Calls (Read-Only):** `GET /api/v1/databricks/connections/databricks-finops-dev/jobs-intelligence` (`jobs=10, total_runs=52`), `GET /api/v1/databricks/connections/databricks-finops-dev/discovery` (`serving_endpoints=55, warehouses=49b83e4b7b4b75f2:STOPPED`). **Zero paid operations, zero warehouse starts, zero inference, zero Groq calls.**
 - **Backend Tests:** `test_phase_d3_job_intelligence.py` (`8 passed` including `test_orphan_historical_runs_preserved`), `test_phase_d2_databricks_auth.py` (`6 passed`), `test_phase_d5_compute_cost.py` (`3 passed`), `test_phase_d6_optimization.py` (`5 passed`); `ruff check` passed (0 errors).
 - **Frontend Checks:** `tsc --noEmit` (0 errors), `next lint` (0 warnings/errors), `node test/run-all-tests.js` (**24 suites passed**).
+

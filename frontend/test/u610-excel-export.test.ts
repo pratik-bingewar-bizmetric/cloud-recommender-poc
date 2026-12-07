@@ -34,3 +34,4 @@ test("Excel export sanitizes formula injection and preserves NULL savings", () =
   assert.ok(xml.includes("Claude Opus 5"));
   assert.ok(xml.includes("4.88"));
 });
+

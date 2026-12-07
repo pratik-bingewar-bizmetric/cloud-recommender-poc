@@ -136,3 +136,4 @@
    - **AWS Account-Level Cost Explorer (`ce:GetCostAndUsage`):** `1`–`2` calls (`$0.01`–`$0.02` USD) after `aws login --profile finops-dev`.
    - **Azure Cost Management (`ActualCost`):** `1` call (`$0.00` USD, subject to `Retry-After` / HTTP 429 cooldown).
    - **Databricks `system.billing.usage`:** Requires explicit SQL warehouse approval.
+

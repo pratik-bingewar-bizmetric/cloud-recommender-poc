@@ -262,3 +262,4 @@ class UnifiedAiIntelligenceService:
         )
         self._history[key] = resp
         return resp
+

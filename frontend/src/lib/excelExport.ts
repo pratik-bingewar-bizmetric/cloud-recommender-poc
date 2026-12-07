@@ -128,3 +128,4 @@ export function downloadRecommendationsExcel(
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
 }
+

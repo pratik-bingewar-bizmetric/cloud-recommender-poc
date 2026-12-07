@@ -1,5 +1,8 @@
 from fastapi import APIRouter, Depends
 
+from cloud_recommender.api.routes.access_requests import (
+    router as access_requests_router,
+)
 from cloud_recommender.api.routes.analysis import router as analysis_router
 from cloud_recommender.api.routes.architecture import router as architecture_router
 from cloud_recommender.api.routes.auth import router as auth_router
@@ -14,18 +17,17 @@ from cloud_recommender.api.routes.gcp import router as gcp_router
 from cloud_recommender.api.routes.health import router as health_router
 from cloud_recommender.api.routes.ingestion import router as ingestion_router
 from cloud_recommender.api.routes.inventory import router as inventory_router
+from cloud_recommender.api.routes.microsoft_auth import (
+    callback_router as microsoft_auth_callback_router,
+)
+from cloud_recommender.api.routes.microsoft_auth import (
+    router as microsoft_auth_router,
+)
 from cloud_recommender.api.routes.monitoring import router as monitoring_router
 from cloud_recommender.api.routes.notifications import router as notifications_router
 from cloud_recommender.api.routes.pricing import router as pricing_router
 from cloud_recommender.api.routes.workload_optimization import (
     router as workload_optimization_router,
-)
-from cloud_recommender.api.routes.access_requests import (
-    router as access_requests_router,
-)
-from cloud_recommender.api.routes.microsoft_auth import (
-    callback_router as microsoft_auth_callback_router,
-    router as microsoft_auth_router,
 )
 from cloud_recommender.core.auth import enforce_route_policy
 

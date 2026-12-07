@@ -703,13 +703,11 @@ class CentralizedMonitoringService:
             return "not_applicable", "IAM/KMS configuration resource; compute health not applicable.", None, "not_applicable"
         status = str(res.configuration.get("status") or res.configuration.get("state") or "").lower()
         if "::s3::" in t or "::ec2::vpc" in t or "::ec2::subnet" in t or "::ec2::routetable" in t or "::ec2::securitygroup" in t or "::ec2::internetgateway" in t:
-            if status in ("available", "active", "in-use") or "::s3::" in t:
-                return "healthy", f"AWS {res.service_category.value} resource active (discovery observed).", None, "observed"
-            return "not_applicable", "AWS networking/config resource has no runtime health signal.", None, "not_applicable"
+            return "not_applicable", "AWS networking/storage config resource; runtime health not applicable.", None, "not_applicable"
         if status in ("stopped", "stopping", "terminated", "shutting-down"):
             return "stopped", f"Provider lifecycle state: {status}.", None, "observed"
         if status in ("running", "available", "active", "in-use"):
-            return "healthy", f"Provider lifecycle state: {status}.", None, "observed"
+            return "unknown", f"Lifecycle state is {status}; operational health not observed.", None, "none"
         return "unknown", "No health or telemetry observation was made.", None, "none"
 
     def _generate_health_records(
@@ -790,10 +788,10 @@ class CentralizedMonitoringService:
                     reason = f"Provisioning/operational state is {prov_state}."
                     evidence = "observed"
                 elif prov_state in ("succeeded", "running", "active", "available", "ready", "online"):
-                    health_state = "healthy"
-                    summary = f"Provider lifecycle/provisioning state: {prov_state}."
-                    reason = None
-                    evidence = "observed"
+                    health_state = "unknown"
+                    summary = f"Lifecycle/provisioning state is {prov_state}; operational health not observed."
+                    reason = "Discovery/provisioning success does not prove operational health."
+                    evidence = "none"
                 else:
                     health_state = "unknown"
                     summary = "Operational health telemetry not yet queried."
