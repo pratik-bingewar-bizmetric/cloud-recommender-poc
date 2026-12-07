@@ -13,6 +13,8 @@ from typing import Annotated
 import httpx
 import structlog
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Response, status
+from pydantic import BaseModel
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from cloud_recommender.api.connection_deps import (
     get_azure_http_transport,
@@ -21,6 +23,7 @@ from cloud_recommender.api.connection_deps import (
 )
 from cloud_recommender.core.auth import AuthenticatedUser, get_current_user, owner_key_for
 from cloud_recommender.core.config import Settings, get_settings
+from cloud_recommender.db.session import get_db_session
 from cloud_recommender.schemas.azure_live import (
     AzureConnectionInfo,
     ConnectAzureRequest,
@@ -418,23 +421,220 @@ async def import_azure_billing_csv(
     connection_id: str,
     subscription_id: str,
     user: Annotated[AuthenticatedUser, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+    csv_content: str = Body(..., media_type="text/plain"),
+    filename: Annotated[str, Query()] = "cost-analysis.csv",
+) -> dict[str, object]:
+    """Idempotently import provider-generated Azure billing CSV into PostgreSQL for an owned subscription."""
+    from cloud_recommender.services.billing.azure_historical_service import import_csv_to_db
+
+    sub = require_guid(subscription_id, "subscription_id")
+    return await import_csv_to_db(
+        db,
+        csv_text=csv_content,
+        owner_key=owner_key_for(user),
+        connection_id=connection_id,
+        subscription_id=sub,
+        source_filename=filename,
+    )
+
+
+@router.get("/{connection_id}/subscriptions/{subscription_id}/billing/historical")
+async def get_azure_historical_billing(
+    connection_id: str,
+    subscription_id: str,
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+    date_preset: Annotated[str, Query()] = "last_3_completed",
+    start_month: Annotated[str | None, Query()] = None,
+    end_month: Annotated[str | None, Query()] = None,
+    arbitrary_daily_requested: Annotated[bool, Query()] = False,
+) -> dict[str, object]:
+    """Return persisted Azure historical billing KPIs, monthly series, anomalies, and sync status."""
+    from cloud_recommender.services.billing.azure_historical_service import (
+        DatePresetLiteral,
+        get_azure_historical_summary,
+    )
+
+    sub = require_guid(subscription_id, "subscription_id")
+    valid_presets = {
+        "last_3_completed",
+        "last_6_completed",
+        "current_month",
+        "previous_month",
+        "ytd",
+        "all",
+        "custom",
+    }
+    preset: DatePresetLiteral = (
+        date_preset if date_preset in valid_presets else "last_3_completed"  # type: ignore[assignment]
+    )
+    res = await get_azure_historical_summary(
+        db,
+        owner_key=owner_key_for(user),
+        connection_id=connection_id,
+        subscription_id=sub,
+        date_preset=preset,
+        start_month=start_month,
+        end_month=end_month,
+        arbitrary_daily_requested=arbitrary_daily_requested,
+    )
+    return res.model_dump(mode="json")
+
+
+class AzureBillingSyncRequest(BaseModel):
+    from_date: str = "2026-01-01"
+    to_date: str = "2026-11-30"
+    granularity: str = "Monthly"
+
+
+@router.post("/{connection_id}/subscriptions/{subscription_id}/billing/sync")
+async def sync_azure_billing_live(
+    connection_id: str,
+    subscription_id: str,
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
     settings: Annotated[Settings, Depends(get_settings)],
     store: Annotated[AzureSessionStore, Depends(get_session_store)],
     manager: Annotated[ConnectionManager, Depends(get_connection_manager)],
     transport: Annotated[httpx.AsyncBaseTransport | None, Depends(get_azure_http_transport)],
-    csv_content: str = Body(..., media_type="text/plain"),
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+    payload: AzureBillingSyncRequest = Body(default_factory=AzureBillingSyncRequest),
 ) -> dict[str, object]:
-    """Idempotently import provider-generated Azure billing CSV for an owned connection/subscription."""
-    from cloud_recommender.services.billing.azure_csv_importer import AzureBillingCsvImporter
+    """Sync Azure Cost Management Query API (2026-06-01) without overwriting historical snapshots on failure."""
+    from cloud_recommender.services.billing.azure_historical_service import (
+        record_live_sync_failure,
+        upsert_live_cost_records_to_db,
+    )
 
     sub = require_guid(subscription_id, "subscription_id")
-    await _owned_service(connection_id, user, settings, store, transport, manager)
-    importer = AzureBillingCsvImporter()
-    res = importer.import_csv(
-        csv_content,
+    owner = owner_key_for(user)
+    try:
+        service = await _owned_service(connection_id, user, settings, store, transport, manager)
+    except HTTPException as exc:
+        msg = (
+            exc.detail.get("message")
+            if isinstance(exc.detail, dict)
+            else str(exc.detail)
+        ) or "Azure connection credentials are not active."
+        await record_live_sync_failure(
+            db,
+            owner_key=owner,
+            connection_id=connection_id,
+            subscription_id=sub,
+            status_str="auth_unavailable",
+            http_status=exc.status_code,
+            error_message=msg,
+        )
+        return {
+            "synced": False,
+            "api_version": "2026-06-01",
+            "status": "auth_unavailable",
+            "http_status": exc.status_code,
+            "error_message": msg,
+            "historical_snapshot_preserved": True,
+        }
+
+    domain = await service.cost_query(
+        sub,
+        from_date=payload.from_date,
+        to_date=payload.to_date,
+        granularity=payload.granularity,
+    )
+    if domain.state.value not in ("accessible", "empty"):
+        await record_live_sync_failure(
+            db,
+            owner_key=owner,
+            connection_id=connection_id,
+            subscription_id=sub,
+            status_str=domain.state.value,
+            http_status=domain.http_status,
+            error_message=domain.message or "Azure Cost Management API failed.",
+            retry_after_seconds=domain.retry_after_seconds,
+        )
+        return {
+            "synced": False,
+            "api_version": "2026-06-01",
+            "status": domain.state.value,
+            "http_status": domain.http_status,
+            "error_message": domain.message,
+            "retry_after_seconds": domain.retry_after_seconds,
+            "historical_snapshot_preserved": True,
+        }
+
+    # Aggregate rows by YYYY-MM
+    by_month: dict[str, dict[str, object]] = {}
+    for item in domain.items or []:
+        raw_date = str(item.get("BillingMonth") or item.get("UsageDate") or payload.from_date)
+        ym = f"{raw_date[:4]}-{raw_date[4:6]}" if len(raw_date) >= 6 and raw_date[:6].isdigit() else raw_date[:7]
+        cost_val = float(item.get("cost") or item.get("PreTaxCost") or item.get("Cost") or 0.0)
+        curr = str(item.get("currency") or item.get("Currency") or "USD")
+        entry = by_month.setdefault(ym, {"billing_month": ym, "actual_cost": 0.0, "currency": curr})
+        entry["actual_cost"] = float(entry["actual_cost"]) + cost_val
+
+    upserted = await upsert_live_cost_records_to_db(
+        db,
+        owner_key=owner,
+        connection_id=connection_id,
+        subscription_id=sub,
+        monthly_totals=list(by_month.values()),
+    )
+    return {
+        "synced": True,
+        "api_version": "2026-06-01",
+        "status": "synced",
+        "http_status": 200,
+        "upserted_months": upserted,
+        "historical_snapshot_preserved": True,
+    }
+
+
+class AzureAiAnalyzeRequest(BaseModel):
+    date_preset: str = "last_3_completed"
+    start_month: str | None = None
+    end_month: str | None = None
+    approved: bool = False
+    force: bool = False
+
+
+@router.post("/{connection_id}/subscriptions/{subscription_id}/billing/analyze-ai")
+async def analyze_azure_billing_with_ai(
+    connection_id: str,
+    subscription_id: str,
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+    payload: AzureAiAnalyzeRequest = Body(default_factory=AzureAiAnalyzeRequest),
+) -> dict[str, object]:
+    """Explicit Groq AI cost intelligence analysis for the selected Azure subscription and date range."""
+    from cloud_recommender.services.billing.azure_historical_service import (
+        DatePresetLiteral,
+        analyze_azure_spending_with_ai,
+    )
+
+    sub = require_guid(subscription_id, "subscription_id")
+    valid_presets = {
+        "last_3_completed",
+        "last_6_completed",
+        "current_month",
+        "previous_month",
+        "ytd",
+        "all",
+        "custom",
+    }
+    preset: DatePresetLiteral = (
+        payload.date_preset if payload.date_preset in valid_presets else "last_3_completed"  # type: ignore[assignment]
+    )
+    res = await analyze_azure_spending_with_ai(
+        db,
         owner_key=owner_key_for(user),
         connection_id=connection_id,
-        expected_subscription_id=sub,
+        subscription_id=sub,
+        date_preset=preset,
+        start_month=payload.start_month,
+        end_month=payload.end_month,
+        approved=payload.approved,
+        force=payload.force,
+        settings=settings,
     )
     return res.model_dump(mode="json")
 

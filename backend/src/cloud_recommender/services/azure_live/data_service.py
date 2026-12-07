@@ -31,7 +31,7 @@ logger = structlog.get_logger(__name__)
 API_SUBSCRIPTIONS = "2022-12-01"
 API_RESOURCES = "2021-04-01"
 API_MONITOR = "2018-01-01"
-API_COST = "2023-11-01"
+API_COST = "2026-06-01"
 
 ROLE_READER = "Reader"
 ROLE_MONITORING = "Monitoring Reader"
@@ -114,6 +114,11 @@ class AzureLiveDataService:
         elif status == 429:
             state = DataAccessState.ERROR
             message = "Azure is rate limiting this request."
+            if response.retry_after:
+                message += f" Retry in {response.retry_after} seconds."
+        elif status == 503:
+            state = DataAccessState.UNAVAILABLE
+            message = "Azure Cost Management is temporarily unavailable (HTTP 503)."
             if response.retry_after:
                 message += f" Retry in {response.retry_after} seconds."
         else:
@@ -473,6 +478,75 @@ class AzureLiveDataService:
             source=self._source("POST /subscriptions/{id}/providers/Microsoft.CostManagement/query", subscription_id),
         )
 
+    async def cost_query(
+        self,
+        subscription_id: str,
+        *,
+        from_date: str | None = None,
+        to_date: str | None = None,
+        granularity: str = "Monthly",
+        grouping_dimensions: list[str] | None = None,
+        timeframe: str = "Custom",
+    ) -> DataDomain:
+        """Query official Cost Management Query API (2026-06-01) with custom range, granularity, and nextLink pagination."""
+        api = "POST /subscriptions/{id}/providers/Microsoft.CostManagement/query"
+        dataset: dict[str, Any] = {
+            "granularity": granularity,
+            "aggregation": {"totalCost": {"name": "PreTaxCost", "function": "Sum"}},
+        }
+        if grouping_dimensions:
+            dataset["grouping"] = [{"type": "Dimension", "name": dim} for dim in grouping_dimensions]
+
+        body: dict[str, Any] = {
+            "type": "ActualCost",
+            "timeframe": timeframe,
+            "dataset": dataset,
+        }
+        if timeframe == "Custom" and from_date and to_date:
+            body["timePeriod"] = {
+                "from": f"{from_date[:10]}T00:00:00Z",
+                "to": f"{to_date[:10]}T23:59:59Z",
+            }
+
+        raw_columns, rows, truncated, err_resp = await self.client.post_cost_query_paged(
+            f"/subscriptions/{subscription_id}/providers/Microsoft.CostManagement/query",
+            API_COST,
+            body,
+        )
+        if err_resp is not None:
+            return self._failure("cost", err_resp, api, subscription_id, ROLE_COST)
+
+        columns = [str(c.get("name", "")) for c in raw_columns]
+        lower_cols = [c.lower() for c in columns]
+
+        parsed_rows: list[dict[str, Any]] = []
+        for row in rows:
+            if not isinstance(row, list):
+                continue
+            item: dict[str, Any] = {}
+            for idx, col_name in enumerate(columns):
+                if idx < len(row):
+                    item[col_name] = row[idx]
+            # Normalize canonical cost & currency keys using column metadata
+            for cand in ("PreTaxCost", "Cost", "totalCost", "CostUSD"):
+                if cand.lower() in lower_cols:
+                    item["cost"] = row[lower_cols.index(cand.lower())]
+                    break
+            if "currency" in lower_cols:
+                item["currency"] = row[lower_cols.index("currency")]
+            parsed_rows.append(item)
+
+        domain = self._success(
+            "cost",
+            parsed_rows,
+            api,
+            subscription_id,
+            "Azure returned no cost rows for this period. This is not a statement that spend is "
+            "zero; cost data may not be available yet for this subscription.",
+            truncated=truncated,
+        )
+        return domain
+
     async def _cost_once(self, subscription_id: str, period: str) -> DataDomain:
         api = "POST /subscriptions/{id}/providers/Microsoft.CostManagement/query"
         timeframe = COST_PERIODS.get(period, "MonthToDate")
@@ -485,17 +559,15 @@ class AzureLiveDataService:
                 "grouping": [{"type": "Dimension", "name": "ServiceName"}],
             },
         }
-        response = await self.client.post_cost_query(
+        raw_columns, rows, truncated, err_resp = await self.client.post_cost_query_paged(
             f"/subscriptions/{subscription_id}/providers/Microsoft.CostManagement/query",
             API_COST,
             body,
         )
-        if not response.ok:
-            return self._failure("cost", response, api, subscription_id, ROLE_COST)
+        if err_resp is not None:
+            return self._failure("cost", err_resp, api, subscription_id, ROLE_COST)
 
-        props = (response.body or {}).get("properties") or {}
-        columns = [str(c.get("name", "")).lower() for c in props.get("columns") or []]
-        rows = props.get("rows") or []
+        columns = [str(c.get("name", "")).lower() for c in raw_columns]
 
         def col(*names: str) -> int | None:
             for name in names:
@@ -525,6 +597,7 @@ class AzureLiveDataService:
             subscription_id,
             "Azure returned no cost rows for this period. This is not a statement that spend is "
             "zero; cost data may not be available yet for this subscription.",
+            truncated=truncated,
         )
         if not by_service:
             return domain

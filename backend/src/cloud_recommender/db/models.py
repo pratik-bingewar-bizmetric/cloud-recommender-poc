@@ -2714,3 +2714,72 @@ class AwsAiMetricDatapointModel(Base):
     ts: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     value: Mapped[Decimal] = mapped_column(Numeric(24, 6), nullable=False)
     sync_run_id: Mapped[str] = mapped_column(String(64), nullable=False)
+
+
+class AzureBillingSnapshotModel(Base):
+    """Idempotent Azure subscription billing snapshot (CSV import or Cost Management Query API 2026-06-01)."""
+
+    __tablename__ = "azure_billing_snapshots"
+    __table_args__ = (
+        UniqueConstraint(
+            "owner_key",
+            "connection_id",
+            "subscription_id",
+            "billing_period_start",
+            "billing_period_end",
+            "granularity",
+            "record_type",
+            name="uq_azure_billing_snapshot_period",
+        ),
+        Index("ix_azure_billing_sub_month", "subscription_id", "billing_month"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
+    owner_key: Mapped[str] = mapped_column(String(140), nullable=False, index=True)
+    provider: Mapped[str] = mapped_column(String(24), nullable=False, default="azure")
+    connection_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    subscription_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    billing_period_start: Mapped[str] = mapped_column(String(16), nullable=False)
+    billing_period_end: Mapped[str] = mapped_column(String(16), nullable=False)
+    billing_month: Mapped[str] = mapped_column(String(7), nullable=False)
+    granularity: Mapped[str] = mapped_column(String(16), nullable=False, default="Monthly")
+    record_type: Mapped[str] = mapped_column(String(16), nullable=False, default="actual")
+    actual_cost: Mapped[Decimal | None] = mapped_column(Numeric(24, 14), nullable=True)
+    forecast_cost: Mapped[Decimal | None] = mapped_column(Numeric(24, 14), nullable=True)
+    currency: Mapped[str] = mapped_column(String(12), nullable=False, default="USD")
+    is_partial_period: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    source_filename: Mapped[str] = mapped_column(String(255), nullable=False, default="cost-analysis.csv")
+    source_checksum: Mapped[str] = mapped_column(String(64), nullable=False, default="")
+    import_timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    data_source: Mapped[str] = mapped_column(
+        String(64), nullable=False, default="Historical CSV Snapshot"
+    )
+    availability_status: Mapped[str] = mapped_column(String(24), nullable=False, default="accessible")
+
+
+class AzureBillingSyncStateModel(Base):
+    """Tracks Azure Cost Management API sync status without overwriting valid historical snapshots."""
+
+    __tablename__ = "azure_billing_sync_states"
+    __table_args__ = (
+        UniqueConstraint(
+            "owner_key",
+            "connection_id",
+            "subscription_id",
+            name="uq_azure_billing_sync_scope",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
+    owner_key: Mapped[str] = mapped_column(String(140), nullable=False, index=True)
+    connection_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    subscription_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    api_version: Mapped[str] = mapped_column(String(24), nullable=False, default="2026-06-01")
+    last_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_successful_sync_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    last_status: Mapped[str] = mapped_column(String(32), nullable=False, default="never_synced")
+    last_http_status: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    last_error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    retry_after_seconds: Mapped[int | None] = mapped_column(Integer, nullable=True)

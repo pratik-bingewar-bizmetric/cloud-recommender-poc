@@ -9,6 +9,7 @@ import {
   TechnicalDebtItem,
 } from "@/types";
 import { FinancialKpiDrawer } from "@/components/FinancialKpiDrawer";
+import { AzureHistoricalBillingPanel } from "@/components/AzureHistoricalBillingPanel";
 import {
   buildCanonicalFinancialSummary,
   financialUnavailableReason,
@@ -41,6 +42,7 @@ interface SectionCostWasteProps {
   provider: CloudProvider;
   scopeId: string;
   scopeName: string;
+  connectionId?: string;
   overview: MonitoringOverviewResponse | null;
   analysisData: SubscriptionOrProjectAnalysis | null;
   isLoading: boolean;
@@ -54,6 +56,7 @@ export const SectionCostWaste: React.FC<SectionCostWasteProps> = ({
   provider,
   scopeId,
   scopeName,
+  connectionId,
   overview,
   analysisData,
   isLoading,
@@ -174,6 +177,13 @@ export const SectionCostWaste: React.FC<SectionCostWasteProps> = ({
 
   return (
     <div className="space-y-6">
+      {provider === "azure" && (
+        <AzureHistoricalBillingPanel
+          connectionId={connectionId}
+          scopeId={scopeId}
+          scopeName={scopeName}
+        />
+      )}
       {/* 1. Header Row */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 bg-white border border-slate-200 rounded-2xl shadow-xs">
         <div>

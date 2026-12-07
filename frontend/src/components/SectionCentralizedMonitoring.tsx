@@ -2163,6 +2163,7 @@ export function SectionCentralizedMonitoring({
           provider={provider}
           scopeId={selectedScopeId}
           scopeName={selectedScopeName}
+          connectionId={currentConnection?.id}
           overview={overview}
           analysisData={analysisData}
           isLoading={isLoadingAnalysis}
