@@ -12,7 +12,7 @@ from typing import Annotated
 
 import httpx
 import structlog
-from fastapi import APIRouter, Body, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -445,7 +445,7 @@ async def get_azure_historical_billing(
     subscription_id: str,
     user: Annotated[AuthenticatedUser, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db_session)],
-    date_preset: Annotated[str, Query()] = "last_3_completed",
+    date_preset: Annotated[str, Query()] = "last_6_completed",
     start_month: Annotated[str | None, Query()] = None,
     end_month: Annotated[str | None, Query()] = None,
     arbitrary_daily_requested: Annotated[bool, Query()] = False,
@@ -645,7 +645,7 @@ async def get_azure_token_economics_summary(
     subscription_id: str,
     user: Annotated[AuthenticatedUser, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db_session)],
-    date_preset: Annotated[str, Query()] = "last_3_completed",
+    date_preset: Annotated[str, Query()] = "last_6_completed",
     start_date: Annotated[str | None, Query()] = None,
     end_date: Annotated[str | None, Query()] = None,
 ) -> dict[str, object]:
@@ -690,6 +690,32 @@ async def import_azure_token_cost_details_csv(
     return await import_cost_details_csv_for_tokens(
         db,
         csv_text=csv_content,
+        owner_key=owner_key_for(user),
+        connection_id=connection_id,
+        subscription_id=sub,
+        source_filename=filename,
+    )
+
+
+@router.post("/{connection_id}/subscriptions/{subscription_id}/billing/import-provider-export")
+async def import_azure_provider_export(
+    connection_id: str,
+    subscription_id: str,
+    request: Request,
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+    filename: Annotated[str, Query()] = "CostManagement_Microsoft Azure India_2026-12-07-1430.xlsx",
+) -> dict[str, object]:
+    """Idempotently import Azure Cost Management Summary+Data XLSX or CSV export."""
+    from cloud_recommender.services.billing.azure_provider_export_importer import (
+        import_azure_cost_management_export,
+    )
+
+    sub = require_guid(subscription_id, "subscription_id")
+    raw_bytes = await request.body()
+    return await import_azure_cost_management_export(
+        db,
+        raw_bytes=raw_bytes,
         owner_key=owner_key_for(user),
         connection_id=connection_id,
         subscription_id=sub,

@@ -45,10 +45,20 @@ interface AzureTokenSummary {
   output_tokens: number | null;
   cached_tokens: number | null;
   ai_expenditure: number | null;
+  foundry_models_expenditure: number | null;
+  foundry_tools_expenditure: number | null;
+  token_availability_label?: string;
   estimated_cost: number | null;
   unattributed_expenditure: number | null;
   cost_per_1m_tokens: number | null;
   non_token_ai_expenditure: number | null;
+  ai_subcategory_breakdown?: {
+    meter_subcategory: string;
+    service_name: string;
+    actual_cost: number;
+    currency: string;
+    share_pct: number;
+  }[];
   model_portfolio: {
     model_name: string;
     deployment_name: string;
@@ -66,6 +76,8 @@ interface AzureTokenSummary {
     observed_tokens: number | null;
     billed_tokens: number | null;
     ai_expenditure: number | null;
+    foundry_models_expenditure?: number;
+    foundry_tools_expenditure?: number;
   }[];
   inventory_diagnostic: {
     subscription_id?: string;
@@ -92,8 +104,8 @@ const PRESETS: { value: AzureTokenPreset; label: string }[] = [
   { value: "custom", label: "Custom Range" },
 ];
 
-function fmtNum(v: number | null | undefined): string {
-  if (v === null || v === undefined || Number.isNaN(v)) return "Unavailable";
+function fmtNum(v: number | null | undefined, fallback = "Not Available — Detailed Usage Required"): string {
+  if (v === null || v === undefined || Number.isNaN(v)) return fallback;
   return v.toLocaleString("en-US");
 }
 
@@ -117,7 +129,7 @@ export const AzureTokenEconomicsPanel: React.FC<Props> = ({
       ? scopeId.trim()
       : "9636348b-8445-4441-94d2-f6191f131721";
 
-  const [preset, setPreset] = useState<AzureTokenPreset>("last_3_completed");
+  const [preset, setPreset] = useState<AzureTokenPreset>("last_6_completed");
   const [startDate, setStartDate] = useState("2026-09-01");
   const [endDate, setEndDate] = useState("2026-11-30");
   const [summary, setSummary] = useState<AzureTokenSummary | null>(null);
@@ -323,41 +335,102 @@ export const AzureTokenEconomicsPanel: React.FC<Props> = ({
 
       {summary && (
         <>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
-              <div className="text-[11px] font-bold uppercase text-slate-500">Observed Tokens (Monitor)</div>
-              <div className="text-xl font-black text-navy-900 mt-1">
-                {fmtNum(summary.total_observed_tokens)}
-              </div>
-              <div className="text-[11px] text-slate-500 mt-1">Never combined with billed tokens</div>
-            </div>
-            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
-              <div className="text-[11px] font-bold uppercase text-slate-500">Billed Token Quantities</div>
-              <div className="text-xl font-black text-navy-900 mt-1">
-                {fmtNum(summary.billed_token_quantities)}
-              </div>
-              <div className="text-[11px] text-slate-500 mt-1">
-                In: {fmtNum(summary.input_tokens)} &bull; Out: {fmtNum(summary.output_tokens)} &bull; Cached:{" "}
-                {fmtNum(summary.cached_tokens)}
-              </div>
-            </div>
-            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
-              <div className="text-[11px] font-bold uppercase text-slate-500">AI Expenditure</div>
-              <div className="text-xl font-black text-navy-900 mt-1">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="p-4 rounded-xl bg-navy-900 text-white border border-navy-800">
+              <div className="text-[11px] font-bold uppercase text-slate-300">Total AI Expenditure</div>
+              <div data-testid="azure-token-ai-total" className="text-2xl font-black mt-1">
                 {fmtUsd(summary.ai_expenditure, summary.currency)}
               </div>
-              <div className="text-[11px] text-slate-500 mt-1">
-                Cost/1M Tokens: {fmtUsd(summary.cost_per_1m_tokens, summary.currency)}
+              <div className="text-[11px] text-slate-300 mt-1">
+                {summary.applied_start_date} to {summary.applied_end_date}
               </div>
+            </div>
+            <div className="p-4 rounded-xl bg-blue-50/70 border border-blue-200">
+              <div className="text-[11px] font-bold uppercase text-blue-800">Foundry Models</div>
+              <div data-testid="azure-token-foundry-models" className="text-2xl font-black text-navy-900 mt-1">
+                {fmtUsd(summary.foundry_models_expenditure, summary.currency)}
+              </div>
+              <div className="text-[11px] text-blue-700 mt-1">Azure OpenAI Reasoning, GPT6, GPT5</div>
+            </div>
+            <div className="p-4 rounded-xl bg-emerald-50/70 border border-emerald-200">
+              <div className="text-[11px] font-bold uppercase text-emerald-800">Foundry Tools</div>
+              <div data-testid="azure-token-foundry-tools" className="text-2xl font-black text-navy-900 mt-1">
+                {fmtUsd(summary.foundry_tools_expenditure, summary.currency)}
+              </div>
+              <div className="text-[11px] text-emerald-700 mt-1">Observability, Speech, Content Understanding</div>
             </div>
             <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
-              <div className="text-[11px] font-bold uppercase text-slate-500">Unattributed / Non-Token AI</div>
-              <div className="text-xl font-black text-navy-900 mt-1">
-                {fmtUsd(summary.unattributed_expenditure ?? summary.non_token_ai_expenditure, summary.currency)}
+              <div className="text-[11px] font-bold uppercase text-slate-500">Observed / Billed Tokens</div>
+              <div className="text-xs font-bold text-amber-800 mt-1.5">
+                {summary.billed_token_quantities !== null || summary.total_observed_tokens !== null
+                  ? `Obs: ${fmtNum(summary.total_observed_tokens)} | Billed: ${fmtNum(summary.billed_token_quantities)}`
+                  : summary.token_availability_label || "Not Available — Detailed Usage Required"}
               </div>
-              <div className="text-[11px] text-slate-500 mt-1">PTUs/compute hours never converted</div>
+              <div className="text-[11px] text-slate-500 mt-1">
+                Never derived from assumed retail prices
+              </div>
             </div>
           </div>
+
+          {summary.trends.length > 0 && (
+            <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/50 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-extrabold uppercase tracking-wider text-navy-900">
+                  Monthly AI Spending Trend (Foundry Models vs Foundry Tools)
+                </span>
+                <span className="text-[11px] text-slate-500">Source: {summary.data_source}</span>
+              </div>
+              <div className="flex items-end gap-3 h-36 pt-4 px-2 border-b border-slate-200">
+                {summary.trends.map((t) => {
+                  const maxAi = Math.max(...summary.trends.map((x) => x.ai_expenditure || 0), 0.01);
+                  const val = t.ai_expenditure || 0;
+                  const hPct = Math.max(6, Math.round((val / maxAi) * 100));
+                  return (
+                    <div key={t.date} className="flex-1 flex flex-col items-center justify-end h-full">
+                      <div className="text-[10px] font-bold text-slate-700 mb-1">${val.toFixed(2)}</div>
+                      <div
+                        style={{ height: `${hPct}%` }}
+                        className="w-full max-w-[44px] rounded-t-lg bg-brand-600 hover:bg-navy-800 transition-all"
+                        title={`${t.date}: Total $${val.toFixed(4)} (Models $${(t.foundry_models_expenditure || 0).toFixed(4)}, Tools $${(t.foundry_tools_expenditure || 0).toFixed(4)})`}
+                      />
+                      <div className="text-[10px] font-semibold text-slate-600 mt-1.5">{t.date.slice(0, 7)}</div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {summary.ai_subcategory_breakdown && summary.ai_subcategory_breakdown.length > 0 && (
+            <div className="overflow-x-auto rounded-xl border border-slate-200">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold uppercase text-[10px]">
+                  <tr>
+                    <th className="py-2.5 px-3">Meter SubCategory</th>
+                    <th className="py-2.5 px-3">Service Name</th>
+                    <th className="py-2.5 px-3 text-right">Actual Cost</th>
+                    <th className="py-2.5 px-3 text-right">Share</th>
+                    <th className="py-2.5 px-3">Token Quantities</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {summary.ai_subcategory_breakdown.map((item) => (
+                    <tr key={`${item.service_name}-${item.meter_subcategory}`} className="hover:bg-slate-50/70">
+                      <td className="py-2 px-3 font-semibold text-navy-900">{item.meter_subcategory}</td>
+                      <td className="py-2 px-3 text-slate-600">{item.service_name}</td>
+                      <td className="py-2 px-3 text-right font-mono font-bold text-navy-900">
+                        {fmtUsd(item.actual_cost, item.currency)}
+                      </td>
+                      <td className="py-2 px-3 text-right font-mono text-slate-600">{item.share_pct}%</td>
+                      <td className="py-2 px-3 text-[11px] text-amber-800 font-medium">
+                        {summary.token_availability_label || "Not Available — Detailed Usage Required"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
 
           {summary.record_count === 0 && (
             <div className="p-5 rounded-xl bg-amber-50/70 border border-amber-200 space-y-3 text-xs text-amber-950">

@@ -2834,3 +2834,46 @@ class AzureTokenTelemetryModel(Base):
     data_source: Mapped[str] = mapped_column(String(64), nullable=False, default="Cost Details CSV")
     source_checksum: Mapped[str] = mapped_column(String(64), nullable=False, default="")
     import_timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class AzureProviderBillingServiceModel(Base):
+    """Idempotent Azure Cost Management Summary+Data export rows (service/meter-subcategory monthly actuals)."""
+
+    __tablename__ = "azure_provider_billing_services"
+    __table_args__ = (
+        UniqueConstraint(
+            "owner_key",
+            "connection_id",
+            "subscription_id",
+            "usage_date",
+            "service_family",
+            "service_name",
+            "meter_category",
+            "meter_subcategory",
+            "charge_type",
+            name="uq_azure_prov_billing_svc_row",
+        ),
+        Index("ix_azure_prov_svc_sub_date", "subscription_id", "usage_date"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
+    owner_key: Mapped[str] = mapped_column(String(140), nullable=False, index=True)
+    connection_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    subscription_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    scope_type: Mapped[str] = mapped_column(String(32), nullable=False, default="Subscription")
+    usage_date: Mapped[str] = mapped_column(String(16), nullable=False)
+    billing_month: Mapped[str] = mapped_column(String(7), nullable=False)
+    publisher_type: Mapped[str] = mapped_column(String(64), nullable=False, default="Microsoft")
+    charge_type: Mapped[str] = mapped_column(String(32), nullable=False, default="Usage")
+    service_family: Mapped[str] = mapped_column(String(120), nullable=False)
+    service_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    meter_category: Mapped[str] = mapped_column(String(120), nullable=False)
+    meter_subcategory: Mapped[str] = mapped_column(String(160), nullable=False)
+    actual_cost: Mapped[Decimal] = mapped_column(Numeric(24, 15), nullable=False)
+    currency: Mapped[str] = mapped_column(String(12), nullable=False, default="USD")
+    data_source: Mapped[str] = mapped_column(
+        String(64), nullable=False, default="Historical Provider Billing"
+    )
+    source_filename: Mapped[str] = mapped_column(String(255), nullable=False, default="")
+    source_checksum: Mapped[str] = mapped_column(String(64), nullable=False, default="")
+    import_timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

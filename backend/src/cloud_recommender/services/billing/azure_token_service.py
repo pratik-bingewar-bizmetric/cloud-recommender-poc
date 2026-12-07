@@ -145,6 +145,16 @@ class AzureTokenTrendPoint(BaseModel):
     observed_tokens: int | None = None
     billed_tokens: int | None = None
     ai_expenditure: float | None = None
+    foundry_models_expenditure: float = 0.0
+    foundry_tools_expenditure: float = 0.0
+
+
+class AzureAiSubcategoryItem(BaseModel):
+    meter_subcategory: str
+    service_name: str
+    actual_cost: float
+    currency: str = "USD"
+    share_pct: float = 0.0
 
 
 class AzureModelPortfolioItem(BaseModel):
@@ -177,10 +187,14 @@ class AzureTokenSummaryResponse(BaseModel):
     output_tokens: int | None = None
     cached_tokens: int | None = None
     ai_expenditure: float | None = None
+    foundry_models_expenditure: float | None = None
+    foundry_tools_expenditure: float | None = None
+    token_availability_label: str = "Not Available — Detailed Usage Required"
     estimated_cost: float | None = None
     unattributed_expenditure: float | None = None
     cost_per_1m_tokens: float | None = None
     non_token_ai_expenditure: float | None = None
+    ai_subcategory_breakdown: list[AzureAiSubcategoryItem] = Field(default_factory=list)
     model_portfolio: list[AzureModelPortfolioItem] = Field(default_factory=list)
     trends: list[AzureTokenTrendPoint] = Field(default_factory=list)
     inventory_diagnostic: dict[str, Any] = Field(default_factory=dict)
@@ -373,7 +387,7 @@ async def get_azure_token_summary(
     owner_key: str,
     connection_id: str,
     subscription_id: str,
-    date_preset: TokenDatePreset = "last_3_completed",
+    date_preset: TokenDatePreset = "last_6_completed",
     start_date: str | None = None,
     end_date: str | None = None,
 ) -> AzureTokenSummaryResponse:
@@ -480,8 +494,19 @@ async def get_azure_token_summary(
 
     by_model: dict[tuple[str, str], AzureModelPortfolioItem] = {}
     by_date: dict[str, AzureTokenTrendPoint] = {}
+    by_subcat: dict[tuple[str, str], float] = {}
+    foundry_models_total = 0.0
+    foundry_tools_total = 0.0
 
     for r in filtered:
+        exp_val = float(r.expenditure) if r.expenditure is not None else 0.0
+        if r.deployment_name.lower() == "foundry models":
+            foundry_models_total += exp_val
+        elif r.deployment_name.lower() == "foundry tools":
+            foundry_tools_total += exp_val
+        sc_key = (r.model_name, r.deployment_name or "Foundry Models")
+        by_subcat[sc_key] = by_subcat.get(sc_key, 0.0) + exp_val
+
         key = (r.model_name, r.deployment_name)
         cur = by_model.get(key)
         if cur is None:
@@ -520,9 +545,23 @@ async def get_azure_token_summary(
         if r.classification == "billed_token_quantities" and r.total_tokens is not None:
             tp.billed_tokens = (tp.billed_tokens or 0) + r.total_tokens
         if r.expenditure is not None:
-            tp.ai_expenditure = round((tp.ai_expenditure or 0.0) + float(r.expenditure), 6)
+            tp.ai_expenditure = round((tp.ai_expenditure or 0.0) + float(r.expenditure), 9)
+            if r.deployment_name.lower() == "foundry models":
+                tp.foundry_models_expenditure = round(tp.foundry_models_expenditure + float(r.expenditure), 9)
+            elif r.deployment_name.lower() == "foundry tools":
+                tp.foundry_tools_expenditure = round(tp.foundry_tools_expenditure + float(r.expenditure), 9)
 
     latest_ts = max(r.import_timestamp for r in filtered).isoformat()
+    subcat_items = [
+        AzureAiSubcategoryItem(
+            meter_subcategory=subcat,
+            service_name=svc_name,
+            actual_cost=round(cost_v, 9),
+            currency=filtered[0].currency,
+            share_pct=round((cost_v / total_exp) * 100.0, 2) if (total_exp and total_exp > 0) else 0.0,
+        )
+        for (subcat, svc_name), cost_v in sorted(by_subcat.items(), key=lambda kv: kv[1], reverse=True)
+    ]
     return AzureTokenSummaryResponse(
         connection_id=connection_id,
         subscription_id=subscription_id,
@@ -538,11 +577,15 @@ async def get_azure_token_summary(
         input_tokens=sum(in_list) if in_list else None,
         output_tokens=sum(out_list) if out_list else None,
         cached_tokens=sum(cac_list) if cac_list else None,
-        ai_expenditure=total_exp,
+        ai_expenditure=round(sum(exp_list), 9) if exp_list else None,
+        foundry_models_expenditure=round(foundry_models_total, 9) if exp_list else None,
+        foundry_tools_expenditure=round(foundry_tools_total, 9) if exp_list else None,
+        token_availability_label="Not Available — Detailed Usage Required",
         estimated_cost=None,
         unattributed_expenditure=round(sum(unattr_exp), 6) if unattr_exp else None,
         cost_per_1m_tokens=cost_per_1m,
         non_token_ai_expenditure=round(sum(non_tok_exp), 6) if non_tok_exp else None,
+        ai_subcategory_breakdown=subcat_items,
         model_portfolio=list(by_model.values()),
         trends=[by_date[d] for d in sorted(by_date.keys())],
         inventory_diagnostic=diagnostic,

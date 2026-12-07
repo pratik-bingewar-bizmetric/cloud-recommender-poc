@@ -112,6 +112,14 @@ export interface AzureHistoricalSummary {
     last_error_message?: string | null;
     retry_after_seconds?: number | null;
   };
+  provider_subscription_total?: number | null;
+  provider_service_breakdown?: {
+    service_family: string;
+    service_name: string;
+    actual_cost: number;
+    currency: string;
+    share_pct: number;
+  }[];
   record_count: number;
 }
 
@@ -830,6 +838,50 @@ export const AzureHistoricalBillingPanel: React.FC<Props> = ({
               </div>
             </div>
           </div>
+
+          {summary.provider_service_breakdown && summary.provider_service_breakdown.length > 0 && (
+            <div
+              data-testid="azure-provider-service-breakdown"
+              className="p-4 rounded-xl border border-slate-200 bg-white space-y-3"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-xs font-extrabold uppercase tracking-wider text-navy-900">
+                  Subscription Service Breakdown (Historical Provider Billing)
+                </div>
+                <div className="text-xs font-semibold text-slate-600">
+                  Scope: Subscription Total{" "}
+                  <span className="font-mono font-bold text-navy-900">
+                    {fmtUsd(summary.provider_subscription_total, summary.currency)}
+                  </span>{" "}
+                  (kept separate from Resource Group expenditure)
+                </div>
+              </div>
+              <div className="overflow-x-auto rounded-lg border border-slate-100">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold uppercase text-[10px]">
+                    <tr>
+                      <th className="py-2 px-3">Service Name</th>
+                      <th className="py-2 px-3">Service Family</th>
+                      <th className="py-2 px-3 text-right">Actual Cost</th>
+                      <th className="py-2 px-3 text-right">Share</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {summary.provider_service_breakdown.slice(0, 12).map((s) => (
+                      <tr key={`${s.service_family}-${s.service_name}`}>
+                        <td className="py-1.5 px-3 font-semibold text-navy-900">{s.service_name}</td>
+                        <td className="py-1.5 px-3 text-slate-500">{s.service_family}</td>
+                        <td className="py-1.5 px-3 text-right font-mono font-bold">
+                          {fmtUsd(s.actual_cost, s.currency)}
+                        </td>
+                        <td className="py-1.5 px-3 text-right font-mono text-slate-600">{s.share_pct}%</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
 
           {/* Groq AI Cost Intelligence Output */}
           {(aiResult || aiError) && (

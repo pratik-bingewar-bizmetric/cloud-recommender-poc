@@ -14,7 +14,11 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from cloud_recommender.core.config import Settings, get_settings
-from cloud_recommender.db.models import AzureBillingSnapshotModel, AzureBillingSyncStateModel
+from cloud_recommender.db.models import (
+    AzureBillingSnapshotModel,
+    AzureBillingSyncStateModel,
+    AzureProviderBillingServiceModel,
+)
 from cloud_recommender.services.ai.groq_shared import SharedGroqClient
 from cloud_recommender.services.billing.azure_csv_importer import AzureBillingCsvImporter
 from cloud_recommender.services.databricks.groq_provider import redact_secrets
@@ -45,6 +49,9 @@ async def ensure_azure_billing_tables(db: AsyncSession) -> None:
     )
     await conn.run_sync(
         lambda sync_conn: AzureBillingSyncStateModel.__table__.create(sync_conn, checkfirst=True)
+    )
+    await conn.run_sync(
+        lambda sync_conn: AzureProviderBillingServiceModel.__table__.create(sync_conn, checkfirst=True)
     )
     _TABLES_ENSURED = True
 
@@ -83,6 +90,14 @@ class ForecastMetric(BaseModel):
     )
 
 
+class ServiceBreakdownItem(BaseModel):
+    service_family: str
+    service_name: str
+    actual_cost: float
+    currency: str = "USD"
+    share_pct: float = 0.0
+
+
 class AzureHistoricalSummaryResponse(BaseModel):
     provider: Literal["azure"] = "azure"
     connection_id: str
@@ -115,6 +130,8 @@ class AzureHistoricalSummaryResponse(BaseModel):
     monthly_series: list[MonthlyBillingPoint] = Field(default_factory=list)
     anomalies: list[SpendingAnomalyInsight] = Field(default_factory=list)
     breakdown_coverage: dict[str, Any] = Field(default_factory=dict)
+    provider_subscription_total: float | None = None
+    provider_service_breakdown: list[ServiceBreakdownItem] = Field(default_factory=list)
     sync_state: dict[str, Any] = Field(default_factory=dict)
     record_count: int = 0
 
@@ -645,6 +662,37 @@ async def get_azure_historical_summary(
         else None
     )
 
+    # Query Historical Provider Billing service breakdown for the exact same month range
+    svc_breakdown: list[ServiceBreakdownItem] = []
+    prov_total: float | None = None
+    if applied_start and applied_end:
+        svc_stmt = select(AzureProviderBillingServiceModel).where(
+            AzureProviderBillingServiceModel.owner_key == owner_key,
+            AzureProviderBillingServiceModel.connection_id == connection_id,
+            AzureProviderBillingServiceModel.subscription_id == subscription_id,
+            AzureProviderBillingServiceModel.billing_month >= applied_start,
+            AzureProviderBillingServiceModel.billing_month <= applied_end,
+        )
+        svc_rows = list((await db.execute(svc_stmt)).scalars().all())
+        if svc_rows:
+            by_svc: dict[tuple[str, str], float] = {}
+            prov_sum = Decimal("0")
+            for sr in svc_rows:
+                prov_sum += sr.actual_cost
+                key = (sr.service_family, sr.service_name)
+                by_svc[key] = by_svc.get(key, 0.0) + float(sr.actual_cost)
+            prov_total = float(prov_sum)
+            svc_breakdown = [
+                ServiceBreakdownItem(
+                    service_family=fam,
+                    service_name=sn,
+                    actual_cost=round(val, 6),
+                    currency=svc_rows[0].currency,
+                    share_pct=round((val / prov_total) * 100.0, 2) if prov_total > 0 else 0.0,
+                )
+                for (fam, sn), val in sorted(by_svc.items(), key=lambda kv: kv[1], reverse=True)
+            ]
+
     return AzureHistoricalSummaryResponse(
         connection_id=connection_id,
         subscription_id=subscription_id,
@@ -678,11 +726,18 @@ async def get_azure_historical_summary(
         breakdown_coverage={
             "subscription_monthly": True,
             "resource_group_breakdown": False,
-            "service_breakdown": False,
+            "service_breakdown": bool(svc_breakdown),
             "regional_breakdown": False,
             "token_economics": False,
-            "note": "Supplied CSV provides subscription-level monthly totals only. Resource/service/regional breakdowns and AI Token Economics require Cost Management API or Azure Monitor telemetry.",
+            "note": (
+                "Subscription-scope service breakdown loaded from Historical Provider Billing (kept separate from Resource Group expenditure). "
+                "Resource-group, regional, and token-count details require Cost Details / Monitor telemetry."
+                if svc_breakdown
+                else "Supplied CSV provides subscription-level monthly totals only. Resource/service/regional breakdowns and AI Token Economics require Cost Management API or Azure Monitor telemetry."
+            ),
         },
+        provider_subscription_total=prov_total,
+        provider_service_breakdown=svc_breakdown,
         sync_state=sync_state,
         record_count=len(series),
     )
