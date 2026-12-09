@@ -15,7 +15,7 @@ import { downloadRecommendationsExcel, ExcelRecommendationRow } from "@/lib/exce
 
 const API_BASE =
   typeof window !== "undefined"
-    ? process.env.NEXT_PUBLIC_API_BASE_URL || "http://127.0.0.1:8000"
+    ? process.env.NEXT_PUBLIC_API_BASE_URL || ""
     : "http://127.0.0.1:8000";
 
 const GUID_RE =
@@ -182,7 +182,7 @@ export const AzureHistoricalBillingPanel: React.FC<Props> = ({
       }
       const res = await fetch(
         `${API_BASE}/api/v1/azure/connections/${encodeURIComponent(effectiveConnId)}/subscriptions/${encodeURIComponent(effectiveSubId)}/billing/historical?${params.toString()}`,
-        { signal: ctrl.signal }
+        { signal: ctrl.signal, credentials: "include" }
       );
       if (!res.ok) {
         throw new Error(`HTTP ${res.status} loading Azure historical billing`);
@@ -214,11 +214,16 @@ export const AzureHistoricalBillingPanel: React.FC<Props> = ({
     setAiLoading(true);
     setAiError(null);
     try {
+      const csrfMatch = typeof document !== "undefined" ? document.cookie.match(/(?:^|;\s*)finops_csrf=([^;]+)/) : null;
       const res = await fetch(
         `${API_BASE}/api/v1/azure/connections/${encodeURIComponent(effectiveConnId)}/subscriptions/${encodeURIComponent(effectiveSubId)}/billing/analyze-ai`,
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          headers: {
+            "Content-Type": "application/json",
+            ...(csrfMatch ? { "X-CSRF-Token": decodeURIComponent(csrfMatch[1]) } : {}),
+          },
           body: JSON.stringify({
             date_preset: datePreset,
             start_month: datePreset === "custom" ? customStartMonth : null,

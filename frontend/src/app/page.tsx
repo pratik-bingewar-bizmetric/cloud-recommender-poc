@@ -23,6 +23,7 @@ import {
 } from "@/components/SectionCentralizedMonitoring";
 import { SectionMultiCloudCompare } from "@/components/SectionMultiCloudCompare";
 import { ConnectCloudView } from "@/components/ConnectCloudView";
+import { LoginPage } from "@/components/LoginPage";
 import { SettingsView } from "@/components/SettingsView";
 import { ConfigurationView } from "@/components/ConfigurationView";
 import { DatabricksWorkspaceDetailView } from "@/components/DatabricksWorkspaceDetailView";
@@ -94,7 +95,44 @@ function HomeContent() {
   } = useActiveCloudContext();
 
   // Navigation & Shell State
+  const [authStatus, setAuthStatus] = useState<"checking" | "unauthenticated" | "authenticated">("checking");
+  const [appUser, setAppUser] = useState<{ username: string; display_name: string } | null>(null);
   const [activeView, setActiveView] = useState<ViewMode>("configuration");
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const base = process.env.NEXT_PUBLIC_API_BASE_URL || "";
+        const res = await fetch(`${base}/api/v1/auth/me`, { credentials: "include" });
+        if (cancelled) return;
+        if (res.ok) {
+          const data = await res.json();
+          setAppUser(data?.user || null);
+          setAuthStatus("authenticated");
+        } else {
+          setAuthStatus("unauthenticated");
+        }
+      } catch {
+        if (!cancelled) setAuthStatus("unauthenticated");
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const handleSignOut = async () => {
+    const base = process.env.NEXT_PUBLIC_API_BASE_URL || "";
+    const m = typeof document !== "undefined" ? document.cookie.match(/(?:^|;\s*)finops_csrf=([^;]+)/) : null;
+    await fetch(`${base}/api/v1/auth/logout`, {
+      method: "POST",
+      credentials: "include",
+      headers: m ? { "X-CSRF-Token": decodeURIComponent(m[1]) } : {},
+    }).catch(() => {});
+    setAppUser(null);
+    setAuthStatus("unauthenticated");
+  };
   const [activeMonitoringTab, setActiveMonitoringTab] =
     useState<MonitoringSubTab>("overview");
   const [activeDatabricksModule, setActiveDatabricksModule] =
@@ -542,6 +580,26 @@ function HomeContent() {
     }, 100);
   };
 
+  if (authStatus === "checking") {
+    return (
+      <div className="min-h-screen bg-background p-6 sm:p-8">
+        <DashboardSkeleton kpis={4} charts={2} tableRows={3} />
+      </div>
+    );
+  }
+
+  if (authStatus === "unauthenticated") {
+    return (
+      <LoginPage
+        onLoginSuccess={(u) => {
+          setAppUser(u);
+          setAuthStatus("authenticated");
+          setActiveView("connections");
+        }}
+      />
+    );
+  }
+
   // A saved session connection is being restored: show a skeleton instead of flashing the landing page.
   if (!activeConnection && isRestoring) {
     return (
@@ -579,7 +637,21 @@ function HomeContent() {
               </span>
             </div>
           </div>
-
+          <div className="flex items-center gap-3">
+            {appUser && (
+              <span className="text-xs font-semibold text-slate-600">
+                {appUser.display_name || appUser.username}
+              </span>
+            )}
+            <button
+              type="button"
+              data-testid="app-signout-btn"
+              onClick={handleSignOut}
+              className="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
+            >
+              Sign Out
+            </button>
+          </div>
         </header>
 
         {/* Onboarding View Body */}

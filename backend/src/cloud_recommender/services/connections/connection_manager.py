@@ -1272,6 +1272,122 @@ class ConnectionManager:
                 pass
         return record, data
 
+    async def renew_connection(
+        self, owner_key: str, connection_id: str, payload: dict[str, Any]
+    ) -> CloudConnection:
+        """In-place credential renewal using the same connection UUID (D2)."""
+        record = await self._owned(owner_key, connection_id)
+        now_utc = datetime.now(UTC)
+
+        if record.provider == "aws":
+            from cloud_recommender.services.aws.connectivity_service import (
+                get_aws_connectivity_service,
+            )
+
+            svc = get_aws_connectivity_service()
+            auth_method = str(payload.get("aws_auth_method") or record.auth_method or "access_keys")
+            ak = payload.get("aws_access_key_id")
+            sk = payload.get("aws_secret_access_key")
+            st = payload.get("aws_session_token")
+            role_arn = payload.get("aws_role_arn")
+            ext_id = payload.get("aws_external_id")
+            region = str(payload.get("aws_region") or (record.integration_config or {}).get("region") or "eu-north-1")
+
+            test_res = await svc.test_connection(
+                account_id=record.scope_id,
+                default_region=region,
+                auth_method=auth_method,
+                role_arn=role_arn,
+                external_id=ext_id,
+                access_key_id=ak,
+                secret_access_key=sk,
+                session_token=st,
+                connection_name=record.name,
+                include_discovery=False,
+            )
+            if not test_res.success:
+                raise _err(400, "RENEWAL_VALIDATION_FAILED", test_res.message or "AWS credential validation failed.")
+            if test_res.account_id and test_res.account_id != record.scope_id:
+                raise _err(
+                    409,
+                    "SCOPE_MISMATCH",
+                    f"Renewed credentials belong to AWS account {test_res.account_id}, not {record.scope_id}. Create a separate connection.",
+                )
+            secret_payload = json.dumps(
+                {
+                    "auth_method": auth_method,
+                    "access_key_id": ak,
+                    "secret_access_key": sk,
+                    "session_token": st,
+                    "role_arn": role_arn,
+                    "external_id": ext_id,
+                }
+            )
+            ciphertext, kid = self._cipher().encrypt(
+                secret_payload, record.id, owner_key
+            )
+            record.secret_ciphertext = ciphertext
+            record.secret_kid = kid
+            record.auth_method = auth_method
+            record.status = "connected"
+            record.last_validated_at = now_utc
+            record.last_validation = {
+                **(record.last_validation or {}),
+                "renewed_at": now_utc.isoformat(),
+                "credential_expires_at": payload.get("credential_expires_at"),
+                "warnings": [],
+            }
+            updated = await self._repo.update(record)
+            return self._view(updated)
+
+        if record.provider == "azure":
+            from cloud_recommender.services.azure_live.credentials import (
+                AzureCredentialError,
+                acquire_service_principal_token,
+            )
+
+            t_id = str(payload.get("azure_tenant_id") or record.credential_tenant_id or "").strip()
+            c_id = str(payload.get("azure_client_id") or record.credential_client_id or "").strip()
+            c_sec = str(payload.get("azure_client_secret") or "").strip()
+            sub_id = str(payload.get("azure_subscription_id") or record.scope_id).strip()
+            if sub_id.lower() != record.scope_id.lower():
+                raise _err(
+                    409,
+                    "SCOPE_MISMATCH",
+                    f"Renewed credentials target subscription {sub_id}, not {record.scope_id}. Create a separate connection.",
+                )
+            if not (t_id and c_id and c_sec):
+                raise _err(422, "MISSING_CREDENTIALS", "Tenant ID, Client ID, and Client Secret are required.")
+            try:
+                tok = await acquire_service_principal_token(
+                    authority_url=self._settings.azure_authority_url,
+                    tenant_id=t_id,
+                    client_id=c_id,
+                    client_secret=c_sec,
+                    timeout=float(self._settings.azure_live_request_timeout_seconds),
+                    transport=self._transport,
+                )
+            except AzureCredentialError as exc:
+                raise _err(400, "RENEWAL_VALIDATION_FAILED", exc.message) from None
+
+            ciphertext, kid = self._cipher().encrypt(c_sec, record.id, owner_key)
+            record.credential_tenant_id = t_id
+            record.credential_client_id = c_id
+            record.secret_ciphertext = ciphertext
+            record.secret_kid = kid
+            record.status = "connected"
+            record.last_validated_at = now_utc
+            record.last_validation = {
+                **(record.last_validation or {}),
+                "renewed_at": now_utc.isoformat(),
+                "token_expires_at": datetime.fromtimestamp(tok.expires_at, UTC).isoformat(),
+                "warnings": [],
+            }
+            updated = await self._repo.update(record)
+            return self._view(updated)
+
+        raise _err(422, "RENEWAL_NOT_SUPPORTED", f"In-place renewal is not supported for {record.provider}.")
+
 
 def is_persistent_connection_id(value: str) -> bool:
     return is_guid(value)

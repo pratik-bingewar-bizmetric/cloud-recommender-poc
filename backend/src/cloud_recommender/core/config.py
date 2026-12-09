@@ -116,6 +116,32 @@ class Settings(BaseSettings):
         description="Application secret key",
     )
 
+    # Simple Application Login & Persistent Sessions (Phase D1)
+    app_auth_enabled: bool = Field(
+        default=False,
+        description="Enable simple username/email + Argon2id password authentication with PostgreSQL sessions.",
+    )
+    app_bootstrap_username: str = Field(
+        default="admin",
+        description="Default bootstrap administrator username (overridable via APP_BOOTSTRAP_USERNAME).",
+    )
+    app_bootstrap_email: str | None = Field(
+        default="admin@bizmetric.com",
+        description="Default bootstrap administrator email.",
+    )
+    app_bootstrap_password: SecretStr | None = Field(
+        default=None,
+        description="Initial bootstrap password supplied via environment / Key Vault (never hardcoded).",
+    )
+    session_secret: SecretStr | None = Field(
+        default=None,
+        description="Cryptographic secret for signing/deriving session cookies in production.",
+    )
+    session_cookie_name: str = Field(default="finops_session")
+    csrf_cookie_name: str = Field(default="finops_csrf")
+    session_ttl_hours: int = Field(default=12, ge=1, le=168)
+    remember_me_days: int = Field(default=14, ge=1, le=90)
+
     # Microsoft Entra ID Authentication & Authorization
     entra_auth_enabled: bool = Field(
         default=False,
@@ -825,18 +851,38 @@ class Settings(BaseSettings):
         if self.app_env != "production":
             return
         problems: list[str] = []
-        if not self.entra_auth_enabled:
-            problems.append("ENTRA_AUTH_ENABLED must be true in production")
-        if not self.entra_tenant_id or not _GUID_PATTERN.match(self.entra_tenant_id.strip()):
-            problems.append("ENTRA_TENANT_ID must be explicitly set to a valid tenant GUID")
-        if not self.entra_audience or not self.entra_audience.strip():
-            problems.append("ENTRA_AUDIENCE must be set in production")
-        if not self.entra_required_scopes:
-            problems.append("ENTRA_REQUIRED_SCOPES must contain at least one scope")
-        if not self.entra_allowed_client_ids:
-            problems.append("ENTRA_ALLOWED_CLIENT_IDS must list the approved client applications")
-        elif any(not _GUID_PATTERN.match(c) for c in self.entra_allowed_client_ids):
-            problems.append("ENTRA_ALLOWED_CLIENT_IDS must contain only GUIDs")
+        if not self.app_auth_enabled and not self.entra_auth_enabled:
+            problems.append("APP_AUTH_ENABLED must be true in production")
+        if self.app_auth_enabled:
+            sess_val = self.session_secret.get_secret_value() if self.session_secret else ""
+            if is_insecure_secret(sess_val):
+                problems.append(
+                    f"SESSION_SECRET must be a non-default secret of at least "
+                    f"{MIN_PRODUCTION_SECRET_LENGTH} characters"
+                )
+            boot_pw = (
+                self.app_bootstrap_password.get_secret_value().strip()
+                if self.app_bootstrap_password
+                else ""
+            )
+            if boot_pw and (
+                len(boot_pw) < 12
+                or boot_pw.lower() in {"admin", "admin123", "password", "demo123", "changeme", "bizmetric123"}
+            ):
+                problems.append("APP_BOOTSTRAP_PASSWORD must be strong (>=12 chars) in production")
+        if "localhost" in self.database_url.lower() or "127.0.0.1" in self.database_url:
+            problems.append("DATABASE_URL must not point to localhost/127.0.0.1 in production")
+        if self.entra_auth_enabled:
+            if not self.entra_tenant_id or not _GUID_PATTERN.match(self.entra_tenant_id.strip()):
+                problems.append("ENTRA_TENANT_ID must be explicitly set to a valid tenant GUID")
+            if not self.entra_audience or not self.entra_audience.strip():
+                problems.append("ENTRA_AUDIENCE must be set in production")
+            if not self.entra_required_scopes:
+                problems.append("ENTRA_REQUIRED_SCOPES must contain at least one scope")
+            if not self.entra_allowed_client_ids:
+                problems.append("ENTRA_ALLOWED_CLIENT_IDS must list the approved client applications")
+            elif any(not _GUID_PATTERN.match(c) for c in self.entra_allowed_client_ids):
+                problems.append("ENTRA_ALLOWED_CLIENT_IDS must contain only GUIDs")
         if is_insecure_secret(self.secret_key):
             problems.append(
                 f"SECRET_KEY must be a non-default secret of at least "

@@ -386,20 +386,13 @@ def get_token_validator() -> EntraTokenValidator:
     return EntraTokenValidator(settings=settings)
 
 
-def get_current_user(
+async def get_current_user(
+    request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(security),
     settings: Settings = Depends(get_settings),
     validator: EntraTokenValidator = Depends(get_token_validator),
 ) -> AuthenticatedUser:
-    """Resolve the caller identity.
-
-    - A supplied bearer token is ALWAYS validated; an invalid token yields 401 in every mode
-      and is never downgraded to a development identity.
-    - Without a token: 401 when Entra auth is enabled. Only when Entra auth is disabled, the
-      environment is development/testing AND DEV_AUTH_ENABLED is set, a least-privilege
-      development identity is returned. Production can never reach that branch (the settings
-      validator rejects it at startup, and it is re-checked here).
-    """
+    """Resolve the caller identity from Bearer token or HTTP-only PostgreSQL session cookie."""
     token = credentials.credentials if credentials and credentials.credentials else None
     if token:
         if token.startswith("finops_sess_"):
@@ -465,15 +458,53 @@ def get_current_user(
 
         return validator.validate_token(token)
 
-    if settings.entra_auth_enabled:
+    # Check HTTP-only PostgreSQL session cookie (Phase D1)
+    session_cookie = request.cookies.get(settings.session_cookie_name)
+    if session_cookie:
+        from cloud_recommender.core.app_user_auth import validate_session_cookie
+        from cloud_recommender.db.session import get_session_factory
+
+        async with get_session_factory()() as db:
+            found = await validate_session_cookie(db, session_cookie)
+        if not found:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail={
+                    "error_code": "INVALID_SESSION_COOKIE",
+                    "message": "Your session has expired or is invalid. Please sign in again.",
+                },
+            )
+        app_user, app_sess = found
+        if request.method in ("POST", "PUT", "PATCH", "DELETE"):
+            csrf_hdr = (request.headers.get("X-CSRF-Token") or "").strip()
+            if not csrf_hdr or csrf_hdr != app_sess.csrf_token:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail={
+                        "error_code": "CSRF_TOKEN_INVALID",
+                        "message": "Missing or invalid CSRF token.",
+                    },
+                )
+        return AuthenticatedUser(
+            sub=app_user.username,
+            oid=str(app_user.id),
+            tid=app_user.organization,
+            name=app_user.display_name,
+            preferred_username=app_user.email or app_user.username,
+            roles=list(app_user.roles or []),
+            scopes=["access_as_user"],
+            raw_claims={"owner_key": app_sess.owner_key, "username": app_user.username},
+            is_authenticated=True,
+            is_session_token=True,
+            session_id=str(app_sess.id),
+        )
+
+    if settings.app_auth_enabled or settings.entra_auth_enabled or settings.app_env == "production":
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail={
-                "error_code": "MISSING_BEARER_TOKEN",
-                "message": (
-                    "Authorization header with a valid Bearer token is required to "
-                    "access this endpoint."
-                ),
+                "error_code": "AUTHENTICATION_REQUIRED",
+                "message": "Sign in required to access this endpoint.",
             },
             headers={"WWW-Authenticate": "Bearer"},
         )
@@ -520,6 +551,8 @@ def describe_auth_mode(settings: Settings) -> tuple[str, str]:
     the local development identity) or ``none`` (every protected request returns 401 until
     authentication is configured). Used for an actionable startup message; contains no secrets.
     """
+    if settings.app_auth_enabled:
+        return "app_session", "Application username/password login with PostgreSQL sessions is active."
     if settings.entra_auth_enabled:
         return "entra", "Microsoft Entra bearer tokens are required."
     if settings.dev_auth_enabled and settings.app_env in ("development", "testing"):
@@ -539,6 +572,8 @@ def describe_auth_mode(settings: Settings) -> tuple[str, str]:
 
 def owner_key_for(user: AuthenticatedUser) -> str:
     """Ownership key derived from the validated token: tenant + object id (never client input)."""
+    if user.is_session_token and isinstance(user.raw_claims, dict) and user.raw_claims.get("owner_key"):
+        return str(user.raw_claims["owner_key"])
     if user.is_development_identity:
         return "dev:local-development"
     return f"{user.tid or 'no-tenant'}:{user.oid or user.sub}"

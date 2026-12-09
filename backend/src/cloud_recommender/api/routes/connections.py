@@ -13,7 +13,7 @@ account being connected: cloud credentials never come from the user's login toke
 from typing import Annotated
 
 import structlog
-from fastapi import APIRouter, Depends, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 
 from cloud_recommender.api.connection_deps import get_connection_manager
 from cloud_recommender.core.auth import AuthenticatedUser, get_current_user, owner_key_for
@@ -188,6 +188,46 @@ async def disconnect_connection(
     connection_id: str, user: CurrentUser, manager: Manager
 ) -> CloudConnection:
     return await manager.disconnect(owner_key_for(user), connection_id)
+
+
+@router.post(
+    "/{connection_id}/renew",
+    response_model=CloudConnection,
+    summary="Renew credentials in-place using the same existing connection UUID (D2)",
+)
+async def renew_connection_credentials(
+    connection_id: str,
+    payload: dict[str, object],
+    user: CurrentUser,
+    manager: Manager,
+) -> CloudConnection:
+    return await manager.renew_connection(owner_key_for(user), connection_id, payload)
+
+
+@router.post(
+    "/migrate-demo-ownership",
+    summary="Explicitly migrate dev:local-development demo records to the signed-in admin user (D2)",
+)
+async def migrate_demo_records_ownership(
+    user: CurrentUser,
+) -> dict[str, object]:
+    from cloud_recommender.core.auth import RESTRICTED_ROLES
+    from cloud_recommender.db.session import get_session_factory
+    from cloud_recommender.services.billing.ownership_migration import migrate_demo_ownership
+
+    if not any(r in RESTRICTED_ROLES for r in (user.roles or [])):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"error_code": "ADMIN_REQUIRED", "message": "Admin role required for ownership migration."},
+        )
+    target_owner = owner_key_for(user)
+    async with get_session_factory()() as db:
+        return await migrate_demo_ownership(
+            db,
+            target_owner_key=target_owner,
+            target_tid=f"org:{user.tid or 'bizmetric'}",
+            target_oid=f"user:{user.sub}",
+        )
 
 
 @router.get(

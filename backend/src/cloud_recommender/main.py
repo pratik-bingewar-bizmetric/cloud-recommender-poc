@@ -110,7 +110,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_origins=settings.cors_origins,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"] if is_production else ["*"],
-        allow_headers=["Authorization", "Content-Type", "Accept"] if is_production else ["*"],
+        allow_headers=["Authorization", "Content-Type", "Accept", "X-CSRF-Token"] if is_production else ["*"],
     )
 
     # --------------------------------------------------------------------------

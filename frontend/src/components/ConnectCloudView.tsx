@@ -111,6 +111,12 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
   const [enableDatabricksIntegration, setEnableDatabricksIntegration] = useState<boolean>(true);
   const [enableFabricIntegration, setEnableFabricIntegration] = useState<boolean>(true);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [renewModalConnection, setRenewModalConnection] = useState<CloudConnection | null>(null);
+  const [renewKeyId, setRenewKeyId] = useState("");
+  const [renewSecret, setRenewSecret] = useState("");
+  const [renewToken, setRenewToken] = useState("");
+  const [renewSubmitting, setRenewSubmitting] = useState(false);
+  const [renewError, setRenewError] = useState<string | null>(null);
 
   // Load existing connections from backend
   const refreshConnections = useCallback(async () => {
@@ -715,6 +721,25 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
                     <span className="hidden sm:inline">Reconnect</span>
                   </button>
 
+                  {(conn.provider === "aws" || conn.provider === "azure") && (
+                    <button
+                      type="button"
+                      data-testid={`renew-conn-${conn.id}`}
+                      onClick={() => {
+                        setRenewModalConnection(conn);
+                        setRenewKeyId("");
+                        setRenewSecret("");
+                        setRenewToken("");
+                        setRenewError(null);
+                      }}
+                      className="p-1.5 rounded-lg border border-blue-200 bg-blue-50/70 hover:bg-blue-100 text-blue-800 text-xs font-semibold flex items-center gap-1 transition shadow-2xs"
+                      title="Renew credentials in-place without changing connection UUID"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" />
+                      <span className="hidden sm:inline">Renew</span>
+                    </button>
+                  )}
+
                   <button
                     type="button"
                     onClick={() => setEditModalConnection(conn)}
@@ -764,6 +789,134 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
       </div>
 
       {/* MODAL 1: DISCONNECT CONFIRMATION */}
+      {renewModalConnection && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/60 backdrop-blur-xs p-4">
+          <div className="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="font-bold text-sm text-navy-950">
+                  Renew Credentials &mdash; {renewModalConnection.name}
+                </h3>
+                <p className="text-[11px] text-slate-500 font-mono">
+                  UUID: {renewModalConnection.id} &bull; Scope: {renewModalConnection.scope_id}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRenewModalConnection(null)}
+                className="text-slate-400 hover:text-slate-700"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            {renewError && (
+              <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800">
+                {renewError}
+              </div>
+            )}
+            <div className="space-y-3 text-xs">
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">
+                  {renewModalConnection.provider === "aws" ? "New Access Key ID" : "Client ID (optional if unchanged)"}
+                </label>
+                <input
+                  type="text"
+                  value={renewKeyId}
+                  onChange={(e) => setRenewKeyId(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-mono"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">
+                  {renewModalConnection.provider === "aws" ? "New Secret Access Key" : "New Client Secret"}
+                </label>
+                <input
+                  type="password"
+                  value={renewSecret}
+                  onChange={(e) => setRenewSecret(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-mono"
+                />
+              </div>
+              {renewModalConnection.provider === "aws" && (
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">
+                    Session Token (optional for temporary STS credentials)
+                  </label>
+                  <input
+                    type="password"
+                    value={renewToken}
+                    onChange={(e) => setRenewToken(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-mono"
+                  />
+                </div>
+              )}
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setRenewModalConnection(null)}
+                className="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={renewSubmitting || !renewSecret}
+                onClick={async () => {
+                  setRenewSubmitting(true);
+                  setRenewError(null);
+                  try {
+                    const base = process.env.NEXT_PUBLIC_API_BASE_URL || "";
+                    const csrfM =
+                      typeof document !== "undefined"
+                        ? document.cookie.match(/(?:^|;\s*)finops_csrf=([^;]+)/)
+                        : null;
+                    const body =
+                      renewModalConnection.provider === "aws"
+                        ? {
+                            aws_access_key_id: renewKeyId,
+                            aws_secret_access_key: renewSecret,
+                            aws_session_token: renewToken || null,
+                          }
+                        : {
+                            azure_client_id: renewKeyId || undefined,
+                            azure_client_secret: renewSecret,
+                          };
+                    const res = await fetch(
+                      `${base}/api/v1/connections/${encodeURIComponent(renewModalConnection.id)}/renew`,
+                      {
+                        method: "POST",
+                        credentials: "include",
+                        headers: {
+                          "Content-Type": "application/json",
+                          ...(csrfM ? { "X-CSRF-Token": decodeURIComponent(csrfM[1]) } : {}),
+                        },
+                        body: JSON.stringify(body),
+                      }
+                    );
+                    const data = await res.json().catch(() => ({}));
+                    if (!res.ok) {
+                      throw new Error(data?.detail?.message || "Credential renewal failed.");
+                    }
+                    setRenewSecret("");
+                    setRenewToken("");
+                    setRenewModalConnection(null);
+                    await refreshConnections();
+                  } catch (err) {
+                    setRenewError((err as Error).message);
+                  } finally {
+                    setRenewSubmitting(false);
+                  }
+                }}
+                className="px-4 py-1.5 rounded-xl bg-navy-900 text-white text-xs font-bold disabled:opacity-50"
+              >
+                {renewSubmitting ? "Validating..." : "Validate & Renew"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {disconnectModalConnection && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/60 backdrop-blur-xs p-4 animate-in fade-in duration-150">
           <div className="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-6 shadow-2xl space-y-4">

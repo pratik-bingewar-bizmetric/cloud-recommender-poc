@@ -1163,6 +1163,9 @@ class CloudConnectionModel(Base):
     last_validated_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    credential_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
     __table_args__ = (
         UniqueConstraint(
@@ -2877,3 +2880,44 @@ class AzureProviderBillingServiceModel(Base):
     source_filename: Mapped[str] = mapped_column(String(255), nullable=False, default="")
     source_checksum: Mapped[str] = mapped_column(String(64), nullable=False, default="")
     import_timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class AppUserModel(Base):
+    """Application user account with Argon2id password hash (D1)."""
+
+    __tablename__ = "app_users"
+
+    id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
+    username: Mapped[str] = mapped_column(String(120), nullable=False, unique=True, index=True)
+    email: Mapped[str | None] = mapped_column(String(200), nullable=True, unique=True, index=True)
+    display_name: Mapped[str] = mapped_column(String(160), nullable=False, default="FinOps User")
+    organization: Mapped[str] = mapped_column(String(80), nullable=False, default="bizmetric")
+    password_hash: Mapped[str] = mapped_column(Text, nullable=False)
+    roles: Mapped[list[str]] = mapped_column(
+        JSON().with_variant(JSONB(), "postgresql"), nullable=False, default=lambda: ["FinOpsAdmin"]
+    )
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    must_rotate_password: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class AppUserSessionModel(Base):
+    """Persistent PostgreSQL HTTP-only session with CSRF token and expiry (D1)."""
+
+    __tablename__ = "app_user_sessions"
+
+    id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
+    session_token_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True, index=True)
+    csrf_token: Mapped[str] = mapped_column(String(64), nullable=False)
+    user_id: Mapped[uuid.UUID] = mapped_column(GUID, nullable=False, index=True)
+    username: Mapped[str] = mapped_column(String(120), nullable=False)
+    owner_key: Mapped[str] = mapped_column(String(140), nullable=False, index=True)
+    remember_me: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
