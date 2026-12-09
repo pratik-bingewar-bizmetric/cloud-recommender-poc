@@ -56,63 +56,63 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
   return (
     <div
       data-testid="bizmetric-login-page"
-      className="min-h-screen bg-slate-50 flex items-center justify-center p-4 sm:p-8"
+      className="min-h-[100dvh] w-full bg-white grid grid-cols-1 lg:grid-cols-2 overflow-x-hidden"
     >
-      <div className="w-full max-w-4xl bg-white rounded-3xl shadow-xl border border-slate-200 overflow-hidden grid grid-cols-1 md:grid-cols-2">
-        {/* Left Panel: Premium Blue Theme + Bizmetric Branding */}
-        <div className="bg-gradient-to-br from-navy-950 via-navy-900 to-brand-700 text-white p-8 sm:p-10 flex flex-col justify-between">
-          <div className="space-y-6">
-            <div className="inline-flex items-center bg-white/95 px-3.5 py-2 rounded-xl shadow-sm">
-              <Image
-                src="/bizmetric-logo.png"
-                alt="Bizmetric Logo"
-                width={136}
-                height={38}
-                className="h-8 w-auto object-contain"
-                priority
-              />
-            </div>
-
-            <div className="space-y-3">
-              <h1 className="text-2xl sm:text-3xl font-black tracking-tight leading-tight">
-                Unified Cloud FinOps Platform
-              </h1>
-              <p className="text-sm text-blue-100/90 leading-relaxed">
-                Centralized multi-cloud financial governance, cost optimization, and AI token economics across your enterprise cloud estate.
-              </p>
-            </div>
+      {/* Left Panel: Premium Blue Theme + Bizmetric Branding (50% edge-to-edge on desktop, compact header on mobile) */}
+      <div className="bg-gradient-to-br from-navy-950 via-navy-900 to-brand-700 text-white px-6 py-8 sm:px-10 sm:py-12 lg:px-14 lg:py-16 flex flex-col justify-between">
+        <div className="space-y-5 lg:space-y-8 max-w-xl">
+          <div className="inline-flex items-center bg-white/95 px-3.5 py-2 rounded-xl shadow-sm">
+            <Image
+              src="/bizmetric-logo.png"
+              alt="Bizmetric Logo"
+              width={136}
+              height={38}
+              className="h-8 w-auto object-contain"
+              priority
+            />
           </div>
 
-          <div className="space-y-4 pt-8">
-            <div className="text-[11px] font-bold uppercase tracking-wider text-blue-200">
-              Supported Cloud Ecosystems
-            </div>
-            <div className="grid grid-cols-2 gap-2.5 text-xs font-semibold">
-              <div className="px-3 py-2 rounded-xl bg-white/10 border border-white/15 backdrop-blur-xs">
-                Amazon Web Services
-              </div>
-              <div className="px-3 py-2 rounded-xl bg-white/10 border border-white/15 backdrop-blur-xs">
-                Microsoft Azure
-              </div>
-              <div className="px-3 py-2 rounded-xl bg-white/10 border border-white/15 backdrop-blur-xs">
-                Google Cloud
-              </div>
-              <div className="px-3 py-2 rounded-xl bg-white/10 border border-white/15 backdrop-blur-xs">
-                Databricks FinOps
-              </div>
-            </div>
-            <div className="flex items-center gap-2 text-[11px] text-blue-200/90 pt-2">
-              <ShieldCheck className="w-4 h-4 shrink-0" />
-              <span>Read-only advisory architecture &bull; Encrypted credential vault</span>
-            </div>
+          <div className="space-y-3">
+            <h1 className="text-2xl sm:text-3xl lg:text-4xl font-black tracking-tight leading-tight">
+              Unified Cloud FinOps Platform
+            </h1>
+            <p className="text-sm sm:text-base text-blue-100/90 leading-relaxed">
+              Centralized multi-cloud financial governance, cost optimization, and AI token economics across your enterprise cloud estate.
+            </p>
           </div>
         </div>
 
-        {/* Right Panel: Username/Email & Password Form */}
-        <div className="p-8 sm:p-10 flex flex-col justify-center">
+        <div className="space-y-4 pt-6 lg:pt-10 max-w-xl">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-blue-200">
+            Supported Cloud Ecosystems
+          </div>
+          <div className="grid grid-cols-2 gap-2.5 text-xs font-semibold">
+            <div className="px-3 py-2.5 rounded-xl bg-white/10 border border-white/15 backdrop-blur-xs">
+              Amazon Web Services
+            </div>
+            <div className="px-3 py-2.5 rounded-xl bg-white/10 border border-white/15 backdrop-blur-xs">
+              Microsoft Azure
+            </div>
+            <div className="px-3 py-2.5 rounded-xl bg-white/10 border border-white/15 backdrop-blur-xs">
+              Google Cloud
+            </div>
+            <div className="px-3 py-2.5 rounded-xl bg-white/10 border border-white/15 backdrop-blur-xs">
+              Databricks FinOps
+            </div>
+          </div>
+          <div className="flex items-center gap-2 text-[11px] text-blue-200/90 pt-2">
+            <ShieldCheck className="w-4 h-4 shrink-0" />
+            <span>Read-only advisory architecture &bull; Encrypted credential vault</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Right Panel: Centered Username/Email & Password Form */}
+      <div className="bg-white px-6 py-8 sm:px-10 sm:py-12 lg:px-16 flex flex-col justify-center items-center">
+        <div className="w-full max-w-md">
           <div className="mb-6">
-            <h2 className="text-xl font-extrabold text-navy-950">Sign in to your account</h2>
-            <p className="text-xs text-slate-500 mt-1">
+            <h2 className="text-2xl font-extrabold text-navy-950">Sign in to your account</h2>
+            <p className="text-sm text-slate-500 mt-1">
               Use your authorized Bizmetric FinOps username or email address.
             </p>
           </div>
@@ -144,7 +144,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   placeholder="admin or user@bizmetric.com"
-                  className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-200 text-sm text-navy-900 focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500"
+                  className="w-full min-h-[44px] pl-9 pr-3 py-2.5 rounded-xl border border-slate-200 text-sm text-navy-900 focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500"
                 />
               </div>
             </div>
@@ -164,7 +164,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Enter your password"
-                  className="w-full pl-9 pr-10 py-2.5 rounded-xl border border-slate-200 text-sm text-navy-900 focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500"
+                  className="w-full min-h-[44px] pl-9 pr-10 py-2.5 rounded-xl border border-slate-200 text-sm text-navy-900 focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500"
                 />
                 <button
                   type="button"
@@ -195,7 +195,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
               type="submit"
               data-testid="login-submit-btn"
               disabled={submitting}
-              className="w-full py-2.5 px-4 rounded-xl bg-navy-900 hover:bg-navy-800 text-white text-sm font-bold shadow-sm transition disabled:opacity-50"
+              className="w-full min-h-[44px] py-2.5 px-4 rounded-xl bg-navy-900 hover:bg-navy-800 text-white text-sm font-bold shadow-sm transition disabled:opacity-50"
             >
               {submitting ? "Signing in..." : "Sign In"}
             </button>

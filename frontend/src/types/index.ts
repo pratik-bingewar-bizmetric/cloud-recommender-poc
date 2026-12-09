@@ -1156,6 +1156,14 @@ export interface UpdateConnectionRequest {
   databricks_workspace_url?: string;
   databricks_workspace_id?: string;
   fabric_workspace_id?: string;
+  aws_auth_method?: string;
+  aws_access_key_id?: string;
+  aws_secret_access_key?: string;
+  aws_session_token?: string;
+  aws_role_arn?: string;
+  aws_external_id?: string;
+  aws_region?: string;
+  credential_expires_at?: string | null;
 }
 
 export type TokenDataStatus =

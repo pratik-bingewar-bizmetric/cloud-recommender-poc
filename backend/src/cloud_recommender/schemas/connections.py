@@ -228,5 +228,10 @@ class UpdateConnectionRequest(BaseModel):
     databricks_workspace_id: str | None = None
     fabric_workspace_id: str | None = None
     aws_role_arn: str | None = None
+    aws_external_id: str | None = None
+    aws_auth_method: str | None = None
+    aws_access_key_id: str | None = None
     aws_secret_access_key: SecretStr | None = None
     aws_session_token: SecretStr | None = None
+    aws_region: str | None = None
+    credential_expires_at: str | None = None

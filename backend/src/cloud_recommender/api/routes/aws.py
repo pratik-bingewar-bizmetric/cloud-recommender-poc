@@ -388,9 +388,9 @@ def _build_aws_credentials_from_record(
             ca_bundle=parsed.get("ca_bundle"),
         )
 
-    ak = cfg.get("access_key_id") or os.environ.get("AWS_ACCESS_KEY_ID", "")
-    sk = sec_dict.get("secret_access_key") or os.environ.get("AWS_SECRET_ACCESS_KEY", "")
-    st = sec_dict.get("session_token") or os.environ.get("AWS_SESSION_TOKEN")
+    ak = sec_dict.get("access_key_id") or cfg.get("access_key_id") or ""
+    sk = sec_dict.get("secret_access_key") or ""
+    st = sec_dict.get("session_token")
     if not ak or not sk:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

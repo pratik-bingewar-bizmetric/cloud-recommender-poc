@@ -214,7 +214,7 @@ class ConnectionManager:
                     )
                 )
         elif record.provider == "aws":
-            services_data = validation.get("services", [])
+            services_data = validation.get("services", []) if record.status == "connected" else []
             integrations = []
             for s in services_data:
                 state_val = s.get("status") if isinstance(s, dict) else getattr(s, "status", None)
@@ -627,11 +627,22 @@ class ConnectionManager:
                 record.secret_ciphertext, record.secret_kid, record.id, record.owner_key
             )
         except VaultError:
-            raise _err(
-                409,
-                "CREDENTIAL_UNREADABLE",
-                "The stored credential cannot be read (encryption key changed). Re-enter the client secret.",
-            ) from None
+            if record.provider == "aws":
+                msg = (
+                    "The stored AWS credential cannot be read (encryption key or owner binding changed). "
+                    "Enter replacement AWS credentials in Edit Details."
+                )
+            elif record.provider == "gcp":
+                msg = (
+                    "The stored GCP credential cannot be read (encryption key or owner binding changed). "
+                    "Re-enter Service Account credentials in Edit Details."
+                )
+            else:
+                msg = (
+                    "The stored Azure credential cannot be read (encryption key or owner binding changed). "
+                    "Re-enter the client secret in Edit Details."
+                )
+            raise _err(409, "CREDENTIAL_UNREADABLE", msg) from None
 
     async def validate(self, owner_key: str, connection_id: str) -> CloudConnection:
         """Re-validate with the stored credential (decrypted only for this call)."""
@@ -675,7 +686,19 @@ class ConnectionManager:
             return self._view(await self._repo.update(record))
 
         if record.provider == "aws":
-            secret = self._decrypt(record)
+            try:
+                secret = self._decrypt(record)
+            except HTTPException as exc:
+                record.status = "auth_failed"
+                record.last_validated_at = datetime.now(UTC)
+                detail = exc.detail if isinstance(exc.detail, dict) else {"message": str(exc.detail)}
+                record.last_validation = {
+                    "services": [],
+                    "overall_status": "Auth Failed",
+                    "warnings": [str(detail.get("message") or "Stored AWS credential unreadable.")],
+                }
+                await self._repo.update(record)
+                raise
             from cloud_recommender.services.aws.connectivity_service import (
                 get_aws_connectivity_service,
             )
@@ -694,12 +717,12 @@ class ConnectionManager:
                 test_res_aws = await asyncio.wait_for(
                     aws_conn_service.test_connection(
                         account_id=record.scope_id,
-                        default_region=record.credential_tenant_id or "eu-north-1",
+                        default_region=record.credential_tenant_id or cfg.get("region") or "eu-north-1",
                         auth_method=record.auth_method,
                         profile_name=cfg.get("profile_name"),
-                        role_arn=cfg.get("role_arn"),
-                        external_id=cfg.get("external_id"),
-                        access_key_id=cfg.get("access_key_id"),
+                        role_arn=sec_dict.get("role_arn") or cfg.get("role_arn"),
+                        external_id=sec_dict.get("external_id") or cfg.get("external_id"),
+                        access_key_id=sec_dict.get("access_key_id") or cfg.get("access_key_id"),
                         secret_access_key=sec_dict.get("secret_access_key"),
                         session_token=sec_dict.get("session_token"),
                         connection_name=record.name,
@@ -773,6 +796,45 @@ class ConnectionManager:
     ) -> CloudConnection:
         """Rename / change integrations / rotate the secret. Revalidated BEFORE anything is saved."""
         record = await self._owned(owner_key, connection_id)
+        if record.provider == "aws":
+            cfg = dict(record.integration_config or {})
+            if req.name:
+                record.name = req.name.strip()
+            if req.aws_region:
+                cfg["region"] = req.aws_region.strip()
+                record.credential_tenant_id = req.aws_region.strip()
+            for key in ("databricks_workspace_url", "databricks_workspace_id", "fabric_workspace_id"):
+                value = getattr(req, key)
+                if value is not None:
+                    cfg[key] = value or None
+            record.integration_config = cfg
+            has_new_creds = bool(
+                req.aws_access_key_id
+                or (req.aws_secret_access_key and req.aws_secret_access_key.get_secret_value())
+                or req.aws_role_arn
+            )
+            if has_new_creds:
+                return await self.renew_connection(
+                    owner_key,
+                    connection_id,
+                    {
+                        "name": req.name,
+                        "aws_auth_method": req.aws_auth_method or ("iam_role" if req.aws_role_arn else "access_keys"),
+                        "aws_access_key_id": req.aws_access_key_id,
+                        "aws_secret_access_key": (
+                            req.aws_secret_access_key.get_secret_value() if req.aws_secret_access_key else None
+                        ),
+                        "aws_session_token": (
+                            req.aws_session_token.get_secret_value() if req.aws_session_token else None
+                        ),
+                        "aws_role_arn": req.aws_role_arn,
+                        "aws_external_id": req.aws_external_id,
+                        "aws_region": req.aws_region,
+                        "credential_expires_at": req.credential_expires_at,
+                    },
+                )
+            saved = await self._repo.update(record)
+            return self._view(saved)
         client_id = record.credential_client_id
         if req.azure_client_id:
             client_id = require_guid(req.azure_client_id, "azure_client_id")
@@ -1298,13 +1360,28 @@ class ConnectionManager:
             )
 
             svc = get_aws_connectivity_service()
-            auth_method = str(payload.get("aws_auth_method") or record.auth_method or "access_keys")
             ak = payload.get("aws_access_key_id")
             sk = payload.get("aws_secret_access_key")
             st = payload.get("aws_session_token")
             role_arn = payload.get("aws_role_arn")
             ext_id = payload.get("aws_external_id")
-            region = str(payload.get("aws_region") or (record.integration_config or {}).get("region") or "eu-north-1")
+            raw_method = str(payload.get("aws_auth_method") or "").strip()
+            if raw_method:
+                auth_method = raw_method
+            elif ak and sk:
+                auth_method = "access_keys"
+            elif role_arn:
+                auth_method = "iam_role"
+            elif record.auth_method and record.auth_method != "profile":
+                auth_method = record.auth_method
+            else:
+                auth_method = "access_keys"
+            region = str(
+                payload.get("aws_region")
+                or record.credential_tenant_id
+                or (record.integration_config or {}).get("region")
+                or "eu-north-1"
+            )
 
             test_res = await svc.test_connection(
                 account_id=record.scope_id,
@@ -1315,7 +1392,7 @@ class ConnectionManager:
                 access_key_id=ak,
                 secret_access_key=sk,
                 session_token=st,
-                connection_name=record.name,
+                connection_name=str(payload.get("name") or record.name),
                 include_discovery=False,
             )
             if not test_res.success:
@@ -1339,15 +1416,51 @@ class ConnectionManager:
             ciphertext, kid = self._cipher().encrypt(
                 secret_payload, record.id, owner_key
             )
+            cfg = dict(record.integration_config or {})
+            cfg["region"] = region
+            if ak:
+                cfg["access_key_id"] = ak
+            if role_arn:
+                cfg["role_arn"] = role_arn
+            if ext_id:
+                cfg["external_id"] = ext_id
+            if auth_method != "profile":
+                cfg.pop("profile_name", None)
+            if payload.get("name"):
+                record.name = str(payload["name"]).strip()
+            record.credential_tenant_id = region
+            record.integration_config = cfg
             record.secret_ciphertext = ciphertext
             record.secret_kid = kid
             record.auth_method = auth_method
             record.status = "connected"
             record.last_validated_at = now_utc
+            exp_raw = payload.get("credential_expires_at")
+            exp_dt: datetime | None = getattr(record, "credential_expires_at", None)
+            if isinstance(exp_raw, str) and exp_raw.strip():
+                try:
+                    exp_dt = datetime.fromisoformat(exp_raw.strip().replace("Z", "+00:00"))
+                    if hasattr(record, "credential_expires_at"):
+                        record.credential_expires_at = exp_dt
+                except ValueError:
+                    pass
+            elif exp_raw is None and st:
+                exp_dt = None
+                if hasattr(record, "credential_expires_at"):
+                    record.credential_expires_at = None
             record.last_validation = {
                 **(record.last_validation or {}),
+                "services": [
+                    {
+                        "service": "sts",
+                        "service_name": "AWS Security Token Service (STS)",
+                        "status": "SUCCESS",
+                        "details": {"account_id": test_res.account_id or record.scope_id},
+                    }
+                ],
+                "overall_status": "Connected",
                 "renewed_at": now_utc.isoformat(),
-                "credential_expires_at": payload.get("credential_expires_at"),
+                "credential_expires_at": exp_dt.isoformat() if exp_dt else exp_raw,
                 "warnings": [],
             }
             updated = await self._repo.update(record)

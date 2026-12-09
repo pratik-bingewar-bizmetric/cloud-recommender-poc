@@ -105,3 +105,17 @@ az webapp deploy -g bizmetric-central-platform-genai -n FinopsFrontendApp --src-
 - **Backend (`ruff check` + `pytest tests/test_phase_d1_d3_deployment_readiness.py -v`):** **3/3 passed** (`8.87s`) — Argon2id hashing, D3 production fail-closed validation, `POST /login` / `GET /me` / `POST /logout` + CSRF, D2 in-place credential renewal (`409 SCOPE_MISMATCH` + same UUID preserved), and `migrate_demo_ownership`.
 - **Frontend (`tsc --noEmit` + `next lint` + `next build` with `output: "standalone"`):** **0 errors**, exit code `0`.
 - **Chrome `1440x900` E2E:** Verified `LoginPage` render, invalid login rejection, valid Argon2id login -> `ConnectCloudView`, and `Sign Out` -> `LoginPage` with **0 HTTP 5xx**.
+
+---
+
+## 7. P0.2 Readiness & Verification Updates
+- **Alembic Head Updated:** `2026_12_09_0023` (`add_cloud_connection_credential_expires_at`) adds `credential_expires_at` (`TIMESTAMPTZ`) to `cloud_connections`. Run `alembic upgrade head` against Azure PostgreSQL during deployment.
+- **AWS Credential Recovery & Historical Fallback:**
+  - `POST /api/v1/connections/{id}/renew` and `PATCH /api/v1/connections/{id}` allow replacing unreadable/expired credentials in-place without decrypting the previous ciphertext, preserving connection UUID (`061000b0-3641-4fb7-a3e7-5b26cb9fcdae`), AWS account ID (`435305479688`), ownership, and historical billing/AI records.
+  - `GET /api/v1/aws/ai/token-economics` (`refresh=false`) and `Select Account` fallback open persisted historical data even when live credentials require update, without displaying stale `sts: connected` badges.
+- **Security Hygiene for Azure Deployment:**
+  - Never transfer local weak passwords, `.local-secrets/connection.key`, temporary AWS credentials, or `app_user_sessions` to Azure.
+  - Production continues to enforce `CONNECTION_KEY_PROVIDER=keyvault` and strong `APP_BOOTSTRAP_PASSWORD` validation in `Settings.validate_for_serving()`.
+- **UI & 6-Viewport Responsive Acceptance:**
+  - Full-screen edge-to-edge `LoginPage`, simplified 3-action `ConnectCloudView` cards (`Edit Details`, `Remove`, `Select Account`), and consolidated `Edit Details` modal verified with `0px` horizontal overflow across `360x800`, `390x844`, `768x1024`, `1024x768`, `1440x900`, and `1920x1080`.
+  - Targeted backend suite: `7 passed`; Frontend `typecheck`, `next lint`, and `next build` exited with code `0`.
