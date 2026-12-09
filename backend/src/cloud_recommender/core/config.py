@@ -867,7 +867,8 @@ class Settings(BaseSettings):
             )
             if boot_pw and (
                 len(boot_pw) < 12
-                or boot_pw.lower() in {"admin", "admin123", "password", "demo123", "changeme", "bizmetric123"}
+                or boot_pw.lower()
+                in {"admin", "admin123", "password", "demo123", "changeme", "bizmetric123", "123456"}
             ):
                 problems.append("APP_BOOTSTRAP_PASSWORD must be strong (>=12 chars) in production")
         if "localhost" in self.database_url.lower() or "127.0.0.1" in self.database_url:

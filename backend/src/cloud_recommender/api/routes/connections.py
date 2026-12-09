@@ -225,8 +225,8 @@ async def migrate_demo_records_ownership(
         return await migrate_demo_ownership(
             db,
             target_owner_key=target_owner,
-            target_tid=f"org:{user.tid or 'bizmetric'}",
-            target_oid=f"user:{user.sub}",
+            target_tid=user.tid or "bizmetric",
+            target_oid=user.sub,
         )
 
 

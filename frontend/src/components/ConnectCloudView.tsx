@@ -211,6 +211,13 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
     }
   };
 
+  // 1b. View Historical Data without requiring live credential validation
+  const handleViewHistoricalData = (conn: CloudConnection) => {
+    setValidationError(null);
+    setActiveConnectionId(conn.id);
+    onConnectionSelected(conn);
+  };
+
   // 2. Reconnect / Verification Action
   const handleReconnect = async (conn: CloudConnection) => {
     setActiveValidatingConnId(conn.id);
@@ -760,7 +767,16 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
                   </button>
                 </div>
 
-                <div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    data-testid={`historical-conn-${conn.id}`}
+                    onClick={() => handleViewHistoricalData(conn)}
+                    className="px-2.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-semibold text-xs transition shadow-2xs"
+                    title="View Historical Data (read-only persisted billing & telemetry)"
+                  >
+                    Historical
+                  </button>
                   <button
                     type="button"
                     onClick={() => handleSelectAccount(conn)}

@@ -53,8 +53,8 @@ def _hash_session_token(raw_token: str) -> str:
 
 
 def owner_key_for_app_user(user: AppUserModel) -> str:
-    """Deterministic owner key for application-authenticated users (org + username)."""
-    return f"org:{user.organization}:user:{user.username.lower()}"
+    """Deterministic single-colon owner key matching ConnectionRepository.split_owner."""
+    return f"{user.organization.lower()}:{user.username.lower()}"
 
 
 async def ensure_bootstrap_admin(db: AsyncSession, settings: Settings) -> AppUserModel | None:

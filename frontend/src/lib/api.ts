@@ -41,7 +41,23 @@ export class ApiError extends Error {
 async function appFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const finish = globalLoadingManager.startRequest();
   try {
-    const res = await fetch(input, init);
+    const method = (init?.method || "GET").toUpperCase();
+    const headers = new Headers(init?.headers);
+    if (
+      typeof document !== "undefined" &&
+      ["POST", "PUT", "PATCH", "DELETE"].includes(method) &&
+      !headers.has("X-CSRF-Token")
+    ) {
+      const m = document.cookie.match(/(?:^|; )finops_csrf=([^;]*)/);
+      if (m?.[1]) {
+        headers.set("X-CSRF-Token", decodeURIComponent(m[1]));
+      }
+    }
+    const res = await fetch(input, {
+      ...init,
+      headers,
+      credentials: init?.credentials ?? "include",
+    });
     if (!res.ok) {
       globalLoadingManager.finishRequest(true, `HTTP ${res.status}`);
     } else {

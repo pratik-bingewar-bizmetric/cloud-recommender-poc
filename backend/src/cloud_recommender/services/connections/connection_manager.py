@@ -1253,6 +1253,19 @@ class ConnectionManager:
             )
         return to_aws_connection_response(record)
 
+    async def get_owned_aws_record(
+        self, owner_key: str, connection_id: str
+    ) -> StoredConnection:
+        """Return an owned AWS connection metadata record without decrypting secrets."""
+        record = await self._owned(owner_key, connection_id)
+        if record.provider != "aws":
+            raise _err(
+                404,
+                "CONNECTION_NOT_FOUND",
+                f"Connection '{connection_id}' is not an AWS connection.",
+            )
+        return record
+
     async def decrypt_aws_secret(
         self, owner_key: str, connection_id: str
     ) -> tuple[StoredConnection, dict[str, Any]]:

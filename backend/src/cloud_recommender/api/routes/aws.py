@@ -1050,11 +1050,12 @@ async def get_aws_network_intelligence(
     days: int = Query(default=7, ge=1, le=30),
     refresh: bool = Query(default=False, description="Explicitly refresh live AWS metrics."),
 ) -> AwsNetworkIntelligenceResponse:
-    record, sec_dict = await manager.decrypt_aws_secret(owner_key_for(user), connection_id)
+    record = await manager.get_owned_aws_record(owner_key_for(user), connection_id)
     creds: AwsCredentials | None = None
     try:
+        _, sec_dict = await manager.decrypt_aws_secret(owner_key_for(user), connection_id)
         creds = _build_aws_credentials_from_record(record, sec_dict, auth_service.auth_service)
-    except AwsAuthenticationError:
+    except (HTTPException, AwsAuthenticationError):
         if refresh:
             raise
     reg_list = [r.strip() for r in regions.split(",") if r.strip()] if regions else None
@@ -1200,11 +1201,12 @@ async def get_aws_database_intelligence(
     refresh: bool = Query(default=False, description="Explicitly refresh live AWS database inventory."),
     include_metrics: bool = Query(default=False, description="Approved CloudWatch metric datapoint retrieval."),
 ) -> AwsDatabaseIntelligenceResponse:
-    record, sec_dict = await manager.decrypt_aws_secret(owner_key_for(user), connection_id)
+    record = await manager.get_owned_aws_record(owner_key_for(user), connection_id)
     creds: AwsCredentials | None = None
     try:
+        _, sec_dict = await manager.decrypt_aws_secret(owner_key_for(user), connection_id)
         creds = _build_aws_credentials_from_record(record, sec_dict, auth_service.auth_service)
-    except AwsAuthenticationError:
+    except (HTTPException, AwsAuthenticationError):
         if refresh:
             raise
     reg_list = [r.strip() for r in regions.split(",") if r.strip()] if regions else None
@@ -1246,11 +1248,12 @@ async def get_aws_glue_intelligence(
     regions: str | None = Query(default=None, description="Comma-separated AWS regions."),
     refresh: bool = Query(default=False, description="Explicitly refresh live AWS Glue inventory."),
 ) -> AwsGlueIntelligenceResponse:
-    record, sec_dict = await manager.decrypt_aws_secret(owner_key_for(user), connection_id)
+    record = await manager.get_owned_aws_record(owner_key_for(user), connection_id)
     creds: AwsCredentials | None = None
     try:
+        _, sec_dict = await manager.decrypt_aws_secret(owner_key_for(user), connection_id)
         creds = _build_aws_credentials_from_record(record, sec_dict, auth_service.auth_service)
-    except AwsAuthenticationError:
+    except (HTTPException, AwsAuthenticationError):
         if refresh:
             raise
     reg_list = [r.strip() for r in regions.split(",") if r.strip()] if regions else None
@@ -1294,11 +1297,12 @@ async def get_aws_ai_token_economics(
     end_date: str | None = Query(default=None, description="Optional ISO end date exclusive (YYYY-MM-DD) for custom historical range."),
     refresh: bool = Query(default=False, description="Explicitly refresh live AWS AI telemetry."),
 ) -> AwsAiTokenEconomicsResponse:
-    record, sec_dict = await manager.decrypt_aws_secret(owner_key_for(user), connection_id)
+    record = await manager.get_owned_aws_record(owner_key_for(user), connection_id)
     creds: AwsCredentials | None = None
     try:
+        _, sec_dict = await manager.decrypt_aws_secret(owner_key_for(user), connection_id)
         creds = _build_aws_credentials_from_record(record, sec_dict, auth_service.auth_service)
-    except AwsAuthenticationError:
+    except (HTTPException, AwsAuthenticationError):
         if refresh:
             raise
     reg_list = [r.strip() for r in regions.split(",") if r.strip()] if regions else None
@@ -1411,7 +1415,7 @@ async def get_aws_ai_what_if(
     target_model: str | None = Query(default=None, max_length=128),
 ) -> list[AwsSavingsScenario]:
     # Ownership check: the connection must belong to the caller (404 otherwise).
-    await manager.decrypt_aws_secret(owner_key_for(user), connection_id)
+    await manager.get_owned_aws_record(owner_key_for(user), connection_id)
     try:
         return await token_svc.get_what_if(
             db,
@@ -1443,7 +1447,7 @@ async def get_aws_ai_metrics_plan(
     end_date: str = Query(...),
     regions: str | None = Query(default=None),
 ) -> AwsMetricRetrievalPlanOut:
-    await manager.decrypt_aws_secret(owner_key_for(user), connection_id)
+    await manager.get_owned_aws_record(owner_key_for(user), connection_id)
     try:
         plan = token_svc.plan_metric_retrieval(
             [x.strip() for x in regions.split(",") if x.strip()] if regions else None, start_date, end_date
@@ -1522,7 +1526,7 @@ async def get_aws_ai_recommendations(
     start_date: str | None = Query(default=None),
     end_date: str | None = Query(default=None),
 ) -> AwsAiRecommendationsResponse:
-    await manager.decrypt_aws_secret(owner_key_for(user), connection_id)  # ownership check
+    await manager.get_owned_aws_record(owner_key_for(user), connection_id)  # ownership check
     try:
         return await rec_svc.get_recommendations(
             db,
@@ -1554,7 +1558,7 @@ async def generate_aws_ai_recommendations(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Explicit authorization (approved=true) is required to send sanitized aggregates to Groq.",
         )
-    await manager.decrypt_aws_secret(owner_key_for(user), req.connection_id)  # ownership check
+    await manager.get_owned_aws_record(owner_key_for(user), req.connection_id)  # ownership check
     try:
         return await rec_svc.generate(
             db,
@@ -1606,11 +1610,12 @@ async def get_aws_compute_storage_intelligence(
     regions: str | None = Query(default=None, description="Comma-separated AWS regions."),
     refresh: bool = Query(default=False, description="Explicitly refresh live AWS inventory."),
 ) -> AwsComputeStorageLambdaResponse:
-    record, sec_dict = await manager.decrypt_aws_secret(owner_key_for(user), connection_id)
+    record = await manager.get_owned_aws_record(owner_key_for(user), connection_id)
     creds: AwsCredentials | None = None
     try:
+        _, sec_dict = await manager.decrypt_aws_secret(owner_key_for(user), connection_id)
         creds = _build_aws_credentials_from_record(record, sec_dict, auth_service.auth_service)
-    except AwsAuthenticationError:
+    except (HTTPException, AwsAuthenticationError):
         if refresh:
             raise
     reg_list = [r.strip() for r in regions.split(",") if r.strip()] if regions else None

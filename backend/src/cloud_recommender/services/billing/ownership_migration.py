@@ -13,8 +13,8 @@ async def migrate_demo_ownership(
     *,
     source_owner_key: str = "dev:local-development",
     target_owner_key: str,
-    target_tid: str = "org:bizmetric",
-    target_oid: str = "user:admin",
+    target_tid: str = "bizmetric",
+    target_oid: str = "admin",
 ) -> dict[str, Any]:
     """Rebind authorized demo records from local dev identity to designated app user.
 
@@ -30,8 +30,12 @@ async def migrate_demo_ownership(
         "azure_billing_snapshots",
         "azure_billing_sync_states",
         "aws_ai_billing_snapshots",
+        "aws_ai_billing_query_periods",
+        "aws_ai_metric_queries",
+        "aws_ai_metric_datapoints",
         "aws_bedrock_invocation_records",
         "aws_ai_recommendation_sets",
+        "aws_observability_metric_points",
     ):
         try:
             res = await db.execute(
@@ -50,7 +54,8 @@ async def migrate_demo_ownership(
         conn_res = await db.execute(
             text(
                 "UPDATE cloud_connections SET owner_tid = :tid, owner_oid = :oid "
-                "WHERE owner_tid = 'dev' AND owner_oid = 'local-development'"
+                "WHERE (owner_tid = 'dev' AND owner_oid = 'local-development') "
+                "OR (owner_tid = 'org:bizmetric' AND owner_oid = 'user:admin')"
             ),
             {"tid": target_tid, "oid": target_oid},
         )
