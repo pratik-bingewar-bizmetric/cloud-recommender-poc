@@ -357,10 +357,27 @@ class ConnectionManager:
         try:
             arm_token = await self._token(method, tenant_id, client_id, secret, ARM_SCOPE)
         except AzureCredentialError as exc:
+            code_map = {
+                "tenant_not_found": "AZURE_INVALID_TENANT",
+                "application_not_found": "AZURE_INVALID_CLIENT",
+                "application_disabled": "AZURE_INVALID_CLIENT",
+                "invalid_client_credentials": "AZURE_INVALID_CLIENT",
+                "invalid_client_secret": "AZURE_INVALID_CLIENT_SECRET",
+                "expired_client_secret": "AZURE_CLIENT_SECRET_EXPIRED",
+                "entra_tls_error": "AZURE_TLS_ERROR",
+                "entra_unreachable": "AZURE_NETWORK_TIMEOUT",
+                "entra_unavailable": "AZURE_NETWORK_TIMEOUT",
+            }
+            err_code = code_map.get(
+                exc.category,
+                "AZURE_NETWORK_TIMEOUT" if exc.upstream else "AZURE_INVALID_CLIENT_SECRET",
+            )
             raise _err(
                 502 if exc.upstream else 400,
-                "ENTRA_UNAVAILABLE" if exc.upstream else "INVALID_AZURE_CREDENTIALS",
+                err_code,
                 exc.message,
+                provider="azure",
+                retryable=exc.upstream,
                 category=exc.category,
                 aadsts=exc.aadsts,
             ) from None
@@ -375,19 +392,29 @@ class ConnectionManager:
         if sub.status_code in (403, 404):
             raise _err(
                 400,
-                "SUBSCRIPTION_NOT_ACCESSIBLE",
+                "AZURE_SUBSCRIPTION_ACCESS_DENIED",
                 "The service principal cannot access this subscription. Check the subscription ID "
                 "and assign at least the Reader role on it.",
+                provider="azure",
+                retryable=False,
                 required_permission="Reader",
             )
         if not sub.ok:
-            raise _err(502, "AZURE_UNAVAILABLE", "Azure Resource Manager could not be reached.")
+            raise _err(
+                502,
+                "AZURE_NETWORK_TIMEOUT",
+                "Azure Resource Manager could not be reached.",
+                provider="azure",
+                retryable=True,
+            )
         sub_tenant = str((sub.body or {}).get("tenantId", ""))
         if tenant_id and sub_tenant and sub_tenant.lower() != tenant_id.lower():
             raise _err(
                 400,
-                "SUBSCRIPTION_TENANT_MISMATCH",
+                "AZURE_SUBSCRIPTION_MISMATCH",
                 "The subscription does not belong to the supplied tenant.",
+                provider="azure",
+                retryable=False,
             )
 
         report, permission_response = await fetch_permission_report(arm, subscription_id)
@@ -632,6 +659,13 @@ class ConnectionManager:
                     "The stored AWS credential cannot be read (encryption key or owner binding changed). "
                     "Enter replacement AWS credentials in Edit Details."
                 )
+                raise _err(
+                    409,
+                    "AWS_CREDENTIAL_UNREADABLE",
+                    msg,
+                    provider="aws",
+                    retryable=False,
+                ) from None
             elif record.provider == "gcp":
                 msg = (
                     "The stored GCP credential cannot be read (encryption key or owner binding changed). "
@@ -642,7 +676,7 @@ class ConnectionManager:
                     "The stored Azure credential cannot be read (encryption key or owner binding changed). "
                     "Re-enter the client secret in Edit Details."
                 )
-            raise _err(409, "CREDENTIAL_UNREADABLE", msg) from None
+            raise _err(409, "CREDENTIAL_UNREADABLE", msg, provider=record.provider, retryable=False) from None
 
     async def validate(self, owner_key: str, connection_id: str) -> CloudConnection:
         """Re-validate with the stored credential (decrypted only for this call)."""
@@ -1115,6 +1149,7 @@ class ConnectionManager:
             secret_access_key=secret_access_key,
             session_token=session_token,
             connection_name=name.strip(),
+            include_discovery=False,
         )
         if not test_res.success and test_res.overall_status in (
             "Authentication Failed",

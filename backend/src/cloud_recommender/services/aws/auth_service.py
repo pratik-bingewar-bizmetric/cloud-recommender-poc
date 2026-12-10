@@ -297,6 +297,19 @@ class AwsAuthService:
         region: str = "us-east-1",
     ) -> tuple[str, str, str]:
         """Call STS GetCallerIdentity via SigV4 and return (account_id, arn, user_id)."""
+        ak = (creds.access_key_id or "").strip()
+        sk = (creds.secret_access_key or "").strip()
+        st = creds.session_token.strip() if isinstance(creds.session_token, str) and creds.session_token.strip() else None
+        if not ak or not sk:
+            raise AwsAuthenticationError(
+                "AWS Access Key ID and Secret Access Key are required.",
+                "AWS_INVALID_CREDENTIALS",
+            )
+        if ak.startswith("ASIA") and not st:
+            raise AwsAuthenticationError(
+                "Temporary AWS credentials (ASIA...) require a Session Token.",
+                "AWS_SESSION_TOKEN_MISSING",
+            )
         url = f"https://sts.{region}.amazonaws.com/"
         data = {"Action": "GetCallerIdentity", "Version": "2011-06-15"}
         body = "&".join(f"{k}={v}" for k, v in data.items())
@@ -310,11 +323,11 @@ class AwsAuthService:
             url=url,
             headers=headers,
             body=body,
-            access_key_id=creds.access_key_id,
-            secret_access_key=creds.secret_access_key,
+            access_key_id=ak,
+            secret_access_key=sk,
             region=region,
             service="sts",
-            session_token=creds.session_token,
+            session_token=st,
         )
 
         try:
@@ -356,32 +369,48 @@ class AwsAuthService:
                 creds.arn = arn
                 return (account_id, arn, user_id)
 
-            if resp.status_code == 403:
+            if resp.status_code in (400, 403):
                 body_lower = resp.text.lower()
-                if (
-                    "expiredtoken" in body_lower
-                    or "requestexpired" in body_lower
-                    or "invalidclienttokenid" in body_lower
-                    or "authfailure" in body_lower
-                    or "signaturedoesnotmatch" in body_lower
-                ):
+                sanitized = _sanitize_aws_error(resp.text)
+                if "expiredtoken" in body_lower or "requestexpired" in body_lower or "tokenrefreshrequired" in body_lower:
                     raise AwsAuthenticationError(
-                        f"AWS STS Authentication Failed (HTTP 403): {_sanitize_aws_error(resp.text)}",
-                        "AUTHENTICATION_FAILED",
+                        f"AWS temporary session token has expired: {sanitized}",
+                        "AWS_SESSION_EXPIRED",
+                    )
+                if "signaturedoesnotmatch" in body_lower or "incompletesignature" in body_lower:
+                    raise AwsAuthenticationError(
+                        f"AWS SigV4 signature mismatch (verify Secret Access Key, Session Token, and region): {sanitized}",
+                        "AWS_SIGNATURE_INVALID",
+                    )
+                if "invalidclienttokenid" in body_lower or "unrecognizedclientexception" in body_lower or "authfailure" in body_lower:
+                    raise AwsAuthenticationError(
+                        f"Invalid AWS Access Key ID or security token: {sanitized}",
+                        "AWS_INVALID_CREDENTIALS",
                     )
                 raise AwsAuthenticationError(
-                    f"AWS STS Access Denied (HTTP 403): {_sanitize_aws_error(resp.text)}",
-                    "ACCESS_DENIED",
+                    f"AWS STS Access Denied (HTTP {resp.status_code}): {sanitized}",
+                    "AWS_ACCESS_DENIED",
                 )
 
             raise AwsAuthenticationError(
                 f"AWS STS verification failed with HTTP {resp.status_code}: {_sanitize_aws_error(resp.text)}",
-                "AUTHENTICATION_FAILED",
+                "AWS_INVALID_CREDENTIALS",
             )
+        except httpx.TimeoutException as exc:
+            raise AwsAuthenticationError(
+                f"Network timeout communicating with AWS STS: {type(exc).__name__}",
+                "AWS_NETWORK_TIMEOUT",
+            ) from exc
         except httpx.RequestError as exc:
+            err_str = str(exc).lower()
+            if "ssl" in err_str or "certificate" in err_str or "tls" in err_str:
+                raise AwsAuthenticationError(
+                    f"TLS certificate verification failed communicating with AWS STS: {type(exc).__name__}",
+                    "AWS_TLS_ERROR",
+                ) from exc
             raise AwsAuthenticationError(
                 f"Network error communicating with AWS STS: {type(exc).__name__}",
-                "SERVICE_UNAVAILABLE",
+                "AWS_NETWORK_TIMEOUT",
             ) from exc
 
     async def assume_role(

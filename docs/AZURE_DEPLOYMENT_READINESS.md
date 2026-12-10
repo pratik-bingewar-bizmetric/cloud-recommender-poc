@@ -119,3 +119,15 @@ az webapp deploy -g bizmetric-central-platform-genai -n FinopsFrontendApp --src-
 - **UI & 6-Viewport Responsive Acceptance:**
   - Full-screen edge-to-edge `LoginPage`, simplified 3-action `ConnectCloudView` cards (`Edit Details`, `Remove`, `Select Account`), and consolidated `Edit Details` modal verified with `0px` horizontal overflow across `360x800`, `390x844`, `768x1024`, `1024x768`, `1440x900`, and `1920x1080`.
   - Targeted backend suite: `7 passed`; Frontend `typecheck`, `next lint`, and `next build` exited with code `0`.
+
+---
+
+## 8. P0.4 Connection Authentication Fix
+- **AWS Wizard Root Causes Fixed:**
+  - `AwsConnectionWizard.tsx` `API_BASE` defaulted to `http://127.0.0.1:8000` (dropping `localhost` session cookies -> `401 AUTHENTICATION_REQUIRED`), omitted `X-CSRF-Token`, did not `.trim()` `secretAccessKey`, and ignored `data.error.message` (displaying generic `"AWS connection test failed."`).
+  - `POST /api/v1/connections/aws/test` and `create_aws()` now run `include_discovery=False` (STS `GetCallerIdentity` only, zero Cost Explorer/CloudWatch calls).
+- **Standardized Error Contracts:**
+  - AWS errors mapped to `AWS_SESSION_EXPIRED`, `AWS_SESSION_TOKEN_MISSING`, `AWS_INVALID_CREDENTIALS`, `AWS_SIGNATURE_INVALID`, `AWS_ACCESS_DENIED`, `AWS_ACCOUNT_MISMATCH`, `AWS_CREDENTIAL_UNREADABLE`, `AWS_TLS_ERROR`, `AWS_NETWORK_TIMEOUT`.
+  - Azure errors mapped to `AZURE_INVALID_TENANT`, `AZURE_INVALID_CLIENT`, `AZURE_INVALID_CLIENT_SECRET`, `AZURE_CLIENT_SECRET_EXPIRED`, `AZURE_SUBSCRIPTION_ACCESS_DENIED`, `AZURE_SUBSCRIPTION_MISMATCH`, `AZURE_TLS_ERROR`, `AZURE_NETWORK_TIMEOUT`.
+  - `GET /api/v1/connections` fails loudly (`503 DATABASE_UNAVAILABLE`) on DB errors rather than returning an empty list.
+- **Verification:** `test_p04_aws_azure_connection_auth.py` + `test_phase_d1_d3_deployment_readiness.py` (`6 passed in 6.57s`), `next build` (`exit 0`), and live Chrome `1440x900` + `390x844` verified. Live AWS STS & Azure SP credential entry through the UI remains ready for user-supplied credentials.

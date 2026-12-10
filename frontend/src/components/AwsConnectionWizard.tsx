@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { CheckCircle2, Eye, EyeOff, Loader2, ShieldAlert, ShieldCheck } from "lucide-react";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || "http://127.0.0.1:8000";
+const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || "";
 
 const AWS_REGIONS = [
   "us-east-1",
@@ -55,6 +55,7 @@ export const AwsConnectionWizard: React.FC<AwsConnectionWizardProps> = ({
   const [accessKeyId, setAccessKeyId] = useState("");
   const [secretAccessKey, setSecretAccessKey] = useState("");
   const [sessionToken, setSessionToken] = useState("");
+  const [credentialExpiresAt, setCredentialExpiresAt] = useState("");
   const [showSecret, setShowSecret] = useState(false);
   const [roleArn, setRoleArn] = useState("");
   const [externalId, setExternalId] = useState("");
@@ -93,8 +94,9 @@ export const AwsConnectionWizard: React.FC<AwsConnectionWizardProps> = ({
     aws_auth_method: authMethod,
     aws_region: region,
     aws_access_key_id: authMethod === "access_keys" ? accessKeyId.trim() : undefined,
-    aws_secret_access_key: authMethod === "access_keys" ? secretAccessKey : undefined,
+    aws_secret_access_key: authMethod === "access_keys" ? secretAccessKey.trim() : undefined,
     aws_session_token: authMethod === "access_keys" && sessionToken.trim() ? sessionToken.trim() : undefined,
+    credential_expires_at: credentialExpiresAt.trim() || undefined,
     aws_role_arn: authMethod === "role_arn" ? roleArn.trim() : undefined,
     aws_external_id: authMethod === "role_arn" ? externalId.trim() : undefined,
     aws_profile: authMethod === "profile" ? cliProfile.trim() : undefined,
@@ -110,6 +112,28 @@ export const AwsConnectionWizard: React.FC<AwsConnectionWizardProps> = ({
       : {}),
   });
 
+  const getCsrfHeaders = (): Record<string, string> => {
+    if (typeof document === "undefined") return {};
+    const m = document.cookie.match(/(?:^|; )finops_csrf=([^;]*)/);
+    return m?.[1] ? { "X-CSRF-Token": decodeURIComponent(m[1]) } : {};
+  };
+
+  const extractApiError = (data: Record<string, unknown>, fallback: string): string => {
+    const errObj = data?.error as Record<string, unknown> | undefined;
+    const nested = errObj?.message as Record<string, unknown> | string | undefined;
+    if (nested && typeof nested === "object" && typeof nested.message === "string") {
+      return nested.error_code ? `${nested.error_code}: ${nested.message}` : nested.message;
+    }
+    if (typeof nested === "string" && nested) return nested;
+    const detail = data?.detail as Record<string, unknown> | string | undefined;
+    if (detail && typeof detail === "object" && typeof detail.message === "string") {
+      return detail.error_code ? `${detail.error_code}: ${detail.message}` : detail.message;
+    }
+    if (typeof detail === "string" && detail) return detail;
+    if (typeof data?.message === "string" && data.message) return data.message;
+    return fallback;
+  };
+
   const handleTest = async () => {
     setBusy(true);
     setError(null);
@@ -117,13 +141,13 @@ export const AwsConnectionWizard: React.FC<AwsConnectionWizardProps> = ({
     try {
       const res = await fetch(`${API_BASE}/api/v1/connections/aws/test`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...getCsrfHeaders() },
         credentials: "include",
         body: JSON.stringify(buildPayload()),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(data?.detail?.message || data?.detail || "AWS connection test failed.");
+        throw new Error(extractApiError(data, "AWS connection test failed."));
       }
       setTestResult(data as TestResult);
     } catch (err) {
@@ -139,13 +163,13 @@ export const AwsConnectionWizard: React.FC<AwsConnectionWizardProps> = ({
     try {
       const res = await fetch(`${API_BASE}/api/v1/connections`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...getCsrfHeaders() },
         credentials: "include",
         body: JSON.stringify(buildPayload()),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(data?.detail?.message || data?.detail || "Failed to save AWS connection.");
+        throw new Error(extractApiError(data, "Failed to save AWS connection."));
       }
       setSecretAccessKey("");
       setSessionToken("");
@@ -297,6 +321,17 @@ export const AwsConnectionWizard: React.FC<AwsConnectionWizardProps> = ({
                   placeholder="Optional STS Session Token"
                   className="w-full px-3 py-2 rounded-lg border border-slate-200 font-mono"
                   data-testid="aws-session-token"
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className="font-semibold text-navy-900">Credential Expiration (Optional)</span>
+                <input
+                  type="text"
+                  value={credentialExpiresAt}
+                  onChange={(e) => setCredentialExpiresAt(e.target.value)}
+                  placeholder="YYYY-MM-DDTHH:MM:SSZ"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-200 font-mono"
+                  data-testid="aws-credential-expires-at"
                 />
               </label>
             </>

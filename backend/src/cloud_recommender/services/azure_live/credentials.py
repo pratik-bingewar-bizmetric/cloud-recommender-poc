@@ -120,9 +120,15 @@ async def acquire_service_principal_token(
     except httpx.HTTPError as exc:
         # Log the exception *type* only: messages may embed request details.
         logger.warning("entra_token_request_failed", error_type=type(exc).__name__)
+        err_str = str(exc).lower()
+        is_tls = "ssl" in err_str or "certificate" in err_str or "tls" in err_str
         raise AzureCredentialError(
-            "entra_unreachable",
-            "Microsoft Entra ID could not be reached. Try again shortly.",
+            "entra_tls_error" if is_tls else "entra_unreachable",
+            (
+                "TLS certificate verification failed communicating with Microsoft Entra ID."
+                if is_tls
+                else "Microsoft Entra ID could not be reached. Try again shortly."
+            ),
             upstream=True,
         ) from None
 

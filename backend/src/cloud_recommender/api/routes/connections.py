@@ -57,7 +57,6 @@ def get_connection_service(settings: Settings = Depends(get_settings)) -> Connec
 async def list_connections(
     user: CurrentUser,
     manager: Manager,
-    response: Response,
     service: ConnectionService = Depends(get_connection_service),
 ) -> list[CloudConnection]:
     """Owned (persistent) connections first, then organization connections.
@@ -69,10 +68,19 @@ async def list_connections(
     organization = await service.list_connections()
     try:
         owned = await manager.list(owner_key_for(user))
-    except Exception as exc:  # store/database problem must not hide organization connections
-        logger.warning("owned_connections_unavailable", error_type=type(exc).__name__)
-        response.headers["X-Owned-Connections"] = "unavailable"
-        owned = []
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error("owned_connections_database_unavailable", error_type=type(exc).__name__)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={
+                "provider": "application",
+                "error_code": "DATABASE_UNAVAILABLE",
+                "message": "Connection metadata store is temporarily unavailable.",
+                "retryable": True,
+            },
+        ) from exc
     return [*owned, *organization]
 
 
@@ -258,29 +266,82 @@ async def get_aws_bootstrap_status(
 
 @router.post(
     "/aws/test",
-    summary="Test AWS credentials and independent service capabilities without persisting",
+    summary="Test AWS credentials via STS GetCallerIdentity without persisting or calling paid APIs",
 )
 async def test_aws_connection_c1(
     request: CreateConnectionRequest,
     user: CurrentUser,
 ) -> dict[str, object]:
-    """Validate AWS credentials via STS GetCallerIdentity and return capability checks."""
+    """Validate AWS credentials via STS GetCallerIdentity and return sanitized status."""
+    from uuid import uuid4
+
+    from cloud_recommender.services.aws.auth_service import AwsAuthenticationError
     from cloud_recommender.services.aws.connectivity_service import get_aws_connectivity_service
 
     _ = user
+    cid = str(uuid4())
     sk = request.aws_secret_access_key.get_secret_value() if request.aws_secret_access_key else ""
     st = request.aws_session_token.get_secret_value() if request.aws_session_token else None
     svc = get_aws_connectivity_service()
-    res = await svc.test_connection(
-        account_id=request.scope_id or request.aws_account_id or None,
-        default_region=request.aws_region or "eu-north-1",
-        auth_method=request.aws_auth_method or "access_keys",
-        profile_name=request.aws_profile,
-        role_arn=request.aws_role_arn,
-        external_id=request.aws_external_id,
-        access_key_id=request.aws_access_key_id,
-        secret_access_key=sk,
-        session_token=st,
-        connection_name=request.name,
-    )
+    try:
+        res = await svc.test_connection(
+            account_id=request.scope_id or request.aws_account_id or None,
+            default_region=request.aws_region or "eu-north-1",
+            auth_method=request.aws_auth_method or "access_keys",
+            profile_name=request.aws_profile,
+            role_arn=request.aws_role_arn,
+            external_id=request.aws_external_id,
+            access_key_id=request.aws_access_key_id,
+            secret_access_key=sk,
+            session_token=st,
+            connection_name=request.name,
+            include_discovery=False,
+        )
+    except AwsAuthenticationError as exc:
+        code = exc.error_code or "AWS_INVALID_CREDENTIALS"
+        http_status = (
+            status.HTTP_504_GATEWAY_TIMEOUT
+            if code == "AWS_NETWORK_TIMEOUT"
+            else status.HTTP_502_BAD_GATEWAY
+            if code in ("AWS_TLS_ERROR", "SERVICE_UNAVAILABLE")
+            else status.HTTP_401_UNAUTHORIZED
+        )
+        raise HTTPException(
+            status_code=http_status,
+            detail={
+                "provider": "aws",
+                "error_code": code,
+                "message": str(exc),
+                "retryable": code in ("AWS_NETWORK_TIMEOUT", "AWS_TLS_ERROR", "SERVICE_UNAVAILABLE"),
+                "correlation_id": cid,
+            },
+        ) from exc
+
+    if not res.success:
+        sts_msg = (res.services[0].message if res.services else None) or res.error_summary or "AWS STS validation failed."
+        lower = sts_msg.lower()
+        if "does not match" in lower:
+            err_code = "AWS_ACCOUNT_MISMATCH"
+        elif "expired" in lower:
+            err_code = "AWS_SESSION_EXPIRED"
+        elif "signature" in lower:
+            err_code = "AWS_SIGNATURE_INVALID"
+        elif "session token" in lower:
+            err_code = "AWS_SESSION_TOKEN_MISSING"
+        elif "timeout" in lower:
+            err_code = "AWS_NETWORK_TIMEOUT"
+        elif "tls" in lower or "certificate" in lower:
+            err_code = "AWS_TLS_ERROR"
+        else:
+            err_code = "AWS_INVALID_CREDENTIALS"
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={
+                "provider": "aws",
+                "error_code": err_code,
+                "message": sts_msg,
+                "retryable": err_code in ("AWS_NETWORK_TIMEOUT", "AWS_TLS_ERROR"),
+                "correlation_id": cid,
+            },
+        )
     return res.model_dump(mode="json")
