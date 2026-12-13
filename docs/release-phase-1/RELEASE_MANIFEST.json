@@ -1,0 +1,62 @@
+{
+  "release_version": "1.0.0-phase1",
+  "release_branch": "release/phase-1-v1.0.0",
+  "main_commit_sha": "b6d95cb263f4e22e20541df80acb06297b1f3859",
+  "feature_branch_commit_sha": "1b165d1",
+  "release_tag": null,
+  "release_tag_status": "HOLD - pending IT Key Vault & PostgreSQL provisioning and production backend acceptance",
+  "alembic_head": "2026_12_09_0023",
+  "target_azure_environment": {
+    "subscription_name": "Microsoft Azure India",
+    "subscription_id": "9636348b-8445-4441-94d2-f6191f131721",
+    "tenant_id": "fe82a67c-faa7-4d9a-bbfa-7d25b7047b41",
+    "resource_group": "rg-unified-cloudfinops-platform",
+    "region": "Central India",
+    "backend_web_app": "wa-unified-cloud-finops",
+    "backend_url": "https://wa-unified-cloud-finops-h8dkabdpabbdasam.centralindia-01.azurewebsites.net",
+    "scm_host": "wa-unified-cloud-finops-h8dkabdpabbdasam.scm.centralindia-01.azurewebsites.net:443",
+    "runtime": "PYTHON|3.12",
+    "managed_identity_principal_id": "5601d77e-a5fb-47d6-a781-d4419cfc6d89",
+    "key_vault": "akv-deaccelerator-dev",
+    "key_vault_url": "https://akv-deaccelerator-dev.vault.azure.net/",
+    "postgresql_host": "pgdb-digitalasset.postgres.database.azure.com",
+    "postgresql_port": 5432,
+    "postgresql_user": "unifiedcloudfinops_rw"
+  },
+  "artifacts": {
+    "backend_deploy_zip": {
+      "filename": "wa-unified-cloud-finops-phase1-v1.0.0.zip",
+      "local_path": "C:\\Users\\pratik.bingewar\\.gemini\\antigravity\\brain\\5bfaa1c0-5836-4702-8a7c-7610234b6dfe\\scratch\\wa-unified-cloud-finops-phase1-v1.0.0.zip",
+      "file_count": 222,
+      "size_bytes": 880062,
+      "sha256": "8038146eb745b91f157f07749202cc574da53d425208e80115cc2cbd79c462d0"
+    },
+    "local_db_backup": {
+      "filename": "finops_local_backup_20261213.dump",
+      "local_path": "C:\\Users\\pratik.bingewar\\.gemini\\antigravity\\brain\\5bfaa1c0-5836-4702-8a7c-7610234b6dfe\\scratch\\finops_local_backup_20261213.dump",
+      "size_bytes": 303909,
+      "sha256": "9d4df8f32e3db592bdb633a0d6bc4972dc96914e95ca65da1092d56ae502531a"
+    },
+    "sanitized_prod_migration_sql": {
+      "filename": "finops_prod_sanitized_20261213.sql",
+      "local_path": "C:\\Users\\pratik.bingewar\\.gemini\\antigravity\\brain\\5bfaa1c0-5836-4702-8a7c-7610234b6dfe\\scratch\\finops_prod_sanitized_20261213.sql",
+      "size_bytes": 939330,
+      "sha256": "2fed1977476f6dde3506ef7d26ec69788dc4748af5f3f4edba8aff95f0906942"
+    }
+  },
+  "startup_command": "bash /home/site/wwwroot/startup.sh",
+  "local_rehearsal_verification": {
+    "alembic_upgrade_head": "PASS",
+    "sanitized_sql_restore": "PASS",
+    "aws_ai_spend_usd_monthly": "67.956745",
+    "aws_ai_tokens_monthly": 55619819,
+    "azure_billing_snapshots_usd": "6771.632012",
+    "azure_provider_billing_services_usd": "10027.855367",
+    "azure_token_telemetry_usd": "20.799184",
+    "databricks_job_runs": 52,
+    "cloud_connections_preserved": 4,
+    "app_users_excluded": true,
+    "app_user_sessions_excluded": true,
+    "secret_ciphertexts_cleared": true
+  }
+}
