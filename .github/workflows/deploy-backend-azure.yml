@@ -1,0 +1,116 @@
+name: Deploy Backend to Azure App Service
+
+# Manual IT-authorized deployment only. Do not trigger until IT provisions:
+# 1. Azure OIDC Federated Credential + Website Contributor on wa-unified-cloud-finops
+# 2. Key Vault secrets & Managed Identity (get, list) on akv-deaccelerator-dev
+# 3. Azure PostgreSQL database & Alembic + sanitized SQL migration
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_prerequisites:
+        description: "Confirm Key Vault, PostgreSQL, and App Settings are ready (type DEPLOY)"
+        required: true
+        default: "HOLD"
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: deploy-backend-wa-unified-cloud-finops
+  cancel-in-progress: false
+
+env:
+  AZURE_RESOURCE_GROUP: rg-unified-cloudfinops-platform
+  AZURE_WEBAPP_NAME: wa-unified-cloud-finops
+  AZURE_WEBAPP_URL: https://wa-unified-cloud-finops-h8dkabdpabbdasam.centralindia-01.azurewebsites.net
+  ARTIFACT_NAME: wa-unified-cloud-finops-phase1-v1.0.0.zip
+
+jobs:
+  deploy-backend:
+    name: Package & Deploy Backend (Python 3.12)
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 20
+
+    steps:
+      - name: Verify IT authorization and release branch
+        run: |
+          if [ "${{ github.event.inputs.confirm_prerequisites }}" != "DEPLOY" ]; then
+            echo "Deployment aborted: confirm_prerequisites must be set to DEPLOY."
+            exit 1
+          fi
+          if [ "${{ github.ref_name }}" != "release/phase-1-v1.0.0" ]; then
+            echo "Deployment aborted: workflow must run from release/phase-1-v1.0.0 (got ${{ github.ref_name }})."
+            exit 1
+          fi
+
+      - name: Check out release branch
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build clean backend deployment ZIP
+        run: |
+          python - << 'EOF'
+          import hashlib, zipfile
+          from pathlib import Path
+
+          backend_dir = Path("backend").resolve()
+          out_zip = Path("${{ env.ARTIFACT_NAME }}").resolve()
+          include_files = ["alembic.ini", "pyproject.toml", "requirements.txt", "startup.sh", "README.md"]
+          include_dirs = ["src", "alembic"]
+          exclude_names = {"__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".DS_Store"}
+
+          count = 0
+          with zipfile.ZipFile(out_zip, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+              for fname in include_files:
+                  fpath = backend_dir / fname
+                  if fpath.exists():
+                      if fname == "startup.sh":
+                          zi = zipfile.ZipInfo(fname)
+                          zi.external_attr = 0o100755 << 16
+                          zf.writestr(zi, fpath.read_bytes().replace(b"\r\n", b"\n"))
+                      else:
+                          zf.write(fpath, fname)
+                      count += 1
+              for dname in include_dirs:
+                  for p in sorted((backend_dir / dname).rglob("*")):
+                      if p.is_dir() or any(part in exclude_names for part in p.parts) or p.suffix in {".pyc", ".pyo", ".pyd"}:
+                          continue
+                      zf.write(p, p.relative_to(backend_dir).as_posix())
+                      count += 1
+
+          data = out_zip.read_bytes()
+          print(f"ZIP_FILES={count} ZIP_BYTES={len(data)} ZIP_SHA256={hashlib.sha256(data).hexdigest()}")
+          EOF
+
+      - name: Azure OIDC Login
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Deploy ZIP to Azure App Service
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: ${{ env.AZURE_WEBAPP_NAME }}
+          package: ${{ env.ARTIFACT_NAME }}
+
+      - name: Verify production health and readiness
+        run: |
+          for i in $(seq 1 12); do
+            if curl -fsS "${{ env.AZURE_WEBAPP_URL }}/health" && curl -fsS "${{ env.AZURE_WEBAPP_URL }}/health/ready"; then
+              echo "Backend health and readiness verified."
+              exit 0
+            fi
+            echo "Waiting for App Service startup (attempt $i/12)..."
+            sleep 10
+          done
+          echo "Health check failed after 120s."
+          exit 1
