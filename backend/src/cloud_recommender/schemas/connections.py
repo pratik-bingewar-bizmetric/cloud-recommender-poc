@@ -96,6 +96,12 @@ class ValidateConnectionRequest(BaseModel):
     )
     provider: CloudProvider = Field(..., description="Cloud provider to validate.")
     scope_id: str = Field(..., description="Subscription ID or GCP Project ID.")
+    auth_method: str | None = Field(default=None, description="Explicit auth method (e.g. service_principal).")
+    azure_tenant_id: str | None = Field(default=None, description="Entra Tenant ID for Service Principal check.")
+    azure_client_id: str | None = Field(default=None, description="Entra Client ID for Service Principal check.")
+    azure_client_secret: SecretStr | None = Field(
+        default=None, description="Entra Client Secret for Service Principal check (never persisted)."
+    )
 
 
 class ConnectionValidationResponse(BaseModel):

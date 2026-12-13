@@ -81,7 +81,9 @@ async def list_connections(
                 "retryable": True,
             },
         ) from exc
-    return [*owned, *organization]
+    owned_scopes = {(c.provider.value, c.scope_id.lower()) for c in owned}
+    filtered_org = [c for c in organization if (c.provider.value, c.scope_id.lower()) not in owned_scopes]
+    return [*owned, *filtered_org]
 
 
 @router.post(
@@ -117,7 +119,55 @@ async def validate_connection(
     manager: Manager,
     service: ConnectionService = Depends(get_connection_service),
 ) -> ConnectionValidationResponse:
-    """Validate an owned connection with its stored credential, or an organization scope."""
+    """Validate an owned connection with its stored credential, explicit SP credentials, or an organization scope."""
+    if (
+        request.provider == CloudProvider.AZURE
+        and (
+            request.auth_method == "service_principal"
+            or request.azure_client_id
+            or request.azure_client_secret
+        )
+    ):
+        from cloud_recommender.services.azure_live.validation import require_guid
+
+        t_id = require_guid(request.azure_tenant_id or "", "azure_tenant_id") if request.azure_tenant_id else None
+        c_id = require_guid(request.azure_client_id or "", "azure_client_id") if request.azure_client_id else None
+        c_sec = request.azure_client_secret.get_secret_value() if request.azure_client_secret else None
+        sub_id = require_guid(request.scope_id, "scope_id")
+        if not (t_id and c_id and c_sec):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail={
+                    "provider": "azure",
+                    "error_code": "MISSING_REQUIRED_FIELDS",
+                    "message": "Tenant ID, Client ID, and Client Secret are required for Service Principal validation.",
+                    "retryable": False,
+                },
+            )
+        validation = await manager._validate(
+            "service_principal",
+            t_id,
+            c_id,
+            c_sec,
+            sub_id,
+            None,
+            None,
+            None,
+        )
+        validation.pop("token", None)
+        overall = manager._overall_status(validation)
+        return ConnectionValidationResponse(
+            success=(overall == "connected"),
+            connection_id=request.connection_id or f"sp-{sub_id[:8]}",
+            provider=CloudProvider.AZURE,
+            scope_id=sub_id,
+            scope_name=sub_id,
+            status=overall,
+            details="; ".join(
+                f"{i['integration']}: {i['state']}" for i in validation.get("integrations", [])
+            ),
+            is_live=True,
+        )
     if request.connection_id and is_guid(request.connection_id):
         validated = await manager.validate(owner_key_for(user), request.connection_id)
         ok = validated.status == "connected"
