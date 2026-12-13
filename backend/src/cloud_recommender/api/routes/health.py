@@ -112,6 +112,14 @@ async def readiness(
             "mode": "offline_cache" if settings.offline_pricing_mode else "live_apis",
             "checked": False,
         },
+        "secret_store": {
+            "provider": settings.connection_key_provider,
+            "key_vault_configured": bool(settings.key_vault_url),
+        },
+        "auth_mode": {
+            "app_auth_enabled": settings.app_auth_enabled,
+            "entra_auth_enabled": settings.entra_auth_enabled,
+        },
     }
 
     if is_db_ready:

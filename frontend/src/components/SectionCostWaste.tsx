@@ -9,6 +9,7 @@ import {
   TechnicalDebtItem,
 } from "@/types";
 import { FinancialKpiDrawer } from "@/components/FinancialKpiDrawer";
+import { AzureHistoricalBillingPanel } from "@/components/AzureHistoricalBillingPanel";
 import {
   buildCanonicalFinancialSummary,
   financialUnavailableReason,
@@ -17,8 +18,10 @@ import {
   formatFinancialCurrency,
   NO_DATA_LABEL,
   periodSuffix,
+  pricingSourceFor,
 } from "@/lib/financials";
 import { FinancialKpiType } from "@/types/financials";
+import { downloadRecommendationsExcel } from "@/lib/excelExport";
 import {
   TrendingDown,
   ShieldAlert,
@@ -32,12 +35,14 @@ import {
   Copy,
   Check,
   Zap,
+  Download,
 } from "lucide-react";
 
 interface SectionCostWasteProps {
   provider: CloudProvider;
   scopeId: string;
   scopeName: string;
+  connectionId?: string;
   overview: MonitoringOverviewResponse | null;
   analysisData: SubscriptionOrProjectAnalysis | null;
   isLoading: boolean;
@@ -51,6 +56,7 @@ export const SectionCostWaste: React.FC<SectionCostWasteProps> = ({
   provider,
   scopeId,
   scopeName,
+  connectionId,
   overview,
   analysisData,
   isLoading,
@@ -61,6 +67,8 @@ export const SectionCostWaste: React.FC<SectionCostWasteProps> = ({
   const [selectedFinding, setSelectedFinding] = useState<ResourceWasteFinding | null>(null);
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
+  const [techDebtSeverityFilter, setTechDebtSeverityFilter] = useState<string>("all");
+  const [techDebtSearch, setTechDebtSearch] = useState<string>("");
 
   const [financialDrawerKpi, setFinancialDrawerKpi] =
     useState<FinancialKpiType | null>(null);
@@ -169,6 +177,13 @@ export const SectionCostWaste: React.FC<SectionCostWasteProps> = ({
 
   return (
     <div className="space-y-6">
+      {provider === "azure" && (
+        <AzureHistoricalBillingPanel
+          connectionId={connectionId}
+          scopeId={scopeId}
+          scopeName={scopeName}
+        />
+      )}
       {/* 1. Header Row */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 bg-white border border-slate-200 rounded-2xl shadow-xs">
         <div>
@@ -176,8 +191,18 @@ export const SectionCostWaste: React.FC<SectionCostWasteProps> = ({
             <h3 className="text-base font-bold text-navy-950 font-heading">
               Cost &amp; FinOps Waste Intelligence
             </h3>
-            <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold uppercase bg-emerald-50 text-emerald-700 border border-emerald-200">
-              Deterministic Pricing Verified
+            <span
+              className={`px-2 py-0.5 rounded-md text-[10px] font-semibold uppercase border ${
+                monthlySpend !== null && (overview?.kpis.unpriced_resource_count ?? 0) === 0
+                  ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                  : "bg-amber-50 text-amber-800 border-amber-200"
+              }`}
+            >
+              {monthlySpend !== null && (overview?.kpis.unpriced_resource_count ?? 0) === 0
+                ? provider === "azure"
+                  ? "Catalog Estimate Only (Not Actual Billing)"
+                  : "Catalog Estimate (Complete Scope)"
+                : "Partial / Unpriced Scope"}
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-0.5">
@@ -222,7 +247,7 @@ export const SectionCostWaste: React.FC<SectionCostWasteProps> = ({
             <span className="text-xs font-normal text-slate-400">{periodSuffix(monthlySpend, "/mo")}</span>
           </div>
           <div className="flex items-center justify-between text-[11px] text-slate-400 mt-0.5">
-            <span>{provider === "gcp" ? "GCP Catalog list" : "Azure Retail Prices"}</span>
+            <span data-testid="pricing-source-label">{canonicalFinancials?.pricing_source ?? pricingSourceFor(provider, null)}</span>
             <span className="text-brand-600 font-semibold opacity-0 group-hover:opacity-100 transition">
               Drill-down &rarr;
             </span>
@@ -389,9 +414,46 @@ export const SectionCostWaste: React.FC<SectionCostWasteProps> = ({
               Ranked in descending order by monthly savings impact. Click any finding to inspect evidence and safe remediation.
             </p>
           </div>
-          <span className="text-xs font-mono text-slate-400">
-            {analysisAvailable ? `${filteredFindings.length} findings` : NO_DATA_LABEL}
-          </span>
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-mono text-slate-400">
+              {analysisAvailable ? `${filteredFindings.length} findings` : NO_DATA_LABEL}
+            </span>
+            {filteredFindings.length > 0 && (
+              <button
+                type="button"
+                onClick={() =>
+                  downloadRecommendationsExcel(
+                    filteredFindings.map((f) => ({
+                      provider: provider.toUpperCase(),
+                      scope: scopeId || scopeName || "unknown",
+                      resource_identity: f.resource_id || f.resource_name || f.id,
+                      category: f.category,
+                      priority: String(f.confidence || "medium"),
+                      confidence: String(f.confidence || "medium"),
+                      current_configuration: f.title,
+                      observed_evidence: f.description,
+                      recommended_changes: f.title,
+                      estimated_savings: Number(f.potential_monthly_savings),
+                      currency: "USD",
+                      savings_assumptions: "Catalog / deterministic basis",
+                      risks: "Low",
+                      implementation_steps: f.description,
+                      data_source: "cost_waste_analyzer",
+                      recommendation_timestamp: new Date().toISOString(),
+                      availability_status: "available",
+                    })),
+                    `${provider}-waste-findings`,
+                    "Waste Findings"
+                  )
+                }
+                data-testid="waste-download-excel"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-navy-900"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Download Excel
+              </button>
+            )}
+          </div>
         </div>
 
         {filteredFindings.length > 0 ? (
@@ -462,7 +524,7 @@ export const SectionCostWaste: React.FC<SectionCostWasteProps> = ({
       {/* 5. Architectural Technical Debt & Reliability Risks */}
       {techDebtItems.length > 0 && (
         <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs space-y-4">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
             <div>
               <h4 className="text-xs font-bold text-navy-900 uppercase tracking-wider flex items-center gap-2">
                 <ShieldAlert className="w-4 h-4 text-indigo-600" />
@@ -472,13 +534,77 @@ export const SectionCostWaste: React.FC<SectionCostWasteProps> = ({
                 Configuration hygiene, missing backup policies, and single-instance bottlenecks.
               </p>
             </div>
-            <span className="text-xs font-mono text-slate-400">
-              {techDebtItems.length} items
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="search"
+                value={techDebtSearch}
+                onChange={(e) => setTechDebtSearch(e.target.value)}
+                placeholder="Search tech debt..."
+                aria-label="Search technical debt"
+                className="px-2.5 py-1 rounded-lg border border-slate-200 text-xs w-40"
+              />
+              <select
+                value={techDebtSeverityFilter}
+                onChange={(e) => setTechDebtSeverityFilter(e.target.value)}
+                aria-label="Technical debt severity filter"
+                className="px-2.5 py-1 rounded-lg border border-slate-200 text-xs bg-white"
+              >
+                <option value="all">All Severities</option>
+                <option value="high">High</option>
+                <option value="medium">Medium</option>
+                <option value="low">Low</option>
+              </select>
+              <button
+                type="button"
+                onClick={() =>
+                  downloadRecommendationsExcel(
+                    techDebtItems.map((td) => ({
+                      provider: provider.toUpperCase(),
+                      scope: scopeId || scopeName || "unknown",
+                      resource_identity: td.id,
+                      category: td.debt_category,
+                      priority: td.severity,
+                      confidence: "high",
+                      current_configuration: td.architectural_risk || td.description,
+                      observed_evidence: td.description,
+                      recommended_changes: td.remediation_steps?.join(" | ") || td.architectural_risk,
+                      estimated_savings: null,
+                      currency: "USD",
+                      savings_assumptions: "Reliability / hygiene improvement",
+                      risks: td.architectural_risk,
+                      implementation_steps: td.remediation_steps?.join(" | ") || "",
+                      data_source: "persisted_technical_debt",
+                      recommendation_timestamp: new Date().toISOString(),
+                      availability_status: "available",
+                    })),
+                    `${provider}-technical-debt-all`,
+                    "Technical Debt"
+                  )
+                }
+                data-testid="tech-debt-download-excel"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-navy-900"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Download Excel ({techDebtItems.length})
+              </button>
+            </div>
           </div>
 
           <div className="space-y-3">
-            {techDebtItems.map((td) => (
+            {techDebtItems
+              .filter((td) => {
+                if (techDebtSeverityFilter !== "all" && td.severity.toLowerCase() !== techDebtSeverityFilter) return false;
+                if (techDebtSearch.trim()) {
+                  const q = techDebtSearch.toLowerCase();
+                  return (
+                    td.title.toLowerCase().includes(q) ||
+                    td.description.toLowerCase().includes(q) ||
+                    td.debt_category.toLowerCase().includes(q)
+                  );
+                }
+                return true;
+              })
+              .map((td) => (
               <div
                 key={td.id}
                 className="p-4 rounded-xl border border-indigo-200 bg-indigo-50/20 hover:bg-indigo-50/40 transition space-y-2"

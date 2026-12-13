@@ -60,6 +60,9 @@ def sign_aws_request(
     timestamp: datetime | None = None,
 ) -> dict[str, str]:
     """Sign an HTTP request using AWS SigV4 and return the signed headers dict."""
+    access_key_id = (access_key_id or "").strip()
+    secret_access_key = (secret_access_key or "").strip()
+    session_token = session_token.strip() if isinstance(session_token, str) and session_token.strip() else None
     _validate_outbound_aws_request(
         url=url,
         method=method,

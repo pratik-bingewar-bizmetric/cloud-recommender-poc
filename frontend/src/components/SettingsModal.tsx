@@ -25,24 +25,24 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-navy-950/40 backdrop-blur-xs animate-in fade-in duration-150">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-navy-950/40 backdrop-blur-xs animate-in fade-in duration-150">
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="settings-dialog-title"
-        className="w-full max-w-xl bg-white rounded-xl border border-slate-200 shadow-modal overflow-hidden text-navy-900"
+        className="w-full sm:max-w-xl bg-white rounded-t-2xl sm:rounded-xl border border-slate-200 shadow-modal overflow-y-auto max-h-[92dvh] pb-safe text-navy-900"
       >
         {/* Modal Header */}
-        <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-blue-50 border border-blue-200 text-brand-600 flex items-center justify-center">
+        <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-slate-200 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-lg bg-blue-50 border border-blue-200 text-brand-600 flex items-center justify-center shrink-0">
               <ShieldCheck className="w-4 h-4" />
             </div>
-            <div>
-              <h2 id="settings-dialog-title" className="text-sm font-bold text-navy-900">
+            <div className="min-w-0">
+              <h2 id="settings-dialog-title" className="text-sm font-bold text-navy-900 truncate">
                 Platform Governance &amp; Integrations
               </h2>
-              <p className="text-[11px] text-navy-500">
+              <p className="text-[11px] text-navy-500 truncate">
                 Security boundary controls, read-only permissions, and pricing engine status.
               </p>
             </div>
@@ -50,7 +50,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-navy-900 hover:bg-slate-100 transition"
+            aria-label="Close settings modal"
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg text-slate-400 hover:text-navy-900 hover:bg-slate-100 transition shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -96,14 +97,46 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </span>
             </div>
 
+            {/* AWS Read-Only */}
+            <div className="p-3 rounded-lg border border-slate-200 flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="w-7 h-7 rounded bg-amber-50 text-amber-700 flex items-center justify-center font-bold">
+                  AWS
+                </div>
+                <div>
+                  <span className="font-semibold text-navy-900 block">Amazon Web Services</span>
+                  <span className="text-[11px] text-slate-500">Policy: ReadOnlyAccess / FinOps Audit</span>
+                </div>
+              </div>
+              <span className="inline-flex items-center gap-1 text-[11px] text-accent-emerald font-semibold">
+                <CheckCircle2 className="w-3.5 h-3.5" /> Read-Only
+              </span>
+            </div>
+
+            {/* GCP Read-Only */}
+            <div className="p-3 rounded-lg border border-slate-200 flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="w-7 h-7 rounded bg-emerald-50 text-emerald-700 flex items-center justify-center font-bold">
+                  GCP
+                </div>
+                <div>
+                  <span className="font-semibold text-navy-900 block">Google Cloud Platform</span>
+                  <span className="text-[11px] text-slate-500">Role: Viewer / Cloud Asset Viewer</span>
+                </div>
+              </div>
+              <span className="inline-flex items-center gap-1 text-[11px] text-accent-emerald font-semibold">
+                <CheckCircle2 className="w-3.5 h-3.5" /> Read-Only
+              </span>
+            </div>
+
             {/* Pricing API */}
             <div className="p-3 rounded-lg border border-slate-200 flex items-center justify-between">
               <div className="flex items-center gap-2.5">
-                <div className="w-7 h-7 rounded bg-amber-50 text-accent-amber flex items-center justify-center font-bold">
+                <div className="w-7 h-7 rounded bg-purple-50 text-purple-700 flex items-center justify-center font-bold">
                   <Calculator className="w-4 h-4" />
                 </div>
                 <div>
-                  <span className="font-semibold text-navy-900 block">Azure Retail Prices API</span>
+                  <span className="font-semibold text-navy-900 block">Multi-Cloud Pricing Engine</span>
                   <span className="text-[11px] text-slate-500">Deterministic Engine &bull; Local SQLite Cache</span>
                 </div>
               </div>

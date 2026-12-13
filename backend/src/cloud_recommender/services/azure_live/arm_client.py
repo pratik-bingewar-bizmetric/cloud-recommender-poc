@@ -32,7 +32,7 @@ class ArmResponse:
 
     @property
     def ok(self) -> bool:
-        return self.status_code == 200 and self.body is not None
+        return self.status_code in (200, 204) and self.body is not None
 
 
 class AzureArmClient:
@@ -96,16 +96,30 @@ class AzureArmClient:
             body = None
 
         retry_after: int | None = None
-        for name, value in response.headers.items():
-            if name.lower().endswith("retry-after"):
+        for header_name in (
+            "x-ms-ratelimit-microsoft.consumption-retry-after",
+            "retry-after",
+        ):
+            raw_val = response.headers.get(header_name)
+            if raw_val is not None:
                 try:
-                    retry_after = max(1, int(float(value)))
+                    retry_after = max(1, int(float(raw_val)))
+                    break
                 except ValueError:
                     continue
-                break
+        if retry_after is None:
+            for name, value in response.headers.items():
+                if name.lower().endswith("retry-after"):
+                    try:
+                        retry_after = max(1, int(float(value)))
+                        break
+                    except ValueError:
+                        continue
 
         if response.status_code == 200:
             return ArmResponse(status_code=200, body=body if body is not None else {})
+        if response.status_code == 204:
+            return ArmResponse(status_code=204, body={"properties": {"columns": [], "rows": []}})
 
         code: str | None = None
         message: str | None = None
@@ -169,3 +183,51 @@ class AzureArmClient:
         return await self._send(
             "POST", f"{self._base_url}{path}", {"api-version": api_version}, body
         )
+
+    async def post_cost_query_paged(
+        self,
+        path: str,
+        api_version: str,
+        body: dict[str, Any],
+        max_pages: int = 25,
+    ) -> tuple[list[dict[str, Any]], list[list[Any]], bool, ArmResponse | None]:
+        """Execute Cost Management query with nextLink pagination.
+
+        Returns (columns, rows, truncated, error_response).
+        """
+        first = await self.post_cost_query(path, api_version, body)
+        if not first.ok:
+            return [], [], False, first
+        if first.status_code == 204:
+            return [], [], False, None
+
+        props = (first.body or {}).get("properties") or {}
+        columns: list[dict[str, Any]] = list(props.get("columns") or [])
+        rows: list[list[Any]] = list(props.get("rows") or [])
+        next_link = props.get("nextLink")
+        pages = 1
+        truncated = False
+
+        while next_link and pages < max_pages:
+            if not str(next_link).startswith(self._base_url + "/"):
+                logger.warning("arm_cost_next_link_rejected")
+                truncated = True
+                break
+            pages += 1
+            nxt = await self._send("POST", str(next_link), json_body=body)
+            if not nxt.ok:
+                # Azure Cost Management nextLink may accept GET or POST; fallback to GET on 405
+                if nxt.status_code == 405:
+                    nxt = await self._send("GET", str(next_link))
+                if not nxt.ok:
+                    truncated = True
+                    break
+            nprops = (nxt.body or {}).get("properties") or {}
+            if not columns and nprops.get("columns"):
+                columns = list(nprops.get("columns") or [])
+            rows.extend(nprops.get("rows") or [])
+            next_link = nprops.get("nextLink")
+
+        if next_link and pages >= max_pages:
+            truncated = True
+        return columns, rows, truncated, None

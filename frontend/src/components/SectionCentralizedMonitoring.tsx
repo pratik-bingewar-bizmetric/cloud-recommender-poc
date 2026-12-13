@@ -1,6 +1,10 @@
 "use client";
 
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { DashboardSkeleton } from "./shared/DashboardSkeleton";
+import { ChartCard } from "./shared/ChartCard";
+import { MetricValue } from "./shared/MetricValue";
+import { ResourceHierarchyExplorer } from "./ResourceHierarchyExplorer";
 import {
   CloudConnection,
   CloudProvider,
@@ -14,6 +18,10 @@ import {
   MetricTimeSeries,
   SubscriptionOrProjectAnalysis,
 } from "@/types";
+import { AwsNetworkObservabilityPanel } from "@/components/monitoring/AwsNetworkObservabilityPanel";
+import { AwsDatabaseIntelligencePanel } from "@/components/monitoring/AwsDatabaseIntelligencePanel";
+import { AwsGlueIntelligencePanel } from "@/components/monitoring/AwsGlueIntelligencePanel";
+import { AwsComputeStoragePanel } from "@/components/monitoring/AwsComputeStoragePanel";
 import {
   ApiError,
   listAzureSubscriptions,
@@ -23,7 +31,11 @@ import {
   searchMonitoringLogs,
   analyzeAzureSubscription,
   analyzeGcpProject,
+  analyzeAwsAccount,
+  listAwsAccounts,
 } from "@/lib/api";
+import { useActiveCloudContext } from "@/context/ActiveCloudContext";
+import { getCloudTerminology } from "@/lib/terminology";
 import { SectionTokenEconomics } from "@/components/SectionTokenEconomics";
 import { SectionCostWaste } from "@/components/SectionCostWaste";
 import { TelemetryCoverageDrawer } from "@/components/TelemetryCoverageDrawer";
@@ -42,17 +54,12 @@ import {
   CheckCircle2,
   AlertOctagon,
   Clock,
-  Cpu,
-  FolderTree,
   Layers,
   RefreshCw,
   Search,
   ShieldAlert,
-  ShieldCheck,
   TrendingDown,
   X,
-  ChevronDown,
-  ChevronRight,
   Info,
   Terminal,
   SlidersHorizontal,
@@ -108,8 +115,8 @@ export function getSupportedGranularities(
           interval: "1m",
           supported: provider === "gcp",
           reason:
-            provider === "azure"
-              ? "1m over 24h exceeds Azure Monitor multi-metric query limits (max 1,440 points)"
+            provider !== "gcp"
+              ? `1m over 24h exceeds ${provider === "aws" ? "Amazon CloudWatch" : "Azure Monitor"} multi-metric query limits (max 1,440 points)`
               : undefined,
         },
         { interval: "5m", supported: true },
@@ -194,17 +201,25 @@ export function SectionCentralizedMonitoring({
   onTabChange,
   onSwitchConnection,
 }: SectionCentralizedMonitoringProps) {
+  const { activeConnection, activeCloudScope } = useActiveCloudContext();
+  const currentConnection = initialConnection ?? activeConnection;
+  const resolveProvider = (p: string | undefined): CloudProvider => {
+    if (p === "aws" || p === "gcp") return p;
+    return "azure";
+  };
+  const authoritativeProvider: CloudProvider = resolveProvider(currentConnection?.provider || activeCloudScope.provider);
+
   // Provider and Scope Selection
-  const [provider, setProvider] = useState<CloudProvider>(
-    initialConnection?.provider ?? "azure"
-  );
+  const [provider, setProvider] = useState<CloudProvider>(authoritativeProvider);
   const [scopes, setScopes] = useState<CloudScopeSummary[]>([]);
   const [selectedScopeId, setSelectedScopeId] = useState<string>(
-    initialConnection?.scope_id ?? ""
+    currentConnection?.scope_id ?? activeCloudScope.scope_id ?? ""
   );
   const [selectedScopeName, setSelectedScopeName] = useState<string>(
-    initialConnection?.display_name ?? initialConnection?.name ?? ""
+    currentConnection?.display_name ?? currentConnection?.name ?? activeCloudScope.display_name ?? ""
   );
+
+  const terminology = useMemo(() => getCloudTerminology(provider), [provider]);
 
   // Time Window & Metric Interval Controls
   const [timeWindow, setTimeWindow] = useState<TimeWindowPreset>("7d");
@@ -274,16 +289,17 @@ export function SectionCentralizedMonitoring({
     }
   };
 
-  // Sync with initialConnection when changed from outside
+  // Sync with active context when changed from outside
   useEffect(() => {
-    if (initialConnection) {
-      setProvider(initialConnection.provider);
-      setSelectedScopeId(initialConnection.scope_id);
+    const effProvider = resolveProvider(currentConnection?.provider || activeCloudScope.provider);
+    setProvider(effProvider);
+    if (currentConnection?.scope_id || activeCloudScope.scope_id) {
+      setSelectedScopeId(currentConnection?.scope_id ?? activeCloudScope.scope_id ?? "");
       setSelectedScopeName(
-        initialConnection.display_name || initialConnection.name
+        currentConnection?.display_name || currentConnection?.name || activeCloudScope.display_name || ""
       );
     }
-  }, [initialConnection]);
+  }, [currentConnection, activeCloudScope.provider, activeCloudScope.scope_id, activeCloudScope.display_name]);
 
   // Telemetry & Overview State
   const [isLoading, setIsLoading] = useState<boolean>(false);
@@ -292,10 +308,6 @@ export function SectionCentralizedMonitoring({
   const [overview, setOverview] = useState<MonitoringOverviewResponse | null>(
     null
   );
-  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(
-    {}
-  );
-
   // Cost & Waste Analysis State
   const [analysisData, setAnalysisData] =
     useState<SubscriptionOrProjectAnalysis | null>(null);
@@ -358,7 +370,7 @@ export function SectionCentralizedMonitoring({
             setSelectedScopeId(chosen.scope_id);
             setSelectedScopeName(chosen.display_name);
           }
-        } else {
+        } else if (targetProvider === "gcp") {
           const gcpProjs = await listGcpProjects();
           setScopes(gcpProjs);
           if (gcpProjs.length > 0) {
@@ -369,6 +381,33 @@ export function SectionCentralizedMonitoring({
             setSelectedScopeId(chosen.scope_id);
             setSelectedScopeName(chosen.display_name);
           }
+        } else if (targetProvider === "aws") {
+          const awsAccs = await listAwsAccounts();
+          setScopes(awsAccs);
+          if (awsAccs.length > 0) {
+            const match = preferredScopeId
+              ? awsAccs.find((s) => s.scope_id === preferredScopeId)
+              : null;
+            const chosen = match || awsAccs[0];
+            setSelectedScopeId(chosen.scope_id);
+            setSelectedScopeName(chosen.display_name);
+          } else if (currentConnection?.scope_id) {
+            const awsScope: CloudScopeSummary = {
+              provider: "aws",
+              scope_id: currentConnection.scope_id,
+              display_name:
+                currentConnection.display_name ||
+                currentConnection.name ||
+                `AWS Account ${currentConnection.scope_id}`,
+              state: "Active",
+              data_source: "live_authenticated",
+            };
+            setScopes([awsScope]);
+            setSelectedScopeId(awsScope.scope_id);
+            setSelectedScopeName(awsScope.display_name);
+          } else {
+            setScopes([]);
+          }
         }
       } catch (err: unknown) {
         setErrorMsg(
@@ -376,7 +415,7 @@ export function SectionCentralizedMonitoring({
         );
       }
     },
-    []
+    [currentConnection]
   );
 
   useEffect(() => {
@@ -518,11 +557,18 @@ export function SectionCentralizedMonitoring({
           resource_group_filter: selectedGroupFilter || undefined,
         });
         setAnalysisData(res);
-      } else {
+      } else if (provider === "gcp") {
         const res = await analyzeGcpProject({
           scope_id: selectedScopeId,
         });
         setAnalysisData(res);
+      } else if (provider === "aws") {
+        const res = await analyzeAwsAccount({
+          scope_id: selectedScopeId,
+        });
+        setAnalysisData(res);
+      } else {
+        setAnalysisData(null);
       }
     } catch (err) {
       // Surface only the status code: never the response body, token or stack trace.
@@ -538,10 +584,6 @@ export function SectionCentralizedMonitoring({
       fetchAnalysis();
     }
   }, [monitoringSubTab, analysisData, fetchAnalysis]);
-
-  const toggleGroupExpand = (grpName: string) => {
-    setExpandedGroups((prev) => ({ ...prev, [grpName]: !prev[grpName] }));
-  };
 
   // Render SVG Timeseries Chart
   const renderSimpleTimeSeries = (
@@ -730,26 +772,17 @@ export function SectionCentralizedMonitoring({
       <div className="rounded-2xl bg-white border border-slate-200/90 p-5 shadow-xs space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-slate-100">
           <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 text-xs font-semibold">
-                <Activity className="w-3.5 h-3.5 text-blue-600 animate-pulse" />
-                Live Observability &amp; FinOps Intelligence
-              </span>
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-medium">
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-                Zero-Execution Policy &bull; Read-Only
-              </span>
-              <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-semibold text-xs border border-slate-200 capitalize">
+            <h2 className="text-2xl font-bold text-slate-900 tracking-tight">
+              Monitoring
+              <span className="ml-2 text-base font-semibold text-slate-500 capitalize">
                 {monitoringSubTab.replace("_", " & ")}
               </span>
-            </div>
-            <h2 className="text-xl font-extrabold text-slate-900 tracking-tight mt-1.5">
-              Centralized Infrastructure Monitoring &amp; Log Intelligence
             </h2>
-            <p className="text-xs text-slate-500 font-light mt-0.5">
-              Continuous multi-cloud telemetry, historical logs, capacity bottlenecks, and evidence-backed FinOps waste diagnosis
-              {selectedScopeName ? ` for ${selectedScopeName}` : ""}.
-            </p>
+            {selectedScopeName && (
+              <p className="text-sm text-slate-500 mt-0.5" data-testid="monitoring-scope-name">
+                {selectedScopeName}
+              </p>
+            )}
           </div>
 
           {/* Provider & Scope Switchers */}
@@ -757,8 +790,11 @@ export function SectionCentralizedMonitoring({
             {/* Connected Provider Badge & Centralized Switch */}
             <div className="inline-flex items-center gap-2 px-3 py-1.5 bg-slate-100/90 rounded-xl border border-slate-200/80 text-xs">
               <span className="flex items-center gap-1.5 font-semibold text-slate-800">
-                <span className={`w-2 h-2 rounded-full ${provider === "azure" ? "bg-blue-600" : "bg-indigo-600"}`} />
-                <span>{provider === "azure" ? "Microsoft Azure" : "Google Cloud"}</span>
+                <span
+                  className="w-2 h-2 rounded-full"
+                  style={{ backgroundColor: terminology.officialColor }}
+                />
+                <span>{terminology.displayName}</span>
               </span>
               {onSwitchConnection && (
                 <button
@@ -853,6 +889,9 @@ export function SectionCentralizedMonitoring({
 
           {/* Right: Time Range, Granularity, Provenance */}
           <div className="flex flex-wrap items-center gap-2.5">
+            {/* AWS Token Economics owns its billing-period selector; telemetry time range/granularity do not apply. */}
+            {!(provider === "aws" && monitoringSubTab === "tokens") && (
+              <>
             {/* 1. TIME RANGE Control */}
             <div
               className="flex items-center gap-1.5 bg-slate-100/90 px-2 py-1 rounded-xl border border-slate-200"
@@ -939,6 +978,9 @@ export function SectionCentralizedMonitoring({
               </div>
             </div>
 
+              </>
+            )}
+
             {/* Data Provenance Badge */}
             {overview && (
               <span
@@ -951,7 +993,10 @@ export function SectionCentralizedMonitoring({
                 {overview.is_live ? (
                   <>
                     <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                    Live API
+                    {overview.data_source?.toLowerCase().includes("cache") ||
+                    overview.data_source?.toLowerCase().includes("persist")
+                      ? "Cached / Persisted"
+                      : "Live Metadata"}
                   </>
                 ) : (
                   <>
@@ -1155,6 +1200,10 @@ export function SectionCentralizedMonitoring({
       </div>
 
       {/* 4. KPI STRIP (Interactive: click to switch tabs & set filters) */}
+      {isLoading && !overview && monitoringSubTab !== "tokens" && (
+        <DashboardSkeleton kpis={4} charts={2} tableRows={4} />
+      )}
+
       {overview && (
         <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-3">
           {/* 1. Total Resources -> Resources Tab */}
@@ -1172,7 +1221,7 @@ export function SectionCentralizedMonitoring({
             <div className="text-[10px] text-slate-500 font-medium mt-0.5 truncate">
               {(overview.kpis.api_services_count ?? 0) > 0 ? (
                 <span className="text-brand-600 font-semibold">
-                  {overview.kpis.infrastructure_resources_count ?? 0} infra · {overview.kpis.api_services_count} APIs
+                  {overview.kpis.infrastructure_resources_count ?? "NULL"} infra · {overview.kpis.api_services_count} APIs
                 </span>
               ) : (
                 <span className="text-brand-600 font-semibold flex items-center gap-0.5">
@@ -1202,10 +1251,18 @@ export function SectionCentralizedMonitoring({
               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
             </div>
             <div className="text-xl font-extrabold text-emerald-600 mt-1">
-              {overview.kpis.healthy_count}{" "}
-              <span className="text-xs text-slate-400 font-normal">
-                / {overview.kpis.total_resources}
-              </span>
+              {overview.kpis.healthy_count === 0 && (overview.kpis.unknown_health_count ?? 0) > 0 ? (
+                <span className="text-slate-600 text-base font-bold">
+                  {overview.kpis.unknown_health_count} unknown
+                </span>
+              ) : (
+                <>
+                  {overview.kpis.healthy_count}{" "}
+                  <span className="text-xs text-slate-400 font-normal">
+                    / {overview.kpis.total_resources}
+                  </span>
+                </>
+              )}
             </div>
             <div className="text-[10px] text-slate-500 mt-0.5">
               {overview.kpis.degraded_count > 0 && (
@@ -1246,8 +1303,27 @@ export function SectionCentralizedMonitoring({
               <span>Error Rate</span>
               <AlertOctagon className="w-3.5 h-3.5 text-rose-500" />
             </div>
-            <div className="text-xl font-extrabold text-rose-600 mt-1">
-              {overview.kpis.error_rate_percentage ?? "0.00"}%
+            <div className="mt-1 flex items-baseline gap-1.5">
+              {overview.kpis.error_rate_percentage != null ? (
+                <MetricValue
+                  value={overview.kpis.error_rate_percentage}
+                  state="available"
+                  format={{ kind: "percent", digits: 2 }}
+                  size="md"
+                  showIndicator={false}
+                  className="text-rose-600"
+                />
+              ) : (
+                <>
+                  <span className="text-lg font-bold text-slate-500">0%</span>
+                  <span
+                    className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 font-medium"
+                    title="Error rate denominator unavailable in current telemetry"
+                  >
+                    Not measured
+                  </span>
+                </>
+              )}
             </div>
             <div className="text-[10px] text-rose-600 font-medium mt-0.5 flex items-center gap-0.5">
               <span>{overview.kpis.error_event_count} errors</span> &rarr;
@@ -1319,13 +1395,21 @@ export function SectionCentralizedMonitoring({
               <TrendingDown className="w-3.5 h-3.5 text-emerald-600" />
             </div>
             <div className="text-xl font-extrabold text-emerald-700 mt-1">
-              {formatFinancialCurrency(canonicalFinancials?.potential_monthly_savings)}
+              {(overview.kpis.unpriced_resource_count ?? 0) > 0
+                ? "NULL"
+                : formatFinancialCurrency(canonicalFinancials?.potential_monthly_savings)}
               <span className="text-xs font-normal">
-                {periodSuffix(canonicalFinancials?.potential_monthly_savings, "/mo")}
+                {(overview.kpis.unpriced_resource_count ?? 0) > 0
+                  ? ""
+                  : periodSuffix(canonicalFinancials?.potential_monthly_savings, "/mo")}
               </span>
             </div>
             <div className="text-[10px] text-emerald-700 font-semibold mt-0.5 flex items-center justify-between">
-              <span>Non-double-counted</span>
+              <span>
+                {(overview.kpis.unpriced_resource_count ?? 0) > 0
+                  ? `${overview.kpis.unpriced_resource_count} unpriced`
+                  : "Non-double-counted"}
+              </span>
               <span className="opacity-0 group-hover:opacity-100 transition text-[10px]">
                 Drill-down &rarr;
               </span>
@@ -1356,65 +1440,90 @@ export function SectionCentralizedMonitoring({
         <div className="space-y-6">
           {/* Charts Row */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            {/* Compute CPU Utilization Timeseries */}
-            <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs">
-              <div className="flex items-center justify-between mb-3">
-                <div>
-                  <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
-                    <Cpu className="w-4 h-4 text-blue-600" />
-                    Top Compute CPU Utilization Timeseries
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    Historical {timeWindow} aggregated telemetry
-                  </p>
-                </div>
-                <span className="text-[11px] font-mono text-slate-400">
-                  Interval: {overview.time_window}
-                </span>
-              </div>
-              <div className="space-y-4">
-                {overview.cpu_utilization_series.slice(0, 2).map((series, idx) => (
-                  <div
-                    key={idx}
-                    className="p-3 bg-slate-50/70 rounded-xl border border-slate-100"
-                  >
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="text-xs font-semibold text-slate-800">
-                        {series.resource_name}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => inspectResource(series.resource_id)}
-                        className="text-[11px] text-blue-600 hover:text-blue-800 font-semibold flex items-center gap-0.5"
-                      >
-                        Deep Dive <ArrowRight className="w-3 h-3" />
-                      </button>
+            {/* Compute CPU Utilization (when available) OR Resource Distribution by Group & Health */}
+            {overview.cpu_utilization_series.length > 0 ? (
+              <ChartCard
+                title="Top Compute CPU Utilization Timeseries"
+                subtitle={`Historical ${timeWindow} aggregated telemetry (${overview.time_window})`}
+                state="available"
+                height="min-h-[14rem]"
+              >
+                <div className="space-y-4">
+                  {overview.cpu_utilization_series.slice(0, 2).map((series, idx) => (
+                    <div
+                      key={idx}
+                      className="p-3 bg-slate-50/70 rounded-xl border border-slate-100"
+                    >
+                      <div className="flex items-center justify-between mb-1">
+                        <span className="text-xs font-semibold text-slate-800">
+                          {series.resource_name}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => inspectResource(series.resource_id)}
+                          className="text-[11px] text-blue-600 hover:text-blue-800 font-semibold flex items-center gap-0.5"
+                        >
+                          Deep Dive <ArrowRight className="w-3 h-3" />
+                        </button>
+                      </div>
+                      {renderSimpleTimeSeries(
+                        series,
+                        idx === 0 ? "#2563eb" : "#7c3aed"
+                      )}
                     </div>
-                    {renderSimpleTimeSeries(
-                      series,
-                      idx === 0 ? "#2563eb" : "#7c3aed"
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
+                  ))}
+                </div>
+              </ChartCard>
+            ) : (
+              <ChartCard
+                title="Resource Distribution by Group & Health"
+                subtitle={`${overview.kpis.total_resources} discovered resources • ${overview.kpis.healthy_count} healthy, ${overview.kpis.unknown_health_count ?? 0} unknown, ${overview.kpis.not_applicable_health_count ?? 0} N/A`}
+                state={overview.resource_groups_summary.length > 0 ? "available" : "no_data_observed"}
+                reason="No discovered resource groups in the selected scope."
+                height="min-h-[14rem]"
+              >
+                <div className="space-y-2.5 pt-1">
+                  {overview.resource_groups_summary.slice(0, 6).map((grp) => {
+                    const maxCnt = Math.max(
+                      ...overview.resource_groups_summary.map((g) => g.resource_count),
+                      1
+                    );
+                    const pct = Math.max(6, Math.round((grp.resource_count / maxCnt) * 100));
+                    return (
+                      <div key={grp.group_id} className="space-y-1 text-xs">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-medium text-slate-700 truncate">
+                            {grp.group_name} ({grp.region || "global"})
+                          </span>
+                          <span className="font-mono text-[11px] font-semibold text-navy-900 shrink-0">
+                            {grp.resource_count} res &bull; {grp.healthy_count} healthy
+                          </span>
+                        </div>
+                        <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-gradient-to-r from-blue-500 to-indigo-500"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </ChartCard>
+            )}
 
             {/* Error Events & Failure Rate Timeline */}
-            <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs">
-              <div className="flex items-center justify-between mb-3">
-                <div>
-                  <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
-                    <AlertOctagon className="w-4 h-4 text-rose-600" />
-                    Chronological Failure &amp; Error Events Timeline
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    HTTP 5xx and database timeout spikes
-                  </p>
-                </div>
-                <span className="text-[11px] font-mono text-slate-400">
-                  Total: {overview.kpis.error_event_count}
-                </span>
-              </div>
+            <ChartCard
+              title="Chronological Failure & Error Events Timeline"
+              subtitle={`HTTP 5xx and database timeout spikes • Total events: ${overview.kpis.error_event_count}`}
+              state={
+                overview.error_rate_series.length > 0 || overview.memory_utilization_series.length > 0
+                  ? "available"
+                  : "no_datapoints"
+              }
+              reason="No error-rate or memory telemetry datapoints returned by the provider for this period."
+              height="min-h-[14rem]"
+            >
               {overview.error_rate_series.length > 0 && (
                 <div className="p-3 bg-slate-50/70 rounded-xl border border-slate-100">
                   {renderSimpleTimeSeries(overview.error_rate_series[0], "#e11d48")}
@@ -1434,7 +1543,7 @@ export function SectionCentralizedMonitoring({
                   )}
                 </div>
               )}
-            </div>
+            </ChartCard>
           </div>
 
           {/* Active Operational Alerts Summary */}
@@ -1509,6 +1618,16 @@ export function SectionCentralizedMonitoring({
               ))}
             </div>
           </div>
+
+          {/* Top Recurring Errors Cluster Table */}
+          {provider === "aws" && currentConnection?.id && (
+            <>
+              <AwsNetworkObservabilityPanel connectionId={currentConnection.id} mode="network" />
+              <AwsDatabaseIntelligencePanel connectionId={currentConnection.id} />
+              <AwsGlueIntelligencePanel connectionId={currentConnection.id} />
+              <AwsComputeStoragePanel connectionId={currentConnection.id} />
+            </>
+          )}
 
           {/* Top Recurring Errors Cluster Table */}
           <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs">
@@ -1602,7 +1721,7 @@ export function SectionCentralizedMonitoring({
                 Comprehensive inventory of infrastructure resources, enabled API services, and configurations discovered in the selected scope.
                 {(overview.kpis.api_services_count ?? 0) > 0 && (
                   <span className="block mt-1 text-[11px] font-medium text-slate-700 bg-slate-50 px-2.5 py-1 rounded-lg border border-slate-200/60">
-                    <strong>Inventory Classification:</strong> {overview.kpis.infrastructure_resources_count ?? 0} provisioned infrastructure (VMs, DBs, Disks) · {overview.kpis.api_services_count} enabled API services · {overview.kpis.configuration_records_count ?? 0} configuration & logging records.
+                    <strong>Inventory Classification:</strong> {overview.kpis.infrastructure_resources_count ?? "NULL"} provisioned infrastructure (VMs, DBs, Disks) · {overview.kpis.api_services_count} enabled API services · {overview.kpis.configuration_records_count ?? 0} configuration & logging records.
                   </span>
                 )}
               </p>
@@ -1874,164 +1993,25 @@ export function SectionCentralizedMonitoring({
         </div>
       )}
 
-      {/* 9. SUB-TAB 5: Resource Group & Hierarchy Explorer */}
-      {monitoringSubTab === "hierarchy" && overview && (
-        <div className="space-y-4">
-          <div className="text-xs text-slate-500 font-medium">
-            Displaying resources grouped by parent scope (Subscription &rarr;
-            Resource Group &rarr; Resource)
-          </div>
-
-          {overview.resource_groups_summary
-            .filter(
-              (rg) =>
-                !selectedGroupFilter || rg.group_name === selectedGroupFilter
-            )
-            .map((rg) => {
-              const isExpanded = !!expandedGroups[rg.group_name];
-              const groupResources = overview.health_records.filter(
-                (h) =>
-                  (h.resource_id.includes(rg.group_name) ||
-                    !overview.health_records.length) &&
-                  (healthFilter === "all" || h.health_state === healthFilter) &&
-                  (!searchFilter ||
-                    h.resource_name
-                      .toLowerCase()
-                      .includes(searchFilter.toLowerCase()))
-              );
-
-              return (
-                <div
-                  key={rg.group_id}
-                  className="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden"
-                >
-                  {/* Group Header Card */}
-                  <div
-                    onClick={() => toggleGroupExpand(rg.group_name)}
-                    className="p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 hover:bg-slate-50/60 cursor-pointer transition"
-                  >
-                    <div className="flex items-center gap-3">
-                      <button
-                        type="button"
-                        className="p-1 rounded hover:bg-slate-200/60 text-slate-500"
-                      >
-                        {isExpanded ? (
-                          <ChevronDown className="w-4 h-4" />
-                        ) : (
-                          <ChevronRight className="w-4 h-4" />
-                        )}
-                      </button>
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <FolderTree className="w-4 h-4 text-blue-600" />
-                          <h4 className="text-sm font-bold text-slate-900">
-                            {rg.group_name}
-                          </h4>
-                          <span className="text-xs px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-mono">
-                            {rg.resource_count} resources
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Group Rollup KPIs */}
-                    <div className="flex flex-wrap items-center gap-4 text-xs font-mono">
-                      <span className="text-slate-600">
-                        <strong className="text-emerald-600">
-                          {rg.healthy_count}
-                        </strong>{" "}
-                        healthy
-                      </span>
-                      {rg.failing_count > 0 && (
-                        <span className="text-rose-600 font-bold">
-                          {rg.failing_count} degraded/failing
-                        </span>
-                      )}
-                      {rg.active_alerts_count > 0 && (
-                        <span className="text-amber-600 font-bold">
-                          {rg.active_alerts_count} alerts
-                        </span>
-                      )}
-                      <span className="text-slate-900 font-bold font-sans">
-                        ${parseFloat(rg.total_monthly_cost).toFixed(2)}/mo
-                      </span>
-                      {parseFloat(rg.potential_monthly_savings) > 0 && (
-                        <span className="text-emerald-700 font-semibold px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200">
-                          -${parseFloat(rg.potential_monthly_savings).toFixed(2)}{" "}
-                          waste
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Expanded Resource Table */}
-                  {isExpanded && (
-                    <div className="border-t border-slate-100 p-4 bg-slate-50/40">
-                      <table className="w-full text-left text-xs">
-                        <thead>
-                          <tr className="border-b border-slate-200 text-slate-500 font-semibold">
-                            <th className="py-2 px-3">Service Name</th>
-                            <th className="py-2 px-3">Resource Type</th>
-                            <th className="py-2 px-3">Health Status</th>
-                            <th className="py-2 px-3">Telemetry Source</th>
-                            <th className="py-2 px-3 text-right">Actions</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100">
-                          {groupResources.map((res) => (
-                            <tr
-                              key={res.resource_id}
-                              className="hover:bg-white transition"
-                            >
-                              <td className="py-2.5 px-3 font-semibold text-slate-900">
-                                {res.resource_name}
-                              </td>
-                              <td className="py-2.5 px-3 font-mono text-slate-500 text-[11px]">
-                                {res.native_type}
-                              </td>
-                              <td className="py-2.5 px-3">
-                                <span
-                                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                                    res.health_state === "healthy"
-                                      ? "bg-emerald-100 text-emerald-800"
-                                      : res.health_state === "degraded"
-                                      ? "bg-amber-100 text-amber-800"
-                                      : res.health_state === "stopped"
-                                      ? "bg-slate-200 text-slate-700"
-                                      : "bg-rose-100 text-rose-800"
-                                  }`}
-                                >
-                                  {res.health_state}
-                                </span>
-                              </td>
-                              <td className="py-2.5 px-3 text-slate-500 text-[11px]">
-                                {res.telemetry_source}
-                              </td>
-                              <td className="py-2.5 px-3 text-right">
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    inspectResource(res.resource_id)
-                                  }
-                                  className="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 font-semibold text-[11px] transition shadow-2xs"
-                                >
-                                  Inspect Telemetry
-                                </button>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-        </div>
+      {/* 9. SUB-TAB 5: Resources & Hierarchy Explorer (U6.3). Rows come from the same records as the KPIs. */}
+      {monitoringSubTab === "hierarchy" && (
+        <ResourceHierarchyExplorer
+          provider={provider as "aws" | "azure" | "gcp"}
+          scopeName={selectedScopeName || null}
+          scopeId={selectedScopeId || null}
+          overview={overview}
+          loading={isLoading}
+          error={errorMsg}
+          onInspectTelemetry={(id) => void inspectResource(id)}
+        />
       )}
 
       {/* 10. SUB-TAB 6: Centralized Log Explorer */}
       {monitoringSubTab === "logs" && (
+        <div className="space-y-4">
+          {provider === "aws" && currentConnection?.id && (
+            <AwsNetworkObservabilityPanel connectionId={currentConnection.id} mode="logs" />
+          )}
         <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
             <div>
@@ -2161,6 +2141,7 @@ export function SectionCentralizedMonitoring({
               </div>
             </div>
           )}
+          </div>
         </div>
       )}
 
@@ -2170,6 +2151,7 @@ export function SectionCentralizedMonitoring({
           provider={provider}
           scopeId={selectedScopeId}
           scopeName={selectedScopeName}
+          connectionId={currentConnection?.id}
           timeWindow={timeWindow}
           metricInterval={metricInterval}
         />
@@ -2181,6 +2163,7 @@ export function SectionCentralizedMonitoring({
           provider={provider}
           scopeId={selectedScopeId}
           scopeName={selectedScopeName}
+          connectionId={currentConnection?.id}
           overview={overview}
           analysisData={analysisData}
           isLoading={isLoadingAnalysis}

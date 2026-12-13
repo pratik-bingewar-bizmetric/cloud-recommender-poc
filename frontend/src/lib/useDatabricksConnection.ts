@@ -71,12 +71,11 @@ export const useDatabricksConnection = (
   const [lastSuccessAt, setLastSuccessAt] = useState<number | null>(null);
 
   const connectionId = useMemo(() => {
-    if (!registryLoaded || connections.length === 0) return null;
+    if (!registryLoaded || connections.length === 0 || !workspaceIdOrConnectionId) return null;
     const match = connections.find(
       (c) => c.workspace_id === workspaceIdOrConnectionId || c.connection_id === workspaceIdOrConnectionId
     );
-    if (match) return match.connection_id;
-    return (connections.find((c) => c.status === "connected") ?? connections[0]).connection_id;
+    return match ? match.connection_id : null;
   }, [connections, registryLoaded, workspaceIdOrConnectionId]);
 
   const forceRef = useRef(false);

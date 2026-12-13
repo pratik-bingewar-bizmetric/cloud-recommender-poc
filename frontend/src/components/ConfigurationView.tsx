@@ -18,15 +18,24 @@ import {
   CloudScope,
   DatabricksModuleId,
 } from "@/types/navigation";
-import { CloudConnection, DatabricksConnection } from "@/types";
+import { getCloudTerminology } from "@/lib/terminology";
+import { CloudConnection, CloudProvider, DatabricksConnection } from "@/types";
 import {
   AzureDiscoveryStatus,
   AzureResourceItem,
+  getAwsResources,
   listAzureResourceGroups,
   listAzureResources,
   listAzureSubscriptions,
 } from "@/lib/api";
+import type { AwsDiscoveryResponse } from "@/types";
 import { GlobalLoadingIndicator, GlobalLoadingState } from "./shared/GlobalLoadingIndicator";
+import { CloudProviderIcon } from "./shared/CloudProviderIcon";
+import { ResourceStatusIndicator, toResourceStatus } from "./shared/ResourceStatusIndicator";
+import { DataAvailabilityIndicator } from "./shared/DataAvailabilityIndicator";
+import { ConfigurationSummary } from "./ConfigurationSummary";
+import { discoveryState, resourceComposition } from "@/lib/configurationSummary";
+import { NULL_LABEL } from "@/lib/availability";
 
 interface DiscoveredSubscriptionItem {
   id: string;
@@ -88,6 +97,7 @@ interface ConfigurationViewProps {
   onSelectScope?: (scope: CloudScope) => void;
   onNavigateToDatabricksModule?: (moduleId: DatabricksModuleId) => void;
   onSwitchAccount?: () => void;
+  onContinueToMonitoring?: () => void;
   onContinueToDashboard?: () => void;
   /** Real Databricks workspace registry from the backend (single source of workspaces). */
   databricksConnections?: DatabricksConnection[];
@@ -99,6 +109,7 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
   activeConnection,
   onSelectScope,
   onSwitchAccount,
+  onContinueToMonitoring,
   onContinueToDashboard,
   databricksConnections = [],
   onRefreshDatabricks,
@@ -147,8 +158,47 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
   // Azure subscriptions come from the backend (live ARM when authenticated). Resource-group,
   // Fabric and VM-level inventory are not exposed by any backend endpoint yet, so they stay empty.
   const [subscriptionsData, setSubscriptionsData] = useState<DiscoveredSubscriptionItem[]>([]);
+  const [awsDiscovery, setAwsDiscovery] = useState<AwsDiscoveryResponse | null>(null);
+  const [awsDiscoveryLoading, setAwsDiscoveryLoading] = useState<boolean>(false);
+  const [awsDiscoveryFailed, setAwsDiscoveryFailed] = useState<boolean>(false);
+  const [subscriptionsLoading, setSubscriptionsLoading] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (activeConnection?.provider !== "aws" || !activeConnection.id) {
+      setAwsDiscovery(null);
+      return;
+    }
+    let cancelled = false;
+    setAwsDiscoveryLoading(true);
+    setAwsDiscoveryFailed(false);
+    setAwsDiscovery(null);
+    getAwsResources({ connection_id: activeConnection.id })
+      .then((res) => {
+        if (!cancelled) setAwsDiscovery(res);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setAwsDiscovery(null);
+          setAwsDiscoveryFailed(true);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setAwsDiscoveryLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeConnection?.id, activeConnection?.provider]);
   const [subscriptionsError, setSubscriptionsError] = useState<string | null>(null);
   const loadSubscriptions = React.useCallback(async (): Promise<number> => {
+    // Only load Azure subscriptions if active scope or connection is explicitly Azure
+    const currentProvider = activeScope?.provider || activeConnection?.provider || "azure";
+    if (currentProvider !== "azure") {
+      setSubscriptionsData([]);
+      setSubscriptionsError(null);
+      return 0;
+    }
+    setSubscriptionsLoading(true);
     try {
       const subs = await listAzureSubscriptions();
       setSubscriptionsData(
@@ -216,13 +266,15 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
           );
         })
       );
+      setSubscriptionsLoading(false);
       return subs.length;
     } catch (err) {
       setSubscriptionsData([]);
       setSubscriptionsError(err instanceof Error ? err.message : "Azure subscription discovery failed.");
+      setSubscriptionsLoading(false);
       return 0;
     }
-  }, []);
+  }, [activeScope?.provider, activeConnection?.provider]);
   useEffect(() => {
     void loadSubscriptions();
   }, [loadSubscriptions]);
@@ -261,10 +313,21 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
     return list;
   }, [subscriptionsData, selectedSubIds]);
 
-  // Databricks workspaces: the real backend registry (not derived from a fabricated hierarchy)
-  const availableDatabricksWorkspaces = useMemo(
-    () =>
-      databricksConnections.map((c): DiscoveredWorkspaceItem => ({
+  // Databricks workspaces: the real backend registry filtered by the active provider/cloud
+  const availableDatabricksWorkspaces = useMemo(() => {
+    const rawProv = activeConnection?.provider || activeScope?.provider;
+    const currentProv: CloudProvider = (rawProv === "aws" || rawProv === "gcp") ? rawProv : "azure";
+
+    return databricksConnections
+      .filter((c) => {
+        // Match workspace cloud provider with current provider
+        if (c.cloud) {
+          return c.cloud.toLowerCase() === currentProv.toLowerCase();
+        }
+        // If not specified, default to azure
+        return currentProv === "azure";
+      })
+      .map((c): DiscoveredWorkspaceItem => ({
         workspace_id: c.workspace_id,
         name: c.workspace_name,
         azure_resource_id: "-",
@@ -277,9 +340,60 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
         auth_status: c.status === "connected" ? "verified" : "standby",
         discovery_status:
           c.status === "connected" ? "connected" : c.status === "permission_denied" ? "permission_denied" : "standby",
-      })),
-    [databricksConnections]
-  );
+      }));
+  }, [databricksConnections, activeConnection?.provider, activeScope?.provider]);
+
+  // Configuration summary inputs. Unknown values stay null so the UI shows NULL, never a fabricated 0.
+  const summaryInputs = useMemo(() => {
+    const rawProv = activeConnection?.provider || activeScope?.provider;
+    const prov: CloudProvider = rawProv === "aws" || rawProv === "gcp" ? rawProv : "azure";
+    if (prov === "aws") {
+      return {
+        prov,
+        discovery: discoveryState({ loading: awsDiscoveryLoading, failed: awsDiscoveryFailed, hasResult: awsDiscovery !== null }),
+        resourceCount: awsDiscovery ? awsDiscovery.total_resources : null,
+        regionsScanned: awsDiscovery ? awsDiscovery.scanned_regions.length : null,
+        lastDiscoveryAt: awsDiscovery?.discovered_at ?? null,
+        composition: resourceComposition(awsDiscovery?.resources),
+        region: awsDiscovery?.default_region ?? activeScope?.region ?? null,
+        unsupported: null as string | null,
+        regionsDescription: undefined as string | undefined,
+      };
+    }
+    if (prov === "azure") {
+      const known = subscriptionsData.map((x) => x.resource_count).filter((n): n is number => n !== null);
+      const regions = new Set<string>();
+      subscriptionsData.forEach((x) => x.resource_groups.forEach((g) => g.region && g.region !== "-" && regions.add(g.region)));
+      const loading = subscriptionsLoading || (subscriptionsData.length > 0 && subscriptionsData.some((x) => !x.discovery));
+      const retrieved = subscriptionsData
+        .map((x) => x.discovery?.retrievedAt ?? null)
+        .filter((t): t is string => Boolean(t))
+        .sort()
+        .pop() ?? null;
+      return {
+        prov,
+        discovery: discoveryState({ loading, failed: Boolean(subscriptionsError), hasResult: subscriptionsData.length > 0 }),
+        resourceCount: known.length > 0 ? known.reduce((a, b) => a + b, 0) : null,
+        regionsScanned: regions.size > 0 ? regions.size : null,
+        lastDiscoveryAt: retrieved,
+        composition: [] as ReturnType<typeof resourceComposition>,
+        region: regions.size > 0 ? Array.from(regions).slice(0, 3).join(", ") : null,
+        unsupported: null as string | null,
+        regionsDescription: "Regions with resource groups",
+      };
+    }
+    return {
+      prov,
+      discovery: "not_run" as const,
+      resourceCount: null,
+      regionsScanned: null,
+      lastDiscoveryAt: null,
+      composition: [] as ReturnType<typeof resourceComposition>,
+      region: activeScope?.region ?? null,
+      unsupported: "Resource discovery is not available for Google Cloud in this view." as string | null,
+      regionsDescription: undefined as string | undefined,
+    };
+  }, [activeConnection?.provider, activeScope?.provider, activeScope?.region, awsDiscovery, awsDiscoveryLoading, awsDiscoveryFailed, subscriptionsData, subscriptionsLoading, subscriptionsError]);
 
   // Section F Requirement: Other resources filtered by selected subscriptions & RGs!
   const availableOtherResources = useMemo(() => {
@@ -390,7 +504,11 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
 
   // Save Configuration Action
   const handleSaveConfiguration = () => {
-    if (selectedSubIds.length === 0 && selectedWorkspaceIds.length === 0) {
+    const rawProv = activeConnection?.provider || activeScope?.provider;
+    const currentProv: CloudProvider = (rawProv === "aws" || rawProv === "gcp") ? rawProv : "azure";
+    const term = getCloudTerminology(currentProv);
+
+    if (currentProv === "azure" && selectedSubIds.length === 0 && selectedWorkspaceIds.length === 0) {
       setErrorMessage("Please select at least one Azure Subscription or Databricks Workspace.");
       return;
     }
@@ -399,27 +517,30 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
     setLoadingState({
       isLoading: true,
       stageMessage: "Saving versioned resource scope configuration and updating FinOps indexes...",
-      progressPct: 50,
+      progressPct: null,
     });
 
-    const activeAccountName = activeConnection?.name || "Azure account";
-    const summaryText = `${selectedSubIds.length} Subs · ${selectedRgNames.length} RGs · ${selectedWorkspaceIds.length} Databricks · ${selectedFabricWorkspaceIds.length} Fabric`;
+    const activeAccountName = activeConnection?.name || activeScope?.display_name || `${term.displayName} Account`;
+    const summaryText = currentProv === "azure"
+      ? `${selectedSubIds.length} Subs · ${selectedRgNames.length} RGs · ${selectedWorkspaceIds.length} Databricks · ${selectedFabricWorkspaceIds.length} Fabric`
+      : `${term.displayName} (${activeConnection?.scope_id || activeScope?.scope_id || "-"})`;
 
     const newScope: CloudScope = {
-      provider: "azure",
-      scope_type: "multi_scope",
+      provider: currentProv,
+      scope_type: currentProv === "azure" ? "multi_scope" : "account",
       account_id: activeConnection?.id,
       tenant_id: activeConnection?.tenant_or_org_id ?? undefined,
-      subscription_ids: selectedSubIds,
-      subscription_id: selectedSubIds[0] || undefined,
-      resource_groups: selectedRgNames,
-      resource_group: selectedRgNames[0] || undefined,
+      scope_id: activeConnection?.scope_id || activeScope?.scope_id || undefined,
+      subscription_ids: currentProv === "azure" ? selectedSubIds : undefined,
+      subscription_id: currentProv === "azure" ? selectedSubIds[0] || undefined : undefined,
+      resource_groups: currentProv === "azure" ? selectedRgNames : undefined,
+      resource_group: currentProv === "azure" ? selectedRgNames[0] || undefined : undefined,
       workspace_ids: selectedWorkspaceIds,
       workspace_id: selectedWorkspaceIds[0] || undefined,
-      fabric_workspace_ids: selectedFabricWorkspaceIds,
-      other_resource_count: selectedOtherResources.length,
+      fabric_workspace_ids: currentProv === "azure" ? selectedFabricWorkspaceIds : undefined,
+      other_resource_count: currentProv === "azure" ? selectedOtherResources.length : 0,
       display_name: `${activeAccountName} (${summaryText})`,
-      is_multi_scope: true,
+      is_multi_scope: currentProv === "azure",
     };
 
     setTimeout(() => {
@@ -432,19 +553,29 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
 
   // Live discovery refresh: real calls, real counts, real failures
   const handleRefreshDiscovery = async () => {
+    const rawProv = activeConnection?.provider || activeScope?.provider;
+    const currentProv: CloudProvider = (rawProv === "aws" || rawProv === "gcp") ? rawProv : "azure";
+    const term = getCloudTerminology(currentProv);
+
     setLoadingState({
       isLoading: true,
-      stageMessage: "Discovering Azure subscriptions and Databricks workspaces...",
-      progressPct: 50,
+      stageMessage: `Discovering ${term.displayName} resources and Databricks workspaces...`,
+      progressPct: null,
       onCancel: () => setLoadingState({ isLoading: false }),
     });
     setErrorMessage(null);
     try {
       const subCount = await loadSubscriptions();
       if (onRefreshDatabricks) await onRefreshDatabricks();
-      setSaveSuccessMessage(
-        `Discovery refreshed: ${subCount} Azure subscription(s), ${databricksConnections.length} Databricks workspace(s) in the registry.`
-      );
+      if (currentProv === "azure") {
+        setSaveSuccessMessage(
+          `Discovery refreshed: ${subCount} Azure subscription(s), ${availableDatabricksWorkspaces.length} Databricks workspace(s) in the registry.`
+        );
+      } else {
+        setSaveSuccessMessage(
+          `Discovery refreshed: ${term.displayName} scope verified, ${availableDatabricksWorkspaces.length} associated Databricks workspace(s).`
+        );
+      }
       setTimeout(() => setSaveSuccessMessage(null), 4000);
     } catch (err) {
       setErrorMessage(err instanceof Error ? `Discovery failed: ${err.message}` : "Discovery failed.");
@@ -453,121 +584,239 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
     }
   };
 
-  // Continue to Dashboard Action (Section 6 Requirement)
-  const handleProceedToDashboard = () => {
+  // Continue to Monitoring Action
+  const handleProceedToMonitoring = () => {
     handleSaveConfiguration();
-    if (onContinueToDashboard) {
+    if (onContinueToMonitoring) {
+      onContinueToMonitoring();
+    } else if (onContinueToDashboard) {
       onContinueToDashboard();
     }
   };
 
   return (
-    <div className="space-y-6 w-full pb-20">
+    <div className="space-y-6 w-full pb-2">
       {/* Global Progress & Loading Banner */}
       <GlobalLoadingIndicator state={loadingState} />
 
-      {/* SECTION A: SELECTED AZURE ACCOUNT BANNER & SWITCH */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-xl bg-blue-600 text-white flex items-center justify-center font-bold text-base shrink-0 shadow-2xs">
-              Az
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-[11px] font-bold text-blue-600 uppercase tracking-wider block">
-                  Active Cloud Account &bull; Microsoft Azure
-                </span>
-                <span className="px-2 py-0.2 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
-                  {activeConnection?.status ?? "-"}
-                </span>
+      {/* SECTION A: ACTIVE ACCOUNT HEADER (compact) */}
+      {(() => {
+        const rawProv = activeConnection?.provider || activeScope?.provider;
+        const prov: CloudProvider = (rawProv === "aws" || rawProv === "gcp") ? rawProv : "azure";
+        const term = getCloudTerminology(prov);
+        return (
+          <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-2xs" data-testid="active-account-header">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div className="flex items-center gap-3.5 min-w-0">
+                <CloudProviderIcon provider={prov} size="lg" />
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-semibold text-bm-teal uppercase tracking-wide">
+                      Active cloud account &bull; {term.displayName}
+                    </span>
+                    <ResourceStatusIndicator status={toResourceStatus(activeConnection?.status)} />
+                  </div>
+                  <h1 className="text-2xl font-bold text-navy-950 tracking-tight truncate">
+                    {activeConnection?.name || activeScope?.display_name || NULL_LABEL}
+                  </h1>
+                  <div className="flex flex-wrap items-center gap-x-2 text-sm text-slate-500">
+                    <span>
+                      {term.primaryScope.singular} ID:{" "}
+                      <strong className="font-mono text-[13px] text-navy-900">
+                        {activeConnection?.scope_id || activeScope?.scope_id || NULL_LABEL}
+                      </strong>
+                    </span>
+                    {activeConnection?.auth_method && (
+                      <>
+                        <span aria-hidden="true">&bull;</span>
+                        <span>{activeConnection.auth_method}</span>
+                      </>
+                    )}
+                  </div>
+                </div>
               </div>
-              <h1 className="text-lg font-bold text-navy-950 tracking-tight mt-0.5">
-                {activeConnection?.name || "-"}
-              </h1>
-              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 font-mono mt-0.5">
-                <span>Sub ID: <strong className="text-navy-900">{activeConnection?.scope_id || "-"}</strong></span>
-                <span>&bull;</span>
-                <span>Tenant: <strong className="text-navy-900">{activeConnection?.tenant_or_org_id || "-"}</strong></span>
-                <span>&bull;</span>
-                <span className="text-emerald-700 font-sans font-semibold">Reader Role Enforced</span>
-              </div>
-            </div>
-          </div>
 
-          <div className="flex items-center gap-2 flex-wrap self-start lg:self-auto">
-            {onSwitchAccount && (
-              <button
-                type="button"
-                onClick={onSwitchAccount}
-                className="px-3.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition shadow-2xs"
-              >
-                <Cloud className="w-3.5 h-3.5 text-blue-600" />
-                <span>Switch Account</span>
-              </button>
+              <div className="flex items-center gap-2 flex-wrap self-start lg:self-auto">
+                {onSwitchAccount && (
+                  <button
+                    type="button"
+                    onClick={onSwitchAccount}
+                    className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-sm font-semibold flex items-center gap-1.5 transition shadow-2xs"
+                  >
+                    <Cloud className="w-4 h-4 text-brand-600" />
+                    <span>Switch Account</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handleRefreshDiscovery}
+                  disabled={loadingState.isLoading}
+                  className="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold flex items-center gap-1.5 transition shadow-2xs disabled:opacity-50"
+                >
+                  <RefreshCw className={`w-4 h-4 ${loadingState.isLoading ? "animate-spin" : ""}`} />
+                  <span>Refresh Discovery</span>
+                </button>
+              </div>
+            </div>
+
+            {saveSuccessMessage && (
+              <div className="mt-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex items-center gap-2 animate-in fade-in duration-200">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>{saveSuccessMessage}</span>
+              </div>
             )}
+            {errorMessage && (
+              <div className="mt-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+                <span>{errorMessage}</span>
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
-            <button
-              type="button"
-              onClick={handleRefreshDiscovery}
-              disabled={loadingState.isLoading}
-              className="px-3.5 py-1.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold flex items-center gap-1.5 transition shadow-2xs disabled:opacity-50"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${loadingState.isLoading ? "animate-spin" : ""}`} />
-              <span>Refresh Discovery</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Global Notifications */}
-        {saveSuccessMessage && (
-          <div className="mt-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex items-center gap-2 animate-in fade-in duration-200">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-            <span>{saveSuccessMessage}</span>
-          </div>
-        )}
-        {errorMessage && (
-          <div className="mt-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
-            <span>{errorMessage}</span>
-          </div>
-        )}
-      </div>
+      {/* CONFIGURATION SUMMARY + DISCOVERY KPIs (Design 02) */}
+      <ConfigurationSummary
+        connection={activeConnection}
+        scopeName={activeConnection?.name || activeScope?.display_name || null}
+        scopeId={activeConnection?.scope_id || activeScope?.scope_id || null}
+        region={summaryInputs.region}
+        discovery={summaryInputs.discovery}
+        resourceCount={summaryInputs.resourceCount}
+        regionsScanned={summaryInputs.regionsScanned}
+        lastDiscoveryAt={summaryInputs.lastDiscoveryAt}
+        composition={summaryInputs.composition}
+        aws={awsDiscovery}
+        discoveryUnsupportedReason={summaryInputs.unsupported}
+        regionsDescription={summaryInputs.regionsDescription}
+      />
 
       {/* SECTION TABS / PILLS */}
-      <div className="flex items-center gap-1.5 p-1 bg-slate-100 rounded-xl text-xs overflow-x-auto">
-        {[
-          { id: "all" as const, label: "All Scope Sections", count: selectedSubIds.length + selectedRgNames.length + selectedWorkspaceIds.length + selectedFabricWorkspaceIds.length },
-          { id: "subscriptions" as const, label: "1. Subscriptions", count: selectedSubIds.length },
-          { id: "rgs" as const, label: "2. Resource Groups", count: selectedRgNames.length },
-          { id: "databricks" as const, label: "3. Databricks Workspaces", count: selectedWorkspaceIds.length },
-          { id: "fabric" as const, label: "4. Microsoft Fabric", count: selectedFabricWorkspaceIds.length },
-          { id: "other" as const, label: "5. Other Resources", count: selectedOtherResources.length },
-        ].map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            onClick={() => setActiveSection(tab.id)}
-            className={`px-3 py-1.5 rounded-lg font-semibold transition flex items-center gap-1.5 whitespace-nowrap ${
-              activeSection === tab.id
-                ? "bg-white text-navy-950 shadow-2xs"
-                : "text-slate-600 hover:text-navy-900"
-            }`}
-          >
-            <span>{tab.label}</span>
-            <span
-              className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
-                activeSection === tab.id ? "bg-blue-100 text-blue-800" : "bg-slate-200 text-slate-700"
-              }`}
-            >
-              {tab.count}
-            </span>
-          </button>
-        ))}
-      </div>
+      {(() => {
+        const rawProv = activeConnection?.provider || activeScope?.provider;
+        const prov: CloudProvider = (rawProv === "aws" || rawProv === "gcp") ? rawProv : "azure";
+        const term = getCloudTerminology(prov);
+        const hasDatabricks = Boolean(activeScope?.workspace_id || availableDatabricksWorkspaces.length > 0);
+        const hasFabric = prov === "azure" && fabricWorkspacesData.length > 0;
 
-      {/* SECTION B: AZURE SUBSCRIPTION SELECTION */}
-      {(activeSection === "all" || activeSection === "subscriptions") && (
+        const tabs: Array<{ id: "all" | "subscriptions" | "rgs" | "databricks" | "fabric" | "other"; label: string; count: number }> = [
+          { id: "all", label: "All Scope Sections", count: prov === "azure" ? (selectedSubIds.length + selectedRgNames.length) : 1 },
+          { id: "subscriptions", label: `1. ${term.primaryScope.plural}`, count: prov === "azure" ? selectedSubIds.length : 1 },
+        ];
+        if (prov === "azure") {
+          tabs.push({ id: "rgs", label: `2. ${term.resourceGroup.plural}`, count: selectedRgNames.length });
+        }
+        if (hasDatabricks) {
+          tabs.push({ id: "databricks", label: `${prov === "azure" ? "3" : "2"}. Databricks Workspaces`, count: selectedWorkspaceIds.length });
+        }
+        if (hasFabric) {
+          tabs.push({ id: "fabric", label: "4. Microsoft Fabric", count: selectedFabricWorkspaceIds.length });
+        }
+        if (prov === "azure") {
+          tabs.push({ id: "other", label: "Other Resources", count: selectedOtherResources.length });
+        }
+
+        return (
+          <div className="flex items-center gap-1.5 p-1 bg-slate-100 rounded-xl text-xs overflow-x-auto">
+            {tabs.map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveSection(tab.id)}
+                className={`px-3 py-1.5 rounded-lg font-semibold transition flex items-center gap-1.5 whitespace-nowrap ${
+                  activeSection === tab.id
+                    ? "bg-white text-navy-950 shadow-2xs"
+                    : "text-slate-600 hover:text-navy-900"
+                }`}
+              >
+                <span>{tab.label}</span>
+                <span
+                  className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
+                    activeSection === tab.id ? "bg-blue-100 text-blue-800" : "bg-slate-200 text-slate-700"
+                  }`}
+                >
+                  {tab.count}
+                </span>
+              </button>
+            ))}
+          </div>
+        );
+      })()}
+
+      {/* SECTION B: PRIMARY SCOPE SELECTION (Subscriptions / Accounts / Projects) */}
+      {(activeSection === "all" || activeSection === "subscriptions") && (() => {
+        const rawProv = activeConnection?.provider || activeScope?.provider;
+        const prov: CloudProvider = (rawProv === "aws" || rawProv === "gcp") ? rawProv : "azure";
+        const term = getCloudTerminology(prov);
+        const isAzure = prov === "azure";
+
+        if (!isAzure) {
+          // For GCP and AWS, render native scope overview & discovered resources
+          return (
+            <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
+                <div>
+                  <h2 className="text-base font-bold text-navy-950 flex items-center gap-2">
+                    <FolderTree className="w-4 h-4 text-brand-600" />
+                    <span>{term.displayName} {term.primaryScope.singular} Configuration</span>
+                  </h2>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Authorized {term.primaryScope.singular.toLowerCase()} active for discovery and read-only telemetry.
+                  </p>
+                </div>
+              </div>
+              {prov === "gcp" && (
+                <p className="text-xs text-slate-500" data-testid="gcp-discovery-note">
+                  {summaryInputs.unsupported}
+                </p>
+              )}
+
+              {prov === "aws" && (
+                <div className="space-y-2.5 pt-2">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-bold text-navy-900">
+                      Discovered AWS Resources ({awsDiscovery ? awsDiscovery.total_resources : NULL_LABEL})
+                    </span>
+                    <span className="text-[11px] text-slate-500">
+                      Scanned regions: {awsDiscovery?.scanned_regions?.join(", ") || NULL_LABEL}
+                    </span>
+                  </div>
+                  {awsDiscoveryLoading ? (
+                    <div className="space-y-2 py-1" role="status" aria-label="Discovering AWS resources" data-testid="aws-discovery-skeleton">
+                      {[0, 1, 2].map((i) => (
+                        <span key={i} className="bm-shimmer block h-10 rounded-lg" />
+                      ))}
+                    </div>
+                  ) : awsDiscovery && awsDiscovery.resources.length > 0 ? (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                      {awsDiscovery.resources.slice(0, 12).map((res) => (
+                        <div key={`${res.region}-${res.resource_id}`} className="p-3 rounded-lg border border-slate-200 bg-white text-xs flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="font-semibold text-navy-900 truncate">{res.resource_name || res.resource_id}</div>
+                            <div className="text-[11px] text-slate-500 font-mono truncate">{res.resource_type} &bull; {res.region}</div>
+                          </div>
+                          <span className="shrink-0 px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px] font-semibold">
+                            {res.state || "active"}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="text-xs text-slate-500 bg-slate-50 border border-slate-200 rounded-lg p-3">
+                      {awsDiscovery
+                        ? `No EC2, EBS, S3, Lambda, or RDS resources found in ${awsDiscovery.scanned_regions.join(", ")}.`
+                        : awsDiscoveryFailed
+                        ? "Resource discovery failed. Use Refresh Discovery to retry."
+                        : "Run Refresh Discovery to inspect AWS resources."}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        }
+
+        return (
         <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
             <div>
@@ -662,10 +911,11 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
             })}
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* SECTION C: RESOURCE GROUP SELECTION (FILTERED STRICTLY BY SELECTED SUBSCRIPTIONS) */}
-      {(activeSection === "all" || activeSection === "rgs") && (
+      {(activeSection === "all" || activeSection === "rgs") && (activeConnection?.provider === "azure" || activeScope?.provider === "azure") && (
         <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
             <div>
@@ -746,22 +996,26 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
         </div>
       )}
 
-      {/* SECTION D: AZURE DATABRICKS WORKSPACES */}
-      {(activeSection === "all" || activeSection === "databricks") && (
+      {/* SECTION D: DATABRICKS WORKSPACES (Gated by explicit workspace availability for current provider) */}
+      {(activeSection === "all" || activeSection === "databricks") && availableDatabricksWorkspaces.length > 0 && (() => {
+        const rawProv = activeConnection?.provider || activeScope?.provider;
+        const currentProv: CloudProvider = (rawProv === "aws" || rawProv === "gcp") ? rawProv : "azure";
+        const term = getCloudTerminology(currentProv);
+        return (
         <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-base font-bold text-navy-950 flex items-center gap-2">
                   <Database className="w-4 h-4 text-orange-600" />
-                  <span>Azure Databricks Workspaces</span>
+                  <span>{term.displayName} Databricks Workspaces</span>
                 </h2>
                 <span className="px-2 py-0.2 rounded-full text-[10px] font-bold bg-orange-50 text-orange-700 border border-orange-200">
                   Ecosystem Service
                 </span>
               </div>
               <p className="text-xs text-slate-500 mt-0.5">
-                Workspaces discovered under your selected Azure subscriptions. Note: Telemetry access requires independent workspace-level authentication.
+                Workspaces associated with your {term.displayName} account. Note: Telemetry access requires independent workspace-level authentication.
               </p>
             </div>
 
@@ -788,83 +1042,102 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
           {availableDatabricksWorkspaces.length === 0 ? (
             <div className="p-8 text-center text-xs text-slate-500 bg-slate-50 rounded-xl border border-dashed border-slate-200 space-y-2">
               <Database className="w-5 h-5 text-slate-400 mx-auto" />
-              <p className="font-semibold text-slate-700">No Databricks Workspaces in Selected Subscriptions</p>
-              <p>Select subscriptions containing Databricks workspaces to enable Lakehouse analytics.</p>
+              <p className="font-semibold text-slate-700">No Databricks Workspaces Associated</p>
+              <p>Register or associate Databricks workspaces with this {term.displayName} account to enable Lakehouse analytics.</p>
             </div>
           ) : (
-            <div className="space-y-3">
-              {availableDatabricksWorkspaces.map((ws) => {
-                const isChecked = selectedWorkspaceIds.includes(ws.workspace_id);
-                return (
-                  <div
-                    key={ws.workspace_id}
-                    onClick={() => handleToggleWorkspace(ws.workspace_id)}
-                    className={`p-4 rounded-xl border transition cursor-pointer flex flex-col md:flex-row md:items-center justify-between gap-3 ${
-                      isChecked
-                        ? "border-orange-500 bg-orange-50/20 ring-1 ring-orange-500/20"
-                        : "border-slate-200 hover:border-slate-300 bg-white"
-                    }`}
-                  >
-                    <div className="flex items-start gap-3">
-                      <input
-                        type="checkbox"
-                        checked={isChecked}
-                        onChange={() => {}}
-                        className="mt-1 rounded text-orange-600 focus:ring-orange-500 w-4 h-4"
-                      />
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="font-bold text-xs text-navy-950">{ws.name}</span>
-                          <span className="font-mono text-[10px] text-slate-500 bg-slate-100 px-1.5 py-0.2 rounded">
-                            ID: {ws.workspace_id}
-                          </span>
-                          {ws.pricing_tier !== "-" && (
-                            <span className="px-2 py-0.2 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                              {ws.pricing_tier}
+            <div className="overflow-x-auto rounded-xl border border-slate-200" data-testid="databricks-workspace-table">
+              <table className="w-full text-sm min-w-[760px]">
+                <thead className="bg-slate-50 text-xs text-slate-500">
+                  <tr>
+                    <th className="w-10 px-3 py-2.5 text-left">
+                      <span className="sr-only">Select</span>
+                    </th>
+                    <th className="px-3 py-2.5 text-left font-medium">Workspace</th>
+                    <th className="px-3 py-2.5 text-left font-medium">Authentication</th>
+                    <th className="px-3 py-2.5 text-left font-medium">Monitoring</th>
+                    <th className="px-3 py-2.5 text-left font-medium">Billing</th>
+                    <th className="px-3 py-2.5 text-left font-medium">Required action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {availableDatabricksWorkspaces.map((ws) => {
+                    const isChecked = selectedWorkspaceIds.includes(ws.workspace_id);
+                    const connected = ws.discovery_status === "connected";
+                    const denied = ws.discovery_status === "permission_denied";
+                    return (
+                      <tr
+                        key={ws.workspace_id}
+                        data-testid="databricks-workspace-row"
+                        onClick={() => handleToggleWorkspace(ws.workspace_id)}
+                        className={`cursor-pointer transition ${isChecked ? "bg-orange-50/40" : "hover:bg-slate-50"}`}
+                      >
+                        <td className="px-3 py-3">
+                          <input
+                            type="checkbox"
+                            checked={isChecked}
+                            onChange={() => handleToggleWorkspace(ws.workspace_id)}
+                            onClick={(e) => e.stopPropagation()}
+                            aria-label={`Select workspace ${ws.name}`}
+                            className="rounded text-orange-600 focus:ring-orange-500 w-4 h-4"
+                          />
+                        </td>
+                        <td className="px-3 py-3 min-w-0">
+                          <div className="font-semibold text-navy-950">{ws.name}</div>
+                          <div className="text-xs text-slate-500 font-mono">ID {ws.workspace_id}</div>
+                          {ws.workspace_url && (
+                            <a
+                              href={ws.workspace_url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={(e) => e.stopPropagation()}
+                              className="text-xs text-brand-600 hover:underline inline-flex items-center gap-0.5"
+                            >
+                              <span>Open console</span>
+                              <ExternalLink className="w-3 h-3" />
+                            </a>
+                          )}
+                        </td>
+                        <td className="px-3 py-3">
+                          <ResourceStatusIndicator status={toResourceStatus(ws.provisioning_status)} />
+                        </td>
+                        <td className="px-3 py-3 text-xs">
+                          {connected ? (
+                            <span className="font-medium text-emerald-700" title="Workspace REST connectivity verified">
+                              Available
+                            </span>
+                          ) : (
+                            <span className="text-slate-400" title="Workspace is not connected">
+                              {NULL_LABEL}
                             </span>
                           )}
-                        </div>
-                        <div className="text-[11px] text-slate-500 mt-1 flex flex-wrap items-center gap-2">
-                          <span>RG: <code className="font-mono text-slate-700">{ws.resource_group}</code></span>
-                          <span>&bull;</span>
-                          <span>Region: <code className="font-mono text-slate-700">{ws.region}</code></span>
-                          <span>&bull;</span>
-                          <a
-                            href={ws.workspace_url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            onClick={(e) => e.stopPropagation()}
-                            className="text-brand-600 hover:underline flex items-center gap-0.5"
-                          >
-                            <span>Open Console</span>
-                            <ExternalLink className="w-3 h-3" />
-                          </a>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2 self-start md:self-auto">
-                      <span
-                        className={`px-2.5 py-1 rounded-md text-[10px] font-bold border ${
-                          ws.discovery_status === "connected"
-                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                            : "bg-slate-100 text-slate-700 border-slate-200"
-                        }`}
-                        title="Workspace REST connectivity (system tables need separate SQL approval)"
-                      >
-                        {ws.provisioning_status}
-                      </span>
-                    </div>
-                  </div>
-                );
-              })}
+                        </td>
+                        <td className="px-3 py-3 text-xs">
+                          <span className="text-slate-400" title="Billing system tables need a SQL warehouse and separate approval; not verified.">
+                            {NULL_LABEL}
+                          </span>{" "}
+                          <DataAvailabilityIndicator state="not_queried" reason="Billing system tables are not verified (needs SQL warehouse access)." />
+                        </td>
+                        <td className="px-3 py-3 text-xs text-slate-600">
+                          {connected
+                            ? "None"
+                            : denied
+                            ? "Review workspace permissions"
+                            : "Authenticate this workspace"}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
           )}
         </div>
-      )}
+        );
+      })()}
 
       {/* SECTION E: MICROSOFT FABRIC WORKSPACES & CAPACITIES */}
-      {(activeSection === "all" || activeSection === "fabric") && (
+      {(activeSection === "all" || activeSection === "fabric") && (activeConnection?.provider === "azure" || activeScope?.provider === "azure") && (
         <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
             <div>
@@ -956,7 +1229,7 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
       )}
 
       {/* SECTION F: OTHER SUPPORTED AZURE RESOURCES */}
-      {(activeSection === "all" || activeSection === "other") && (
+      {(activeSection === "all" || activeSection === "other") && (activeConnection?.provider === "azure" || activeScope?.provider === "azure") && (
         <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
             <div>
@@ -1007,57 +1280,81 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
       )}
 
       {/* SECTION 6: DYNAMIC CONFIGURATION SUMMARY BAR (STICKY BOTTOM ACTION STRIP) */}
-      <div className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 py-3.5 px-4 sm:px-8 shadow-xl">
-        <div className="max-w-7xl mx-auto flex flex-col md:flex-row md:items-center justify-between gap-3">
-          {/* Dynamic Selection Counts */}
-          <div className="flex flex-wrap items-center gap-3 text-xs">
-            <span className="font-bold text-navy-950 uppercase tracking-wider text-[11px]">
-              Selection Scope:
-            </span>
-            <span className="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-800 border border-blue-200 font-semibold">
-              {selectedSubIds.length} Subscriptions
-            </span>
-            <span className="px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-800 border border-indigo-200 font-semibold">
-              {selectedRgNames.length} Resource Groups
-            </span>
-            <span className="px-2.5 py-1 rounded-lg bg-orange-50 text-orange-800 border border-orange-200 font-semibold">
-              {selectedWorkspaceIds.length} Databricks
-            </span>
-            <span className="px-2.5 py-1 rounded-lg bg-teal-50 text-teal-800 border border-teal-200 font-semibold">
-              {selectedFabricWorkspaceIds.length} Fabric
-            </span>
-            <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 border border-slate-200 font-medium">
-              {selectedOtherResources.length} Other Resources
-            </span>
-          </div>
+      {(() => {
+        const rawProv = activeConnection?.provider || activeScope?.provider;
+        const currentProv: CloudProvider = (rawProv === "aws" || rawProv === "gcp") ? rawProv : "azure";
+        const isAzure = currentProv === "azure";
+        const term = getCloudTerminology(currentProv);
 
-          {/* Action Buttons */}
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setIsClearConfirmOpen(true)}
-              className="px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 text-xs font-semibold transition"
-            >
-              Clear Selection
-            </button>
-            <button
-              type="button"
-              onClick={handleSaveConfiguration}
-              className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition shadow-2xs"
-            >
-              Save Configuration
-            </button>
-            <button
-              type="button"
-              onClick={handleProceedToDashboard}
-              className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition shadow-md flex items-center gap-1.5"
-            >
-              <span>Continue to Dashboard</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
+        return (
+          <div className="sticky bottom-0 z-30 -mx-4 sm:-mx-6 lg:-mx-8 bg-white/95 backdrop-blur-md border-t border-slate-200 py-3 px-4 sm:px-6 lg:px-8 shadow-[0_-4px_12px_rgba(15,23,42,0.06)]" data-testid="config-action-bar">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pr-16">
+              {/* Dynamic Selection Counts */}
+              <div className="flex flex-wrap items-center gap-3 text-xs">
+                <span className="font-semibold text-slate-500 text-xs">Selection scope</span>
+                {isAzure ? (
+                  <>
+                    <span className="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-800 border border-blue-200 font-semibold">
+                      {selectedSubIds.length} Subscriptions
+                    </span>
+                    <span className="px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-800 border border-indigo-200 font-semibold">
+                      {selectedRgNames.length} Resource Groups
+                    </span>
+                    <span className="px-2.5 py-1 rounded-lg bg-orange-50 text-orange-800 border border-orange-200 font-semibold">
+                      {selectedWorkspaceIds.length} Databricks
+                    </span>
+                    <span className="px-2.5 py-1 rounded-lg bg-teal-50 text-teal-800 border border-teal-200 font-semibold">
+                      {selectedFabricWorkspaceIds.length} Fabric
+                    </span>
+                    <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 border border-slate-200 font-medium">
+                      {selectedOtherResources.length} Other Resources
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <span className="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-800 border border-blue-200 font-semibold">
+                      1 {term.primaryScope.singular} Active ({activeConnection?.scope_id || activeScope?.scope_id || "-"})
+                    </span>
+                    {availableDatabricksWorkspaces.length > 0 && (
+                      <span className="px-2.5 py-1 rounded-lg bg-orange-50 text-orange-800 border border-orange-200 font-semibold">
+                        {selectedWorkspaceIds.length} Databricks Workspaces
+                      </span>
+                    )}
+                  </>
+                )}
+              </div>
+
+              {/* Action Buttons */}
+              <div className="flex items-center gap-2">
+                {isAzure && (
+                  <button
+                    type="button"
+                    onClick={() => setIsClearConfirmOpen(true)}
+                    className="px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 text-xs font-semibold transition"
+                  >
+                    Clear Selection
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handleSaveConfiguration}
+                  className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition shadow-2xs"
+                >
+                  Save Configuration
+                </button>
+                <button
+                  type="button"
+                  onClick={handleProceedToMonitoring}
+                  className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition shadow-md flex items-center gap-1.5"
+                >
+                  <span>Continue to Monitoring</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
           </div>
-        </div>
-      </div>
+        );
+      })()}
 
       {/* MODAL: CLEAR CONFIRMATION */}
       {isClearConfirmOpen && (

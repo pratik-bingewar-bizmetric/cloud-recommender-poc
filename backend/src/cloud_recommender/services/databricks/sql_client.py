@@ -171,6 +171,7 @@ class DatabricksSqlService:
         host: str | None = None,
         warehouse_id: str | None = None,
         workspace_id: str | None = None,
+        cloud: str | None = None,
         auth_type: str | None = None,
         profile: str | None = None,
         client_id: str | None = None,
@@ -182,13 +183,24 @@ class DatabricksSqlService:
 
         # Direct overrides if supplied
         self.host = host or self.settings.databricks_host
-        self.warehouse_id = (
-            warehouse_id if warehouse_id is not None else self.settings.databricks_warehouse_id
-        )
         self.workspace_id = (
             workspace_id
             or getattr(self.settings, "databricks_workspace_id", None)
             or "642006393507276"
+        )
+        inferred_cloud = (
+            "aws"
+            if self.host and "cloud.databricks.com" in self.host.lower()
+            else "gcp"
+            if self.host and "gcp.databricks.com" in self.host.lower()
+            else "azure"
+        )
+        self.cloud = (cloud or inferred_cloud).lower()
+        default_ws_id = getattr(self.settings, "databricks_workspace_id", None) or "642006393507276"
+        self.warehouse_id = (
+            warehouse_id
+            if warehouse_id is not None
+            else (self.settings.databricks_warehouse_id if self.workspace_id == default_ws_id else "")
         )
         self.auth_type = auth_type or self.settings.databricks_auth_type
         self.profile = profile or self.settings.databricks_profile
@@ -214,7 +226,7 @@ class DatabricksSqlService:
 
         return self.auth_service.create_workspace_client(
             host=self.host,
-            cloud="azure",
+            cloud=self.cloud,
             profile=self.profile,
             client_id=self.client_id,
             client_secret=self.client_secret,

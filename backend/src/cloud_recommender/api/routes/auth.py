@@ -10,7 +10,9 @@ from typing import Annotated
 
 import httpx
 import structlog
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from pydantic import BaseModel, Field
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from cloud_recommender.api.connection_deps import (
     get_azure_http_transport,
@@ -20,11 +22,22 @@ from cloud_recommender.core.app_sessions import (
     AppSessionStore,
     get_app_session_store,
 )
+from cloud_recommender.core.app_user_auth import (
+    authenticate_user,
+    create_user_account,
+    ensure_auth_tables,
+    ensure_bootstrap_admin,
+    revoke_session,
+    serialize_app_user,
+    validate_session_cookie,
+)
 from cloud_recommender.core.auth import (
+    RESTRICTED_ROLES,
     AuthenticatedUser,
     get_current_user,
 )
 from cloud_recommender.core.config import Settings, get_settings
+from cloud_recommender.db.session import get_db_session
 from cloud_recommender.schemas.auth import (
     LogoutResponse,
     ServicePrincipalConnectRequest,
@@ -282,11 +295,18 @@ async def get_session(
     summary="Revoke active application session",
 )
 async def logout(
+    request: Request,
+    response: Response,
     user: Annotated[AuthenticatedUser, Depends(get_current_user)],
+    settings: Annotated[Settings, Depends(get_settings)],
     app_store: Annotated[AppSessionStore, Depends(get_app_session_store)],
     azure_store: Annotated[AzureSessionStore, Depends(get_session_store)],
+    db: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> LogoutResponse:
-    """Revoke the calling user's active application session and clean up memory."""
+    """Revoke the calling user's active application session and clear session cookies."""
+    cookie_tok = request.cookies.get(settings.session_cookie_name)
+    if cookie_tok:
+        await revoke_session(db, cookie_tok)
     if user.session_id:
         app_store.revoke_session(user.session_id)
 
@@ -294,5 +314,174 @@ async def logout(
     if connection_id:
         azure_store.discard(connection_id)
 
+    response.delete_cookie(settings.session_cookie_name, path="/")
+    response.delete_cookie(settings.csrf_cookie_name, path="/")
     logger.info("app_session_revoked", session_id=user.session_id, user_sub=user.sub)
     return LogoutResponse(status="logged_out", message="Application session revoked successfully.")
+
+
+class LoginRequest(BaseModel):
+    username: str = Field(..., min_length=1, max_length=200)
+    password: str = Field(..., min_length=1, max_length=256)
+    remember_me: bool = False
+
+
+class CreateUserRequest(BaseModel):
+    username: str = Field(..., min_length=2, max_length=120)
+    email: str | None = None
+    display_name: str = "FinOps User"
+    password: str = Field(..., min_length=8, max_length=256)
+    roles: list[str] = Field(default_factory=lambda: ["FinOpsViewer"])
+
+
+@router.post("/login", status_code=status.HTTP_200_OK)
+async def app_login(
+    payload: LoginRequest,
+    request: Request,
+    response: Response,
+    settings: Annotated[Settings, Depends(get_settings)],
+    limiter: Annotated[SlidingWindowLimiter, Depends(get_auth_attempt_limiter)],
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+) -> dict[str, object]:
+    """Authenticate username/email + password (Argon2id) and set HTTP-only session + CSRF cookies."""
+    client_ip = request.client.host if request.client else "unknown"
+    limiter.check(f"login:{client_ip}:{payload.username.strip().lower()}")
+
+    result = await authenticate_user(
+        db,
+        username_or_email=payload.username,
+        password=payload.password,
+        remember_me=payload.remember_me,
+        settings=settings,
+    )
+    if result is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={
+                "error_code": "INVALID_CREDENTIALS",
+                "message": "Invalid username/email or password.",
+            },
+        )
+
+    raw_token, csrf_token, user, expires_at = result
+    is_https = (
+        settings.app_env == "production"
+        or request.url.scheme == "https"
+        or request.headers.get("x-forwarded-proto", "").lower() == "https"
+    )
+    max_age = int(
+
+            settings.remember_me_days * 86400
+            if payload.remember_me
+            else settings.session_ttl_hours * 3600
+
+    )
+    response.set_cookie(
+        key=settings.session_cookie_name,
+        value=raw_token,
+        httponly=True,
+        secure=is_https,
+        samesite="lax",
+        max_age=max_age,
+        path="/",
+    )
+    response.set_cookie(
+        key=settings.csrf_cookie_name,
+        value=csrf_token,
+        httponly=False,
+        secure=is_https,
+        samesite="lax",
+        max_age=max_age,
+        path="/",
+    )
+    return {
+        "authenticated": True,
+        "csrf_token": csrf_token,
+        "expires_at": expires_at.isoformat(),
+        "user": {
+            "id": str(user.id),
+            "username": user.username,
+            "email": user.email,
+            "display_name": user.display_name,
+            "organization": user.organization,
+            "roles": list(user.roles or []),
+        },
+    }
+
+
+@router.get("/me", status_code=status.HTTP_200_OK)
+async def app_me(
+    request: Request,
+    settings: Annotated[Settings, Depends(get_settings)],
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+) -> dict[str, object]:
+    """Return current authenticated user from PostgreSQL session cookie (or dev mode when app_auth_enabled=false)."""
+    cookie_tok = request.cookies.get(settings.session_cookie_name)
+    if cookie_tok:
+        found = await validate_session_cookie(db, cookie_tok)
+        if found:
+            app_user, app_sess = found
+            return {
+                "authenticated": True,
+                "app_auth_enabled": settings.app_auth_enabled,
+                "csrf_token": app_sess.csrf_token,
+                "user": serialize_app_user(app_user, app_sess),
+            }
+
+    if not settings.app_auth_enabled and not settings.entra_auth_enabled and settings.dev_auth_enabled and settings.app_env in ("development", "testing"):
+        return {
+            "authenticated": True,
+            "app_auth_enabled": False,
+            "user": {
+                "username": "local-dev-user",
+                "display_name": "Local FinOps Developer",
+                "organization": "dev",
+                "roles": list(settings.dev_auth_roles),
+                "owner_key": "dev:local-development",
+            },
+        }
+
+    raise HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail={"error_code": "AUTHENTICATION_REQUIRED", "message": "Not signed in."},
+    )
+
+
+@router.post("/users", status_code=status.HTTP_201_CREATED)
+async def provision_user(
+    payload: CreateUserRequest,
+    admin: Annotated[AuthenticatedUser, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+) -> dict[str, object]:
+    """Admin-controlled user provisioning (no public self-registration)."""
+    if not any(r in RESTRICTED_ROLES for r in (admin.roles or [])):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail={"error_code": "ADMIN_REQUIRED", "message": "Admin role required."})
+    await ensure_auth_tables(db)
+    user = await create_user_account(
+        db,
+        username=payload.username,
+        email=payload.email,
+        display_name=payload.display_name,
+        password=payload.password,
+        roles=payload.roles,
+    )
+    return {
+        "id": str(user.id),
+        "username": user.username,
+        "email": user.email,
+        "display_name": user.display_name,
+        "roles": list(user.roles or []),
+    }
+
+
+@router.post("/bootstrap", status_code=status.HTTP_200_OK)
+async def bootstrap_admin_check(
+    admin: Annotated[AuthenticatedUser, Depends(get_current_user)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+) -> dict[str, object]:
+    """Ensure bootstrap admin exists when APP_BOOTSTRAP_PASSWORD is configured."""
+    if not any(r in RESTRICTED_ROLES for r in (admin.roles or [])):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail={"error_code": "ADMIN_REQUIRED", "message": "Admin role required."})
+    user = await ensure_bootstrap_admin(db, settings)
+    return {"provisioned": user is not None, "username": user.username if user else None}

@@ -15,6 +15,12 @@ TokenDataStatus = Literal[
     "simulation_benchmark",
     "unavailable_permission_required",
     "pricing_catalog",
+    # U6.3: failures are reported as what they are instead of being folded into "no data".
+    "provider_error",
+    "unsupported_metrics",
+    # No eligible native AI resource exists in the verified scope: metrics were not queried, which is
+    # neither a measured zero nor missing instrumentation.
+    "no_eligible_resources",
 ]
 
 
@@ -25,6 +31,7 @@ class TokenUsageRecord(BaseModel):
     provider: CloudProvider = Field(..., description="Cloud provider hosting the model.")
     subscription_id: str | None = Field(default=None, description="Azure subscription ID or None.")
     project_id: str | None = Field(default=None, description="GCP project ID or None.")
+    account_id: str | None = Field(default=None, description="AWS account ID or None.")
     resource_id: str = Field(..., description="ARM ID or GCP resource name of the AI service.")
     resource_name: str = Field(..., description="Resource display name.")
     resource_group: str = Field(
@@ -59,8 +66,8 @@ class TokenUsageRecord(BaseModel):
     completion_rate_per_million: (
         Annotated[Decimal, Field(max_digits=12, decimal_places=4)] | None
     ) = Field(default=None, description="Completion rate per 1M tokens.")
-    estimated_cost_usd: Annotated[Decimal, Field(max_digits=12, decimal_places=4)] = Field(
-        default=Decimal("0.0000"),
+    estimated_cost_usd: Annotated[Decimal, Field(max_digits=12, decimal_places=4)] | None = Field(
+        default=None,
         description="Estimated monetary cost calculated via official provider rate meters.",
     )
     currency: str = Field(default="USD", description="Currency code (USD).")
@@ -97,8 +104,8 @@ class TokenTrendPoint(BaseModel):
     prompt_tokens: int = Field(default=0, description="Prompt tokens in interval.")
     completion_tokens: int = Field(default=0, description="Completion tokens in interval.")
     total_tokens: int = Field(default=0, description="Total tokens in interval.")
-    estimated_cost_usd: Annotated[Decimal, Field(max_digits=12, decimal_places=4)] = Field(
-        default=Decimal("0.0000"), description="Cost incurred in interval."
+    estimated_cost_usd: Annotated[Decimal, Field(max_digits=12, decimal_places=4)] | None = Field(
+        default=None, description="Cost incurred in interval."
     )
 
 
@@ -110,14 +117,14 @@ class ModelTokenBreakdown(BaseModel):
     prompt_tokens: int = Field(default=0, description="Total prompt tokens consumed.")
     completion_tokens: int = Field(default=0, description="Total completion tokens generated.")
     total_tokens: int = Field(default=0, description="Total tokens for this model.")
-    prompt_rate_per_million: Annotated[Decimal, Field(max_digits=8, decimal_places=4)] = Field(
-        ..., description="Official price per 1,000,000 prompt tokens (USD)."
+    prompt_rate_per_million: Annotated[Decimal, Field(max_digits=8, decimal_places=4)] | None = Field(
+        default=None, description="Official price per 1,000,000 prompt tokens (USD)."
     )
-    completion_rate_per_million: Annotated[Decimal, Field(max_digits=8, decimal_places=4)] = Field(
-        ..., description="Official price per 1,000,000 completion tokens (USD)."
+    completion_rate_per_million: Annotated[Decimal, Field(max_digits=8, decimal_places=4)] | None = Field(
+        default=None, description="Official price per 1,000,000 completion tokens (USD)."
     )
-    total_cost_usd: Annotated[Decimal, Field(max_digits=12, decimal_places=4)] = Field(
-        default=Decimal("0.0000"), description="Total estimated cost for this model."
+    total_cost_usd: Annotated[Decimal, Field(max_digits=12, decimal_places=4)] | None = Field(
+        default=None, description="Total estimated cost for this model."
     )
     percentage_of_total: float = Field(
         default=0.0, description="Percentage of total token volume (0.0 - 100.0)."
@@ -134,8 +141,8 @@ class WorkloadTokenBreakdown(BaseModel):
     prompt_tokens: int = Field(default=0, description="Total prompt tokens in this group.")
     completion_tokens: int = Field(default=0, description="Total completion tokens in this group.")
     total_tokens: int = Field(default=0, description="Total tokens consumed in this group.")
-    total_cost_usd: Annotated[Decimal, Field(max_digits=12, decimal_places=4)] = Field(
-        default=Decimal("0.0000"), description="Estimated cost for this group."
+    total_cost_usd: Annotated[Decimal, Field(max_digits=12, decimal_places=4)] | None = Field(
+        default=None, description="Estimated cost for this group."
     )
     percentage_of_total: float = Field(default=0.0, description="Percentage of total token volume.")
     pricing_source: str = Field(
@@ -157,8 +164,8 @@ class ServiceTokenBreakdown(BaseModel):
     prompt_tokens: int = Field(default=0, description="Prompt tokens in this service.")
     completion_tokens: int = Field(default=0, description="Completion tokens in this service.")
     total_tokens: int = Field(default=0, description="Total tokens in this service.")
-    total_cost_usd: Annotated[Decimal, Field(max_digits=12, decimal_places=4)] = Field(
-        default=Decimal("0.0000"), description="Estimated cost for this service."
+    total_cost_usd: Annotated[Decimal, Field(max_digits=12, decimal_places=4)] | None = Field(
+        default=None, description="Estimated cost for this service."
     )
     percentage_of_total: float = Field(default=0.0, description="Percentage of total token volume.")
     pricing_source: str = Field(
@@ -184,17 +191,24 @@ class TokenEconomicsSummary(BaseModel):
         description="Status of token telemetry (live_telemetry, instrumentation_required, etc.).",
     )
     status_message: str = Field(..., description="Truthful explanatory status.")
-    total_tokens: int = Field(default=0, description="Total tokens consumed in observation window.")
-    prompt_tokens: int = Field(default=0, description="Prompt / input tokens.")
-    completion_tokens: int = Field(default=0, description="Completion / output tokens.")
-    prompt_cost_usd: Annotated[Decimal, Field(max_digits=12, decimal_places=4)] = Field(
-        default=Decimal("0.0000"), description="Prompt token portion of estimated cost."
+    total_tokens: int | None = Field(
+        default=None,
+        description="Total tokens consumed in observation window, or null if uninstrumented.",
     )
-    completion_cost_usd: Annotated[Decimal, Field(max_digits=12, decimal_places=4)] = Field(
-        default=Decimal("0.0000"), description="Completion token portion of estimated cost."
+    prompt_tokens: int | None = Field(
+        default=None, description="Prompt / input tokens, or null if uninstrumented."
     )
-    estimated_cost_usd: Annotated[Decimal, Field(max_digits=12, decimal_places=4)] = Field(
-        default=Decimal("0.0000"), description="Total estimated cost in USD."
+    completion_tokens: int | None = Field(
+        default=None, description="Completion / output tokens, or null if uninstrumented."
+    )
+    prompt_cost_usd: Annotated[Decimal, Field(max_digits=12, decimal_places=4)] | None = Field(
+        default=None, description="Prompt token portion of estimated cost."
+    )
+    completion_cost_usd: Annotated[Decimal, Field(max_digits=12, decimal_places=4)] | None = Field(
+        default=None, description="Completion token portion of estimated cost."
+    )
+    estimated_cost_usd: Annotated[Decimal, Field(max_digits=12, decimal_places=4)] | None = Field(
+        default=None, description="Total estimated cost in USD, or null if uninstrumented."
     )
     unattributed_tokens: int = Field(
         default=0, description="Tokens not attributed to a specific resource group or workload."

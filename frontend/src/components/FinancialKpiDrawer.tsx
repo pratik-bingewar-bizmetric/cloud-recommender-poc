@@ -160,9 +160,9 @@ export const FinancialKpiDrawer: React.FC<FinancialKpiDrawerProps> = ({
       aria-labelledby="financial-drawer-title"
       className="fixed inset-0 z-50 overflow-hidden bg-slate-900/40 backdrop-blur-xs flex justify-end animate-in fade-in duration-200"
     >
-      <div className="w-full max-w-2xl bg-white h-full shadow-2xl flex flex-col animate-in slide-in-from-right duration-300">
+      <div className="w-full sm:max-w-2xl bg-white h-[100dvh] pb-safe shadow-2xl flex flex-col animate-in slide-in-from-right duration-300">
         {/* 1. Header Bar */}
-        <div className="p-5 border-b border-slate-200 flex items-center justify-between bg-slate-50/80">
+        <div className="p-4 sm:p-5 border-b border-slate-200 flex items-center justify-between gap-2 bg-slate-50/80">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-brand-50 border border-brand-200 text-brand-700 flex items-center justify-center shrink-0">
               {kpiType === "spend" || kpiType === "category" ? (
@@ -231,9 +231,24 @@ export const FinancialKpiDrawer: React.FC<FinancialKpiDrawerProps> = ({
                   ? "Realized Monthly Savings (Strict Zero-Execution)"
                   : "Potential Monthly Optimization Pool"}
               </span>
-              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                Deterministic Proof Verified
+              {/* Arithmetic validity is not financial verification: the label reflects the pricing evidence. */}
+              <span
+                data-testid="cost-verification-badge"
+                title="A formula that evaluates correctly proves the arithmetic only, not the price, SKU mapping or usage quantity."
+                className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded border ${
+                  financials.cost_verification === "estimated" || !financials.cost_verification
+                    ? "text-slate-700 bg-slate-50 border-slate-200"
+                    : "text-amber-800 bg-amber-50 border-amber-200"
+                }`}
+              >
+                <CheckCircle2 className="w-3 h-3" />
+                {financials.cost_verification === "unavailable"
+                  ? "Pricing evidence unavailable"
+                  : financials.cost_verification === "partially_supported"
+                  ? `Partially supported (${financials.unpriced_resource_count ?? "?"} unpriced)`
+                  : financials.cost_verification === "assumption_based"
+                  ? "Assumption-based estimate"
+                  : "Catalog estimate (not independently verified)"}
               </span>
             </div>
 
@@ -242,7 +257,7 @@ export const FinancialKpiDrawer: React.FC<FinancialKpiDrawerProps> = ({
                 {kpiType === "spend" && formatFinancialCurrency(financials.estimated_monthly_spend, currency)}
                 {kpiType === "savings" && formatFinancialCurrency(financials.potential_monthly_savings, currency)}
                 {kpiType === "annual_savings" && formatFinancialCurrency(financials.projected_annual_savings, currency)}
-                {kpiType === "realized_savings" && formatFinancialCurrency(0, currency)}
+                {kpiType === "realized_savings" && formatFinancialCurrency(financials.realized_monthly_savings, currency)}
                 {(kpiType === "category" || kpiType === "resources" || kpiType === "finding") &&
                   formatFinancialCurrency(financials.potential_monthly_savings, currency)}
               </span>

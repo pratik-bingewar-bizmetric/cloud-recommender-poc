@@ -68,9 +68,10 @@ async def test_azure_monitoring_overview_mock_fixture() -> None:
     assert overview.kpis.total_resources > 0
     assert overview.kpis.healthy_count >= 0
     assert overview.kpis.degraded_count >= 0
-    assert overview.kpis.telemetry_coverage_percentage > Decimal("0.00")
+    assert overview.kpis.telemetry_coverage_percentage == Decimal("100.0")
+    assert overview.kpis.error_rate_percentage is None
     assert overview.kpis.estimated_monthly_cost > Decimal("0.00")
-    assert len(overview.cpu_utilization_series) > 0
+    assert overview.cpu_utilization_series == []
     assert len(overview.health_records) > 0
     assert len(overview.active_alerts) > 0
     assert len(overview.resource_groups_summary) > 0
@@ -94,7 +95,8 @@ async def test_gcp_monitoring_overview_mock_fixture() -> None:
     assert overview.scope_id == "smart-expense-gcp-prod"
     assert overview.kpis.total_resources > 0
     assert overview.kpis.estimated_monthly_cost > Decimal("0.00")
-    assert len(overview.cpu_utilization_series) > 0
+    assert overview.cpu_utilization_series == []
+    assert overview.kpis.error_rate_percentage is None
     assert len(overview.active_alerts) > 0
     assert len(overview.recurring_errors) > 0
 
@@ -118,8 +120,9 @@ async def test_resource_detail_deep_dive_7_tabs() -> None:
         "failing",
         "unmonitored",
         "stopped",
+        "unknown",
     )
-    assert len(detail.metrics) > 0
+    assert detail.metrics == []
     assert len(detail.logs) > 0
     assert "monthly_cost" in detail.cost_and_utilization
     assert isinstance(detail.dependencies, list)

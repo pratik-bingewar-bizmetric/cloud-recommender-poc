@@ -1,5 +1,6 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  output: "standalone",
   // Allows an isolated verification instance (NEXT_DIST_DIR) beside a running dev server.
   distDir: process.env.NEXT_DIST_DIR || ".next",
   webpack: (config) => {

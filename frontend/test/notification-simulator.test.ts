@@ -365,3 +365,138 @@ test("Threshold Logic: Reset Simulator restores initial 50% threshold and 0% sli
   assert.strictEqual(engine.history.length, 0);
 });
 
+// -------------------------------------------------------------
+// 3. Automatic 10-Second Windows Native Notification Tests
+// -------------------------------------------------------------
+
+import { calculateBreachedSpending } from "../src/lib/notifications/useThresholdSimulation";
+
+test("Spending Simulation: Default $50 threshold calculates $40 initial and $75 breached ($25 / 50%)", () => {
+  const res = calculateBreachedSpending(50);
+  assert.strictEqual(res.initialSpending, 40);
+  assert.strictEqual(res.breachedSpending, 75);
+  assert.strictEqual(res.amountAbove, 25);
+  assert.strictEqual(res.percentageAbove, 50);
+});
+
+test("Spending Simulation: Custom threshold dynamically calculates below and above values", () => {
+  const res = calculateBreachedSpending(100);
+  assert.strictEqual(res.initialSpending, 80);
+  assert.strictEqual(res.breachedSpending, 150);
+  assert.strictEqual(res.amountAbove, 50);
+  assert.strictEqual(res.percentageAbove, 50);
+});
+
+test("Automatic Spending Alert: Dispatches native notification with required title, body, icon, and click focus", async () => {
+  let focusCount = 0;
+  let clickTimestamp: string | null = null;
+  let lastNotificationInstance: MockNotification | null = null;
+
+  setupMockBrowser({ supported: true, secure: true, permission: "granted" });
+  (globalThis as any).window.focus = () => {
+    focusCount++;
+  };
+
+  // Capture instance created by BrowserNotificationService
+  const OriginalMock = MockNotification;
+  class CapturingMock extends OriginalMock {
+    constructor(title: string, options?: NotificationOptions) {
+      super(title, options);
+      lastNotificationInstance = this;
+    }
+  }
+  (globalThis as any).window.Notification = CapturingMock;
+  (globalThis as any).Notification = CapturingMock;
+  // Ensure navigator has no serviceWorker so page-based path is tested here
+  Object.defineProperty(globalThis, "navigator", {
+    value: {},
+    configurable: true,
+    writable: true,
+  });
+
+  const dispatch = await BrowserNotificationService.sendSpendingThresholdAlert({
+    currentSpending: 75,
+    threshold: 50,
+    isAutomaticTest: true,
+    onNotificationClick: (ts) => {
+      clickTimestamp = ts;
+    },
+  });
+
+  assert.strictEqual(dispatch.success, true);
+  assert.strictEqual(dispatch.nativeDelivered, true);
+  assert.strictEqual(dispatch.channel, "page_notification");
+  assert.strictEqual(MockNotification.calls.length, 1);
+
+  const call = MockNotification.calls[0];
+  assert.strictEqual(call.title, "Spending Threshold Exceeded");
+  assert.ok(call.options?.body?.includes("Current spending: $75 | Threshold: $50"));
+  assert.ok(call.options?.body?.includes("Simulation Test"));
+  assert.strictEqual(call.options?.icon, "/bizmetric-logo.png");
+  assert.strictEqual(call.options?.requireInteraction, true);
+  assert.strictEqual(call.options?.silent, false);
+
+  // Simulate user clicking the Windows native notification
+  assert.ok(lastNotificationInstance !== null);
+  (lastNotificationInstance as any).onclick({ preventDefault: () => {} });
+  assert.strictEqual(focusCount, 1);
+  assert.ok(clickTimestamp !== null);
+});
+
+test("Automatic Spending Alert: Uses Service Worker showNotification when available", async () => {
+  setupMockBrowser({ supported: true, secure: true, permission: "granted" });
+
+  let swShowCalls = 0;
+  let swTitle = "";
+  let swOptions: any = null;
+
+  Object.defineProperty(globalThis, "navigator", {
+    value: {
+      serviceWorker: {
+        register: async () => ({
+          showNotification: async (title: string, options: any) => {
+            swShowCalls++;
+            swTitle = title;
+            swOptions = options;
+          },
+        }),
+        ready: Promise.resolve({
+          showNotification: async (title: string, options: any) => {
+            swShowCalls++;
+            swTitle = title;
+            swOptions = options;
+          },
+        }),
+      },
+    },
+    configurable: true,
+    writable: true,
+  });
+
+  const dispatch = await BrowserNotificationService.sendSpendingThresholdAlert({
+    currentSpending: 75,
+    threshold: 50,
+    isAutomaticTest: true,
+  });
+
+  assert.strictEqual(dispatch.success, true);
+  assert.strictEqual(dispatch.channel, "service_worker");
+  assert.strictEqual(swShowCalls, 1);
+  assert.strictEqual(swTitle, "Spending Threshold Exceeded");
+  assert.strictEqual(
+    swOptions?.data?.targetUrl,
+    "/?view=monitoring&tab=cost_waste&alert=spending-threshold"
+  );
+});
+
+test("Automatic Spending Alert: Permission denied fails closed without dispatching", async () => {
+  setupMockBrowser({ supported: true, secure: true, permission: "denied" });
+  const dispatch = await BrowserNotificationService.sendSpendingThresholdAlert({
+    currentSpending: 75,
+    threshold: 50,
+  });
+  assert.strictEqual(dispatch.success, false);
+  assert.strictEqual(dispatch.resultType, "PERMISSION_DENIED");
+  assert.strictEqual(MockNotification.calls.length, 0);
+});
+

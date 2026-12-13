@@ -1,0 +1,232 @@
+[
+  {
+    "name": "[replay] Configuration shows the discovered inventory count",
+    "ok": true,
+    "detail": "configuration=48"
+  },
+  {
+    "name": "[replay] Explorer total reconciles with Configuration",
+    "ok": true,
+    "detail": "explorer=48 configuration=48"
+  },
+  {
+    "name": "[replay] KPI total equals inventory total and unique ids",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "[replay] no reconciliation warning on the live inventory",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "[replay] expanded hierarchy shows actual resource rows (the original defect)",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "[replay] all unique resources are reachable through pagination",
+    "ok": true,
+    "detail": "collected=48 total=48"
+  },
+  {
+    "name": "[replay] tree root count equals total",
+    "ok": true,
+    "detail": "root=48"
+  },
+  {
+    "name": "[replay] region node counts sum to the total (no resource dropped or double counted)",
+    "ok": true,
+    "detail": "[46,2]"
+  },
+  {
+    "name": "[replay] global resources are not assigned a default region",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "[replay] selecting a node filters the table and the breadcrumb",
+    "ok": true,
+    "detail": "matching=23"
+  },
+  {
+    "name": "[replay] total inventory is shown separately from matching and shown counts",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "[replay] search narrows the matching count",
+    "ok": true,
+    "detail": "matching=10"
+  },
+  {
+    "name": "[replay] a filter with no matches shows an empty state, not a blank body",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "[replay] health filter 'healthy' finds nothing: no resource is assumed healthy",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "[replay] Healthy is NULL with a reason (no observed health evidence), not 0 or 100%",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "[replay] estimated cost is NULL (unpriced S3 buckets), not USD 115.00",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "[replay] USD 115.00 is not shown anywhere on the Explorer",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "[replay] S3 bucket rows show NULL cost; no-charge IAM rows show $0.00",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "[replay] resource drawer shows Overview, Health, Financial intelligence",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "[replay] drawer shows NULL with explanation for unavailable cost / metrics and starts no AI",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "[replay] Escape closes the drawer",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "[replay] ArrowDown moves focus through tree items",
+    "ok": true,
+    "detail": "aria-level=2"
+  },
+  {
+    "name": "[replay] Enter selects the focused node",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "[replay] AWS Cost & Waste does not name Azure Retail Prices",
+    "ok": true,
+    "detail": "AWS: no-charge resource types · AWS EBS regional unit rates (offline reference)"
+  },
+  {
+    "name": "[replay] USD 115.00 is gone from Cost & Waste",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "[replay] verification badge reflects pricing evidence, not formula validity",
+    "ok": true,
+    "detail": "Partially supported (23 unpriced)"
+  },
+  {
+    "name": "[mocked] a slow overview shows a dashboard skeleton, never NULL/0",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "[mocked] empty inventory shows a clear empty state and total 0",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "[mocked] duplicate resource ids raise a visible reconciliation warning",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "[mocked] a provider error shows an error and no resource rows",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "hierarchy 1920x1080: no horizontal page overflow",
+    "ok": true,
+    "detail": "overflow=0px"
+  },
+  {
+    "name": "hierarchy 1920x1080: tree is a side panel on desktop and a drawer on mobile",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "hierarchy 1920x1080: tree is roughly 25-30% of the content width",
+    "ok": true,
+    "detail": "28.0%"
+  },
+  {
+    "name": "hierarchy 1440x900: no horizontal page overflow",
+    "ok": true,
+    "detail": "overflow=0px"
+  },
+  {
+    "name": "hierarchy 1440x900: tree is a side panel on desktop and a drawer on mobile",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "hierarchy 1440x900: tree is roughly 25-30% of the content width",
+    "ok": true,
+    "detail": "28.0%"
+  },
+  {
+    "name": "hierarchy 1280x800: no horizontal page overflow",
+    "ok": true,
+    "detail": "overflow=0px"
+  },
+  {
+    "name": "hierarchy 1280x800: tree is a side panel on desktop and a drawer on mobile",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "hierarchy 1280x800: tree is roughly 25-30% of the content width",
+    "ok": true,
+    "detail": "28.0%"
+  },
+  {
+    "name": "hierarchy 768x1024: no horizontal page overflow",
+    "ok": true,
+    "detail": "overflow=0px"
+  },
+  {
+    "name": "hierarchy 768x1024: tree is a side panel on desktop and a drawer on mobile",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "hierarchy 390x844: no horizontal page overflow",
+    "ok": true,
+    "detail": "overflow=0px"
+  },
+  {
+    "name": "hierarchy 390x844: tree is a side panel on desktop and a drawer on mobile",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "mobile: selecting a node closes the drawer and filters the table",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "no chargeable, ingestion or Groq request was issued",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "no page errors / unexpected 5xx",
+    "ok": true,
+    "detail": ""
+  }
+]

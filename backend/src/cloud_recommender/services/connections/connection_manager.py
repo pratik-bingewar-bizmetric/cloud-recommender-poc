@@ -8,6 +8,7 @@ the user, validated directly with Microsoft Entra ID, and stored only as ciphert
 
 from __future__ import annotations
 
+import asyncio
 import builtins
 import json
 import re
@@ -63,6 +64,10 @@ from cloud_recommender.services.connections.integration_checks import (
     check_databricks,
     check_fabric,
     fetch_permission_report,
+)
+from cloud_recommender.services.connections.secret_store import (
+    VaultBackedSecretStore,
+    get_session_secret_store,
 )
 
 logger = structlog.get_logger(__name__)
@@ -209,7 +214,7 @@ class ConnectionManager:
                     )
                 )
         elif record.provider == "aws":
-            services_data = validation.get("services", [])
+            services_data = validation.get("services", []) if record.status == "connected" else []
             integrations = []
             for s in services_data:
                 state_val = s.get("status") if isinstance(s, dict) else getattr(s, "status", None)
@@ -281,13 +286,19 @@ class ConnectionManager:
             for i in integrations
             if i.state == IntegrationState.CONNECTED and i.integration in labels
         ]
+        # For AWS, credential_tenant_id was historically filled with region (e.g. eu-north-1)
+        # or may be None. Only valid AWS Organization IDs starting with 'o-' are true org IDs.
+        resolved_org_id: str | None = record.credential_tenant_id
+        if record.provider == "aws" and resolved_org_id and not resolved_org_id.startswith("o-"):
+            resolved_org_id = None
+
         return CloudConnection(
             id=record.id,
             name=record.name,
             provider=CloudProvider(record.provider),
             scope_id=record.scope_id,
             display_name=f"{record.name} ({record.scope_id})",
-            tenant_or_org_id=record.credential_tenant_id,
+            tenant_or_org_id=resolved_org_id,
             auth_method=record.auth_method,
             status=record.status,  # type: ignore[arg-type]
             last_verified_at=record.last_validated_at,
@@ -346,10 +357,27 @@ class ConnectionManager:
         try:
             arm_token = await self._token(method, tenant_id, client_id, secret, ARM_SCOPE)
         except AzureCredentialError as exc:
+            code_map = {
+                "tenant_not_found": "AZURE_INVALID_TENANT",
+                "application_not_found": "AZURE_INVALID_CLIENT",
+                "application_disabled": "AZURE_INVALID_CLIENT",
+                "invalid_client_credentials": "AZURE_INVALID_CLIENT",
+                "invalid_client_secret": "AZURE_INVALID_CLIENT_SECRET",
+                "expired_client_secret": "AZURE_CLIENT_SECRET_EXPIRED",
+                "entra_tls_error": "AZURE_TLS_ERROR",
+                "entra_unreachable": "AZURE_NETWORK_TIMEOUT",
+                "entra_unavailable": "AZURE_NETWORK_TIMEOUT",
+            }
+            err_code = code_map.get(
+                exc.category,
+                "AZURE_NETWORK_TIMEOUT" if exc.upstream else "AZURE_INVALID_CLIENT_SECRET",
+            )
             raise _err(
                 502 if exc.upstream else 400,
-                "ENTRA_UNAVAILABLE" if exc.upstream else "INVALID_AZURE_CREDENTIALS",
+                err_code,
                 exc.message,
+                provider="azure",
+                retryable=exc.upstream,
                 category=exc.category,
                 aadsts=exc.aadsts,
             ) from None
@@ -364,19 +392,29 @@ class ConnectionManager:
         if sub.status_code in (403, 404):
             raise _err(
                 400,
-                "SUBSCRIPTION_NOT_ACCESSIBLE",
+                "AZURE_SUBSCRIPTION_ACCESS_DENIED",
                 "The service principal cannot access this subscription. Check the subscription ID "
                 "and assign at least the Reader role on it.",
+                provider="azure",
+                retryable=False,
                 required_permission="Reader",
             )
         if not sub.ok:
-            raise _err(502, "AZURE_UNAVAILABLE", "Azure Resource Manager could not be reached.")
+            raise _err(
+                502,
+                "AZURE_NETWORK_TIMEOUT",
+                "Azure Resource Manager could not be reached.",
+                provider="azure",
+                retryable=True,
+            )
         sub_tenant = str((sub.body or {}).get("tenantId", ""))
         if tenant_id and sub_tenant and sub_tenant.lower() != tenant_id.lower():
             raise _err(
                 400,
-                "SUBSCRIPTION_TENANT_MISMATCH",
+                "AZURE_SUBSCRIPTION_MISMATCH",
                 "The subscription does not belong to the supplied tenant.",
+                provider="azure",
+                retryable=False,
             )
 
         report, permission_response = await fetch_permission_report(arm, subscription_id)
@@ -469,19 +507,34 @@ class ConnectionManager:
             session_tok_val = (
                 req.aws_session_token.get_secret_value() if req.aws_session_token else ""
             )
+            dbx_secret_val = (
+                req.databricks_client_secret.get_secret_value()
+                if req.databricks_client_secret
+                else ""
+            )
             aws_resp = await self.create_aws(
                 owner_key=owner_key,
                 name=req.name,
                 account_id=req.scope_id or req.aws_account_id or "",
                 default_region=req.aws_region or "eu-north-1",
-                auth_method=req.aws_auth_method or "profile",
+                auth_method=req.aws_auth_method or "access_keys",
                 profile_name=req.aws_profile,
                 role_arn=req.aws_role_arn,
                 external_id=req.aws_external_id,
                 access_key_id=req.aws_access_key_id,
                 secret_access_key=secret_key_val,
                 session_token=session_tok_val,
+                persist_connection=req.persist_connection,
+                databricks_workspace_url=req.databricks_workspace_url,
+                databricks_auth_method=req.databricks_auth_method or "oauth_m2m",
+                databricks_client_id=req.databricks_client_id,
+                databricks_client_secret=dbx_secret_val,
+                databricks_warehouse_id=req.databricks_warehouse_id,
             )
+            if not req.persist_connection:
+                sess = get_session_secret_store().get(owner_key, aws_resp.id)
+                if sess:
+                    return self._view(sess[1]["record"])
             stored_aws = await self._owned(owner_key, aws_resp.id)
             return self._view(stored_aws)
 
@@ -601,11 +654,29 @@ class ConnectionManager:
                 record.secret_ciphertext, record.secret_kid, record.id, record.owner_key
             )
         except VaultError:
-            raise _err(
-                409,
-                "CREDENTIAL_UNREADABLE",
-                "The stored credential cannot be read (encryption key changed). Re-enter the client secret.",
-            ) from None
+            if record.provider == "aws":
+                msg = (
+                    "The stored AWS credential cannot be read (encryption key or owner binding changed). "
+                    "Enter replacement AWS credentials in Edit Details."
+                )
+                raise _err(
+                    409,
+                    "AWS_CREDENTIAL_UNREADABLE",
+                    msg,
+                    provider="aws",
+                    retryable=False,
+                ) from None
+            elif record.provider == "gcp":
+                msg = (
+                    "The stored GCP credential cannot be read (encryption key or owner binding changed). "
+                    "Re-enter Service Account credentials in Edit Details."
+                )
+            else:
+                msg = (
+                    "The stored Azure credential cannot be read (encryption key or owner binding changed). "
+                    "Re-enter the client secret in Edit Details."
+                )
+            raise _err(409, "CREDENTIAL_UNREADABLE", msg, provider=record.provider, retryable=False) from None
 
     async def validate(self, owner_key: str, connection_id: str) -> CloudConnection:
         """Re-validate with the stored credential (decrypted only for this call)."""
@@ -649,7 +720,19 @@ class ConnectionManager:
             return self._view(await self._repo.update(record))
 
         if record.provider == "aws":
-            secret = self._decrypt(record)
+            try:
+                secret = self._decrypt(record)
+            except HTTPException as exc:
+                record.status = "auth_failed"
+                record.last_validated_at = datetime.now(UTC)
+                detail = exc.detail if isinstance(exc.detail, dict) else {"message": str(exc.detail)}
+                record.last_validation = {
+                    "services": [],
+                    "overall_status": "Auth Failed",
+                    "warnings": [str(detail.get("message") or "Stored AWS credential unreadable.")],
+                }
+                await self._repo.update(record)
+                raise
             from cloud_recommender.services.aws.connectivity_service import (
                 get_aws_connectivity_service,
             )
@@ -661,19 +744,47 @@ class ConnectionManager:
                     sec_dict = json.loads(secret)
                 except Exception:
                     pass
+            from cloud_recommender.services.aws.auth_service import AwsAuthenticationError
+
             aws_conn_service = get_aws_connectivity_service()
-            test_res_aws = await aws_conn_service.test_connection(
-                account_id=record.scope_id,
-                default_region=record.credential_tenant_id or "eu-north-1",
-                auth_method=record.auth_method,
-                profile_name=cfg.get("profile_name"),
-                role_arn=cfg.get("role_arn"),
-                external_id=cfg.get("external_id"),
-                access_key_id=cfg.get("access_key_id"),
-                secret_access_key=sec_dict.get("secret_access_key"),
-                session_token=sec_dict.get("session_token"),
-                connection_name=record.name,
-            )
+            try:
+                test_res_aws = await asyncio.wait_for(
+                    aws_conn_service.test_connection(
+                        account_id=record.scope_id,
+                        default_region=record.credential_tenant_id or cfg.get("region") or "eu-north-1",
+                        auth_method=record.auth_method,
+                        profile_name=cfg.get("profile_name"),
+                        role_arn=sec_dict.get("role_arn") or cfg.get("role_arn"),
+                        external_id=sec_dict.get("external_id") or cfg.get("external_id"),
+                        access_key_id=sec_dict.get("access_key_id") or cfg.get("access_key_id"),
+                        secret_access_key=sec_dict.get("secret_access_key"),
+                        session_token=sec_dict.get("session_token"),
+                        connection_name=record.name,
+                        include_discovery=False,
+                    ),
+                    timeout=20.0,
+                )
+            except TimeoutError:
+                record.last_validation = {
+                    "services": [],
+                    "overall_status": "Auth Failed",
+                    "warnings": [
+                        "AWS STS validation probe timed out after 20 seconds. "
+                        "Verify network connectivity or retry."
+                    ],
+                }
+                record.status = "auth_failed"
+                record.last_validated_at = datetime.now(UTC)
+                return self._view(await self._repo.update(record))
+            except AwsAuthenticationError as exc:
+                record.last_validation = {
+                    "services": [],
+                    "overall_status": "Auth Failed",
+                    "warnings": [str(exc)],
+                }
+                record.status = "auth_failed"
+                record.last_validated_at = datetime.now(UTC)
+                return self._view(await self._repo.update(record))
             aws_status_str = (
                 "connected"
                 if test_res_aws.overall_status in ("Connected", "Partially Connected")
@@ -719,6 +830,45 @@ class ConnectionManager:
     ) -> CloudConnection:
         """Rename / change integrations / rotate the secret. Revalidated BEFORE anything is saved."""
         record = await self._owned(owner_key, connection_id)
+        if record.provider == "aws":
+            cfg = dict(record.integration_config or {})
+            if req.name:
+                record.name = req.name.strip()
+            if req.aws_region:
+                cfg["region"] = req.aws_region.strip()
+                record.credential_tenant_id = req.aws_region.strip()
+            for key in ("databricks_workspace_url", "databricks_workspace_id", "fabric_workspace_id"):
+                value = getattr(req, key)
+                if value is not None:
+                    cfg[key] = value or None
+            record.integration_config = cfg
+            has_new_creds = bool(
+                req.aws_access_key_id
+                or (req.aws_secret_access_key and req.aws_secret_access_key.get_secret_value())
+                or req.aws_role_arn
+            )
+            if has_new_creds:
+                return await self.renew_connection(
+                    owner_key,
+                    connection_id,
+                    {
+                        "name": req.name,
+                        "aws_auth_method": req.aws_auth_method or ("iam_role" if req.aws_role_arn else "access_keys"),
+                        "aws_access_key_id": req.aws_access_key_id,
+                        "aws_secret_access_key": (
+                            req.aws_secret_access_key.get_secret_value() if req.aws_secret_access_key else None
+                        ),
+                        "aws_session_token": (
+                            req.aws_session_token.get_secret_value() if req.aws_session_token else None
+                        ),
+                        "aws_role_arn": req.aws_role_arn,
+                        "aws_external_id": req.aws_external_id,
+                        "aws_region": req.aws_region,
+                        "credential_expires_at": req.credential_expires_at,
+                    },
+                )
+            saved = await self._repo.update(record)
+            return self._view(saved)
         client_id = record.credential_client_id
         if req.azure_client_id:
             client_id = require_guid(req.azure_client_id, "azure_client_id")
@@ -953,15 +1103,21 @@ class ConnectionManager:
         self,
         owner_key: str,
         name: str,
-        account_id: str,
+        account_id: str = "",
         default_region: str = "eu-north-1",
-        auth_method: str = "profile",
+        auth_method: str = "access_keys",
         profile_name: str | None = None,
         role_arn: str | None = None,
         external_id: str | None = None,
         access_key_id: str | None = None,
         secret_access_key: str | None = None,
         session_token: str | None = None,
+        persist_connection: bool = True,
+        databricks_workspace_url: str | None = None,
+        databricks_auth_method: str = "oauth_m2m",
+        databricks_client_id: str | None = None,
+        databricks_client_secret: str | None = None,
+        databricks_warehouse_id: str | None = None,
     ) -> AwsConnectionResponse:
         if not name or not name.strip() or len(name.strip()) < 2 or len(name.strip()) > 100:
             raise _err(
@@ -970,21 +1126,12 @@ class ConnectionManager:
                 "Connection name must be between 2 and 100 characters.",
             )
         clean_account = (account_id or "").strip()
-        if not re.match(r"^\d{12}$", clean_account):
+        if clean_account and not re.match(r"^\d{12}$", clean_account):
             raise _err(
                 422,
                 "INVALID_ACCOUNT_ID",
                 "AWS Account ID must be a 12-digit number.",
             )
-
-        existing = await self._repo.list(owner_key)
-        for ec in existing:
-            if ec.provider == "aws" and ec.scope_id.lower() == clean_account.lower():
-                raise _err(
-                    409,
-                    "DUPLICATE_CONNECTION",
-                    f"A connection for AWS account '{clean_account}' already exists.",
-                )
 
         from cloud_recommender.services.aws.connectivity_service import (
             get_aws_connectivity_service,
@@ -992,7 +1139,7 @@ class ConnectionManager:
 
         conn_service = get_aws_connectivity_service()
         test_res = await conn_service.test_connection(
-            account_id=clean_account,
+            account_id=clean_account or None,
             default_region=default_region,
             auth_method=auth_method,
             profile_name=profile_name,
@@ -1002,6 +1149,7 @@ class ConnectionManager:
             secret_access_key=secret_access_key,
             session_token=session_token,
             connection_name=name.strip(),
+            include_discovery=False,
         )
         if not test_res.success and test_res.overall_status in (
             "Authentication Failed",
@@ -1011,27 +1159,65 @@ class ConnectionManager:
                 400,
                 "AWS_VALIDATION_FAILED",
                 test_res.error_summary
-                or f"Failed to validate AWS account '{clean_account}': {test_res.overall_status}",
+                or f"Failed to validate AWS account '{clean_account or 'unknown'}': {test_res.overall_status}",
             )
 
-        if await self._repo.count(owner_key) >= self._settings.connections_max_per_user:
-            raise _err(
-                409,
-                "CONNECTION_LIMIT_REACHED",
-                "Maximum number of connections reached. Delete one first.",
-            )
+        discovered_account = test_res.account_id or clean_account
+        if persist_connection:
+            existing = await self._repo.list(owner_key)
+            for ec in existing:
+                if ec.provider == "aws" and ec.scope_id.lower() == discovered_account.lower():
+                    raise _err(
+                        409,
+                        "DUPLICATE_CONNECTION",
+                        f"A connection for AWS account '{discovered_account}' already exists.",
+                    )
+            if await self._repo.count(owner_key) >= self._settings.connections_max_per_user:
+                raise _err(
+                    409,
+                    "CONNECTION_LIMIT_REACHED",
+                    "Maximum number of connections reached. Delete one first.",
+                )
 
-        cipher = self._cipher()
+        # Optional Databricks child integration (independent; failure never invalidates AWS)
+        child_integrations: dict[str, Any] | None = None
+        if databricks_workspace_url:
+            dbx_state = "not_configured"
+            dbx_msg = "Databricks URL configured; OAuth M2M credentials not supplied."
+            if databricks_auth_method == "oauth_m2m" and databricks_client_id and databricks_client_secret:
+                try:
+                    async with httpx.AsyncClient(timeout=8.0) as dbx_http:
+                        r = await dbx_http.get(
+                            f"{databricks_workspace_url.rstrip('/')}/api/2.0/clusters/list-node-types"
+                        )
+                        if r.status_code in (401, 403):
+                            dbx_state = "auth_failed"
+                            dbx_msg = "Databricks endpoint reachable; OAuth M2M token validation required."
+                        else:
+                            dbx_state = "connected"
+                            dbx_msg = "Databricks workspace endpoint reachable."
+                except Exception as exc:
+                    dbx_state = "unavailable"
+                    dbx_msg = f"Databricks reachability check failed ({type(exc).__name__}); AWS connection remains valid."
+            child_integrations = {
+                "databricks": {
+                    "workspace_url": databricks_workspace_url.rstrip("/"),
+                    "auth_method": databricks_auth_method,
+                    "client_id": databricks_client_id,
+                    "warehouse_id": databricks_warehouse_id,
+                    "status": dbx_state,
+                    "message": dbx_msg,
+                }
+            }
+
         connection_id = str(uuid.uuid4())
-
-        # Store secret payload encrypted if provided
         secret_payload = json.dumps(
             {
                 "secret_access_key": secret_access_key or "",
                 "session_token": session_token or "",
+                "databricks_client_secret": databricks_client_secret or "",
             }
         )
-        ciphertext, kid = cipher.encrypt(secret_payload, connection_id, owner_key)
 
         status_str = (
             "connected"
@@ -1040,14 +1226,54 @@ class ConnectionManager:
                 "permission_denied" if test_res.overall_status == "Access Denied" else "auth_failed"
             )
         )
+        if not persist_connection:
+            session_record = StoredConnection(
+                id=connection_id,
+                owner_key=owner_key,
+                provider="aws",
+                auth_method=auth_method,
+                name=name.strip(),
+                scope_id=discovered_account,
+                credential_tenant_id=None,
+                credential_client_id=test_res.arn,
+                secret_ciphertext=b"",
+                secret_kid="session-only",
+                integration_config={
+                    "profile_name": profile_name,
+                    "role_arn": role_arn,
+                    "external_id": external_id,
+                    "access_key_id": access_key_id,
+                    "default_region": default_region,
+                    "session_only": True,
+                    **(child_integrations or {}),
+                },
+                last_validation={
+                    "services": [s.model_dump(mode="json") for s in test_res.services],
+                    "overall_status": test_res.overall_status,
+                    "warnings": [
+                        s.message
+                        for s in test_res.services
+                        if s.status != AwsServiceConnectivityState.SUCCESS and s.message
+                    ],
+                },
+                status=status_str,
+                last_validated_at=datetime.now(UTC),
+            )
+            get_session_secret_store().put(
+                owner_key, connection_id, secret_payload, {"record": session_record}
+            )
+            return to_aws_connection_response(session_record)
+
+        secret_store = VaultBackedSecretStore(self._settings)
+        ciphertext, kid = secret_store.encrypt_secret(secret_payload, connection_id, owner_key)
         record = StoredConnection(
             id=connection_id,
             owner_key=owner_key,
             provider="aws",
             auth_method=auth_method,
             name=name.strip(),
-            scope_id=test_res.account_id,
-            credential_tenant_id=default_region,
+            scope_id=discovered_account,
+            credential_tenant_id=None,
             credential_client_id=test_res.arn,
             secret_ciphertext=ciphertext,
             secret_kid=kid,
@@ -1057,6 +1283,7 @@ class ConnectionManager:
                 "external_id": external_id,
                 "access_key_id": access_key_id,
                 "default_region": default_region,
+                **(child_integrations or {}),
             },
             last_validation={
                 "services": [s.model_dump(mode="json") for s in test_res.services],
@@ -1086,6 +1313,29 @@ class ConnectionManager:
         )
         return to_aws_connection_response(stored)
 
+    async def disconnect(self, owner_key: str, connection_id: str) -> CloudConnection:
+        """Disconnect an owned or session-only connection without losing saved config."""
+        if get_session_secret_store().delete(owner_key, connection_id):
+            return CloudConnection(
+                id=connection_id,
+                name="Session Connection",
+                provider=CloudProvider.AWS,
+                scope_id="disconnected",
+                display_name="Disconnected Session",
+                auth_method="session_only",
+                status="ready_to_connect",
+                is_live=False,
+                ownership="owned",
+            )
+        record = await self._owned(owner_key, connection_id)
+        record.status = "ready_to_connect"
+        record.last_validation = {
+            **(record.last_validation or {}),
+            "warnings": ["Disconnected by user; saved configuration retained."],
+        }
+        updated = await self._repo.update(record)
+        return self._view(updated)
+
     async def list_aws(self, owner_key: str) -> builtins.list[AwsConnectionResponse]:
         records = await self._repo.list(owner_key)
         return [to_aws_connection_response(r) for r in records if r.provider == "aws"]
@@ -1099,6 +1349,19 @@ class ConnectionManager:
                 f"Connection '{connection_id}' is not an AWS connection.",
             )
         return to_aws_connection_response(record)
+
+    async def get_owned_aws_record(
+        self, owner_key: str, connection_id: str
+    ) -> StoredConnection:
+        """Return an owned AWS connection metadata record without decrypting secrets."""
+        record = await self._owned(owner_key, connection_id)
+        if record.provider != "aws":
+            raise _err(
+                404,
+                "CONNECTION_NOT_FOUND",
+                f"Connection '{connection_id}' is not an AWS connection.",
+            )
+        return record
 
     async def decrypt_aws_secret(
         self, owner_key: str, connection_id: str
@@ -1118,6 +1381,173 @@ class ConnectionManager:
             except Exception:
                 pass
         return record, data
+
+    async def renew_connection(
+        self, owner_key: str, connection_id: str, payload: dict[str, Any]
+    ) -> CloudConnection:
+        """In-place credential renewal using the same connection UUID (D2)."""
+        record = await self._owned(owner_key, connection_id)
+        now_utc = datetime.now(UTC)
+
+        if record.provider == "aws":
+            from cloud_recommender.services.aws.connectivity_service import (
+                get_aws_connectivity_service,
+            )
+
+            svc = get_aws_connectivity_service()
+            ak = payload.get("aws_access_key_id")
+            sk = payload.get("aws_secret_access_key")
+            st = payload.get("aws_session_token")
+            role_arn = payload.get("aws_role_arn")
+            ext_id = payload.get("aws_external_id")
+            raw_method = str(payload.get("aws_auth_method") or "").strip()
+            if raw_method:
+                auth_method = raw_method
+            elif ak and sk:
+                auth_method = "access_keys"
+            elif role_arn:
+                auth_method = "iam_role"
+            elif record.auth_method and record.auth_method != "profile":
+                auth_method = record.auth_method
+            else:
+                auth_method = "access_keys"
+            region = str(
+                payload.get("aws_region")
+                or record.credential_tenant_id
+                or (record.integration_config or {}).get("region")
+                or "eu-north-1"
+            )
+
+            test_res = await svc.test_connection(
+                account_id=record.scope_id,
+                default_region=region,
+                auth_method=auth_method,
+                role_arn=role_arn,
+                external_id=ext_id,
+                access_key_id=ak,
+                secret_access_key=sk,
+                session_token=st,
+                connection_name=str(payload.get("name") or record.name),
+                include_discovery=False,
+            )
+            if not test_res.success:
+                raise _err(400, "RENEWAL_VALIDATION_FAILED", test_res.message or "AWS credential validation failed.")
+            if test_res.account_id and test_res.account_id != record.scope_id:
+                raise _err(
+                    409,
+                    "SCOPE_MISMATCH",
+                    f"Renewed credentials belong to AWS account {test_res.account_id}, not {record.scope_id}. Create a separate connection.",
+                )
+            secret_payload = json.dumps(
+                {
+                    "auth_method": auth_method,
+                    "access_key_id": ak,
+                    "secret_access_key": sk,
+                    "session_token": st,
+                    "role_arn": role_arn,
+                    "external_id": ext_id,
+                }
+            )
+            ciphertext, kid = self._cipher().encrypt(
+                secret_payload, record.id, owner_key
+            )
+            cfg = dict(record.integration_config or {})
+            cfg["region"] = region
+            if ak:
+                cfg["access_key_id"] = ak
+            if role_arn:
+                cfg["role_arn"] = role_arn
+            if ext_id:
+                cfg["external_id"] = ext_id
+            if auth_method != "profile":
+                cfg.pop("profile_name", None)
+            if payload.get("name"):
+                record.name = str(payload["name"]).strip()
+            record.credential_tenant_id = region
+            record.integration_config = cfg
+            record.secret_ciphertext = ciphertext
+            record.secret_kid = kid
+            record.auth_method = auth_method
+            record.status = "connected"
+            record.last_validated_at = now_utc
+            exp_raw = payload.get("credential_expires_at")
+            exp_dt: datetime | None = getattr(record, "credential_expires_at", None)
+            if isinstance(exp_raw, str) and exp_raw.strip():
+                try:
+                    exp_dt = datetime.fromisoformat(exp_raw.strip().replace("Z", "+00:00"))
+                    if hasattr(record, "credential_expires_at"):
+                        record.credential_expires_at = exp_dt
+                except ValueError:
+                    pass
+            elif exp_raw is None and st:
+                exp_dt = None
+                if hasattr(record, "credential_expires_at"):
+                    record.credential_expires_at = None
+            record.last_validation = {
+                **(record.last_validation or {}),
+                "services": [
+                    {
+                        "service": "sts",
+                        "service_name": "AWS Security Token Service (STS)",
+                        "status": "SUCCESS",
+                        "details": {"account_id": test_res.account_id or record.scope_id},
+                    }
+                ],
+                "overall_status": "Connected",
+                "renewed_at": now_utc.isoformat(),
+                "credential_expires_at": exp_dt.isoformat() if exp_dt else exp_raw,
+                "warnings": [],
+            }
+            updated = await self._repo.update(record)
+            return self._view(updated)
+
+        if record.provider == "azure":
+            from cloud_recommender.services.azure_live.credentials import (
+                AzureCredentialError,
+                acquire_service_principal_token,
+            )
+
+            t_id = str(payload.get("azure_tenant_id") or record.credential_tenant_id or "").strip()
+            c_id = str(payload.get("azure_client_id") or record.credential_client_id or "").strip()
+            c_sec = str(payload.get("azure_client_secret") or "").strip()
+            sub_id = str(payload.get("azure_subscription_id") or record.scope_id).strip()
+            if sub_id.lower() != record.scope_id.lower():
+                raise _err(
+                    409,
+                    "SCOPE_MISMATCH",
+                    f"Renewed credentials target subscription {sub_id}, not {record.scope_id}. Create a separate connection.",
+                )
+            if not (t_id and c_id and c_sec):
+                raise _err(422, "MISSING_CREDENTIALS", "Tenant ID, Client ID, and Client Secret are required.")
+            try:
+                tok = await acquire_service_principal_token(
+                    authority_url=self._settings.azure_authority_url,
+                    tenant_id=t_id,
+                    client_id=c_id,
+                    client_secret=c_sec,
+                    timeout=float(self._settings.azure_live_request_timeout_seconds),
+                    transport=self._transport,
+                )
+            except AzureCredentialError as exc:
+                raise _err(400, "RENEWAL_VALIDATION_FAILED", exc.message) from None
+
+            ciphertext, kid = self._cipher().encrypt(c_sec, record.id, owner_key)
+            record.credential_tenant_id = t_id
+            record.credential_client_id = c_id
+            record.secret_ciphertext = ciphertext
+            record.secret_kid = kid
+            record.status = "connected"
+            record.last_validated_at = now_utc
+            record.last_validation = {
+                **(record.last_validation or {}),
+                "renewed_at": now_utc.isoformat(),
+                "token_expires_at": datetime.fromtimestamp(tok.expires_at, UTC).isoformat(),
+                "warnings": [],
+            }
+            updated = await self._repo.update(record)
+            return self._view(updated)
+
+        raise _err(422, "RENEWAL_NOT_SUPPORTED", f"In-place renewal is not supported for {record.provider}.")
 
 
 def is_persistent_connection_id(value: str) -> bool:

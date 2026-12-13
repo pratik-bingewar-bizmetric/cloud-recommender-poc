@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
-    "test": "node test/run-all-tests.js"
+    "test": "node test/run-all-tests.js",
+    "test:e2e:aws": "node e2e/aws-token-economics.acceptance.mjs"
   },
   "dependencies": {
     "@swc/helpers": "^0.5.23",
@@ -21,6 +22,7 @@
     "react-dom": "^18"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@types/node": "^20",
     "@types/react": "^18",
     "@types/react-dom": "^18",

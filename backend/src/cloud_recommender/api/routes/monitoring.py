@@ -16,6 +16,7 @@ from cloud_recommender.schemas.monitoring import (
     TimeWindowPreset,
 )
 from cloud_recommender.schemas.token_economics import TokenEconomicsSummary
+from cloud_recommender.services.inventory.aws_inventory import AwsInventoryService
 from cloud_recommender.services.inventory.azure_inventory import AzureInventoryService
 from cloud_recommender.services.inventory.gcp_inventory import GcpInventoryService
 from cloud_recommender.services.monitoring.capability_probe import probe_azure_monitoring
@@ -29,10 +30,12 @@ def get_monitoring_service(
 ) -> CentralizedMonitoringService:
     azure_service = AzureInventoryService(settings=settings)
     gcp_service = GcpInventoryService(settings=settings)
+    aws_service = AwsInventoryService(settings=settings)
     return CentralizedMonitoringService(
         settings=settings,
         azure_service=azure_service,
         gcp_service=gcp_service,
+        aws_service=aws_service,
     )
 
 

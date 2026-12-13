@@ -1,5 +1,9 @@
 "use client";
 
+import { CloudProviderIcon } from "./shared/CloudProviderIcon";
+import { AwsConnectionWizard } from "./AwsConnectionWizard";
+import { ResourceStatusIndicator, ResourceStatus, toResourceStatus } from "./shared/ResourceStatusIndicator";
+import { permissionHealth } from "@/lib/configurationSummary";
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import {
   CloudConnection,
@@ -16,20 +20,15 @@ import {
 import { describeConnectionError, type ConnectionErrorView } from "@/lib/authErrors";
 import { formatDeterministicTime } from "@/lib/dateTimeFormat";
 import {
-  ShieldCheck,
   CheckCircle2,
   AlertCircle,
   Loader2,
-  RefreshCw,
   ArrowLeft,
   Trash2,
   Edit3,
   Plus,
   Check,
   X,
-  Server,
-  Database,
-  Layers,
   Copy,
 } from "lucide-react";
 
@@ -41,6 +40,17 @@ interface ConnectCloudViewProps {
   onContinueToDemo?: () => void;
   onCancel?: () => void;
   currentActiveConnectionId?: string;
+}
+
+/**
+ * Connection-card state. Authentication success alone is not health: a connected account whose
+ * checked integrations are only partly available shows "Partially available", and a status the
+ * app does not recognise stays "Unknown".
+ */
+function cardStatus(conn: CloudConnection): ResourceStatus {
+  const base = toResourceStatus(conn.status);
+  if (base === "connected" && permissionHealth(conn).state === "partial") return "partially_available";
+  return base;
 }
 
 export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
@@ -97,6 +107,18 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [formError, setFormError] = useState<ConnectionErrorView | null>(null);
   const [editNewSecret, setEditNewSecret] = useState<string>("");
+  const [editAwsKeyId, setEditAwsKeyId] = useState<string>("");
+  const [editAwsSecretKey, setEditAwsSecretKey] = useState<string>("");
+  const [editAwsSessionToken, setEditAwsSessionToken] = useState<string>("");
+  const [editAwsRoleArn, setEditAwsRoleArn] = useState<string>("");
+  const [editAwsExternalId, setEditAwsExternalId] = useState<string>("");
+  const [editAwsRegion, setEditAwsRegion] = useState<string>("eu-north-1");
+  const [editAzureClientId, setEditAzureClientId] = useState<string>("");
+  const [editExpiresAt, setEditExpiresAt] = useState<string>("");
+  const [editModalError, setEditModalError] = useState<string | null>(null);
+  const [editTestStatus, setEditTestStatus] = useState<string | null>(null);
+  const [editSubmitting, setEditSubmitting] = useState<boolean>(false);
+  const [editTesting, setEditTesting] = useState<boolean>(false);
   const [enableDatabricksIntegration, setEnableDatabricksIntegration] = useState<boolean>(true);
   const [enableFabricIntegration, setEnableFabricIntegration] = useState<boolean>(true);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -141,34 +163,10 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
     setTimeout(() => setCopiedId(null), 2000);
   };
 
-  // 1. Select Account Action: validates metadata and routes directly to Configuration
+  // 1. Select Account Action: validates metadata and routes to dashboard; falls back to historical mode if credentials expired/unreadable
   const handleSelectAccount = async (conn: CloudConnection) => {
-    setActiveConnectionId(conn.id);
-    setActiveValidatingConnId(conn.id);
-    setValidationStep("validating");
-
-    try {
-      const res = await validateConnection({
-        connection_id: conn.id,
-        provider: conn.provider,
-        scope_id: conn.scope_id,
-      });
-      setValidationStep("connected");
-      onConnectionSelected(conn, res);
-    } catch (err) {
-      setValidationStep("failed");
-      setValidationError(
-        err instanceof Error ? `Validation failed: ${err.message}` : "Validation failed: backend unreachable."
-      );
-    }
-  };
-
-  // 2. Reconnect / Verification Action
-  const handleReconnect = async (conn: CloudConnection) => {
     setActiveValidatingConnId(conn.id);
     setValidationError(null);
-    setValidationResult(null);
-
     setValidationStep("validating");
 
     try {
@@ -177,28 +175,53 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
         provider: conn.provider,
         scope_id: conn.scope_id,
       });
-      if (res.success === false) {
-        throw new Error(res.details || "The backend could not verify access to this account.");
+      if (!res.success) {
+        const failedStatus = res.status || "auth_failed";
+        const updatedConn: CloudConnection = { ...conn, status: failedStatus };
+        setValidationStep("failed");
+        setConnections((prev) =>
+          prev.map((item) => (item.id === conn.id ? updatedConn : item))
+        );
+        setValidationError(
+          res.details
+            ? `Credentials require update (${res.details}). Opened persisted historical data in read-only mode.`
+            : "Credentials require update. Opened persisted historical data in read-only mode."
+        );
+        setActiveConnectionId(conn.id);
+        onConnectionSelected(updatedConn);
+        return;
       }
-      setValidationResult(res);
-      setValidationStep("connected");
       setConnections((prev) =>
         prev.map((item) =>
-          item.id === conn.id ? { ...item, status: "connected", last_verified_at: res.validated_at } : item
+          item.id === conn.id
+            ? { ...item, status: "connected", last_verified_at: res.validated_at }
+            : item
         )
       );
-      if (conn.ownership === "owned") await refreshConnections();
-      setActionSuccessMessage(`Account "${conn.name}" re-verified successfully.`);
-      setTimeout(() => setActionSuccessMessage(null), 4000);
-    } catch (err) {
-      setValidationStep("failed");
-      setValidationError(
-        err instanceof Error ? `Verification failed: ${err.message}` : "Verification failed: backend unreachable."
+      setValidationResult(res);
+      setActiveConnectionId(conn.id);
+      setValidationStep("connected");
+      onConnectionSelected(
+        { ...conn, status: "connected", last_verified_at: res.validated_at },
+        res
       );
+    } catch (err) {
+      const failedConn: CloudConnection = { ...conn, status: "auth_failed" };
+      setValidationStep("failed");
+      setConnections((prev) =>
+        prev.map((item) => (item.id === conn.id ? failedConn : item))
+      );
+      setValidationError(
+        err instanceof Error
+          ? `${err.message} Opened persisted historical data in read-only mode.`
+          : "Live validation unavailable. Opened persisted historical data in read-only mode."
+      );
+      setActiveConnectionId(conn.id);
+      onConnectionSelected(failedConn);
     }
   };
 
-  // 3. Disconnect Action
+  // 2. Remove Action
   const confirmDisconnect = async () => {
     if (!disconnectModalConnection) return;
     const target = disconnectModalConnection;
@@ -224,33 +247,173 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
     setTimeout(() => setActionSuccessMessage(null), 4000);
   };
 
-  // 4. Edit Modal Save
+  const openEditDetailsModal = (conn: CloudConnection) => {
+    const defaultAwsMethod =
+      conn.provider === "aws" && conn.auth_method === "profile"
+        ? "access_keys"
+        : conn.auth_method;
+    setEditModalConnection({ ...conn, auth_method: defaultAwsMethod });
+    setEditNewSecret("");
+    setEditAwsKeyId("");
+    setEditAwsSecretKey("");
+    setEditAwsSessionToken("");
+    setEditAwsRoleArn("");
+    setEditAwsExternalId("");
+    setEditAwsRegion(conn.provider === "aws" ? conn.tenant_or_org_id || "eu-north-1" : "eu-north-1");
+    setEditAzureClientId("");
+    setEditExpiresAt("");
+    setEditModalError(null);
+    setEditTestStatus(null);
+  };
+
+  const handleTestEditConnection = async () => {
+    if (!editModalConnection) return;
+    setEditTesting(true);
+    setEditModalError(null);
+    setEditTestStatus(null);
+    try {
+      if (editModalConnection.provider === "aws" && (editAwsKeyId || editAwsSecretKey || editAwsRoleArn)) {
+        const res = await validateConnection({
+          provider: "aws",
+          scope_id: editModalConnection.scope_id,
+          aws_auth_method: editModalConnection.auth_method || "access_keys",
+          aws_access_key_id: editAwsKeyId || undefined,
+          aws_secret_access_key: editAwsSecretKey || undefined,
+          aws_session_token: editAwsSessionToken || undefined,
+          aws_role_arn: editAwsRoleArn || undefined,
+          aws_external_id: editAwsExternalId || undefined,
+          aws_region: editAwsRegion || "eu-north-1",
+          include_discovery: false,
+        } as Parameters<typeof validateConnection>[0]);
+        if (!res.success) {
+          setEditModalError(res.details || "AWS credential validation failed.");
+          return;
+        }
+        setEditTestStatus(res.details || `Validated AWS STS identity (${res.latency_ms}ms).`);
+        return;
+      }
+      const res = await validateConnection({
+        connection_id: editModalConnection.id,
+        provider: editModalConnection.provider,
+        scope_id: editModalConnection.scope_id,
+      });
+      if (!res.success) {
+        setEditModalError(res.details || "Connection validation failed.");
+        return;
+      }
+      setEditTestStatus(res.details || `Connection verified (${res.latency_ms}ms).`);
+    } catch (err) {
+      const view = describeConnectionError(err);
+      setEditModalError(`${view.title}: ${view.message}`);
+    } finally {
+      setEditTesting(false);
+    }
+  };
+
+  // 4. Consolidated Edit Details Save (metadata update or in-place credential replacement)
   const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editModalConnection) return;
-    if (editModalConnection.ownership === "owned") {
-      try {
-        await updateConnection(editModalConnection.id, {
-          name: editModalConnection.name,
-          ...(editNewSecret ? { azure_client_secret: editNewSecret } : {}),
-        });
-        setEditNewSecret(""); // the secret is never kept after a successful save
+    setEditModalError(null);
+    setEditSubmitting(true);
+    try {
+      if (editModalConnection.ownership === "owned") {
+        if (editModalConnection.provider === "aws") {
+          const hasReplacementCreds = Boolean(editAwsKeyId || editAwsSecretKey || editAwsRoleArn);
+          if (hasReplacementCreds) {
+            const base = process.env.NEXT_PUBLIC_API_BASE_URL || "";
+            const csrfM = document.cookie.match(/(?:^|; )finops_csrf=([^;]*)/);
+            const resp = await fetch(
+              `${base}/api/v1/connections/${encodeURIComponent(editModalConnection.id)}/renew`,
+              {
+                method: "POST",
+                credentials: "include",
+                headers: {
+                  "Content-Type": "application/json",
+                  ...(csrfM ? { "X-CSRF-Token": decodeURIComponent(csrfM[1]) } : {}),
+                },
+                body: JSON.stringify({
+                  name: editModalConnection.name,
+                  aws_auth_method: editModalConnection.auth_method || "access_keys",
+                  aws_access_key_id: editAwsKeyId || undefined,
+                  aws_secret_access_key: editAwsSecretKey || undefined,
+                  aws_session_token: editAwsSessionToken || null,
+                  aws_role_arn: editAwsRoleArn || undefined,
+                  aws_external_id: editAwsExternalId || undefined,
+                  aws_region: editAwsRegion || "eu-north-1",
+                  credential_expires_at: editExpiresAt || null,
+                }),
+              }
+            );
+            const data = await resp.json().catch(() => ({}));
+            if (!resp.ok) {
+              throw new Error(data?.detail?.message || data?.error?.message?.message || "AWS credential update failed.");
+            }
+          } else {
+            await updateConnection(editModalConnection.id, {
+              name: editModalConnection.name,
+              aws_region: editAwsRegion || undefined,
+            });
+          }
+          setEditAwsSecretKey("");
+          setEditAwsSessionToken("");
+          setEditModalConnection(null);
+          await refreshConnections();
+          setActionSuccessMessage("AWS connection updated.");
+          setTimeout(() => setActionSuccessMessage(null), 4000);
+          return;
+        }
+
+        if (editModalConnection.provider === "azure" && editNewSecret) {
+          const base = process.env.NEXT_PUBLIC_API_BASE_URL || "";
+          const csrfM = document.cookie.match(/(?:^|; )finops_csrf=([^;]*)/);
+          const resp = await fetch(
+            `${base}/api/v1/connections/${encodeURIComponent(editModalConnection.id)}/renew`,
+            {
+              method: "POST",
+              credentials: "include",
+              headers: {
+                "Content-Type": "application/json",
+                ...(csrfM ? { "X-CSRF-Token": decodeURIComponent(csrfM[1]) } : {}),
+              },
+              body: JSON.stringify({
+                azure_tenant_id: editModalConnection.tenant_or_org_id || undefined,
+                azure_client_id: editAzureClientId || undefined,
+                azure_client_secret: editNewSecret,
+                azure_subscription_id: editModalConnection.scope_id,
+              }),
+            }
+          );
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok) {
+            throw new Error(data?.detail?.message || "Azure credential update failed.");
+          }
+        } else {
+          await updateConnection(editModalConnection.id, {
+            name: editModalConnection.name,
+            ...(editAzureClientId ? { azure_client_id: editAzureClientId } : {}),
+            ...(editNewSecret ? { azure_client_secret: editNewSecret } : {}),
+          });
+        }
+        setEditNewSecret("");
         setEditModalConnection(null);
         await refreshConnections();
         setActionSuccessMessage("Connection updated and re-validated.");
         setTimeout(() => setActionSuccessMessage(null), 4000);
-      } catch (err) {
-        const view = describeConnectionError(err);
-        setValidationError(`${view.title}: ${view.message}`);
+        return;
       }
-      return;
+      setConnections((prev) =>
+        prev.map((c) => (c.id === editModalConnection.id ? editModalConnection : c))
+      );
+      setEditModalConnection(null);
+      setActionSuccessMessage("Connection configuration updated successfully.");
+      setTimeout(() => setActionSuccessMessage(null), 3000);
+    } catch (err) {
+      const view = describeConnectionError(err);
+      setEditModalError(`${view.title}: ${view.message}`);
+    } finally {
+      setEditSubmitting(false);
     }
-    setConnections((prev) =>
-      prev.map((c) => (c.id === editModalConnection.id ? editModalConnection : c))
-    );
-    setEditModalConnection(null);
-    setActionSuccessMessage("Connection configuration updated successfully.");
-    setTimeout(() => setActionSuccessMessage(null), 3000);
   };
 
   // 5. Add New Connection (Azure: service principal validated and saved encrypted by the backend)
@@ -274,14 +437,14 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
     const isAzureSp = addEcosystem === "azure" && newAuthMethod === "service_principal";
     const missing: string[] = [];
     if (!newConnName.trim()) missing.push("Account name");
-    if (!newScopeId.trim()) missing.push(addEcosystem === "azure" ? "Subscription ID" : addEcosystem === "aws" ? "AWS Account ID" : "Project ID");
+    if (!newScopeId.trim()) missing.push(addEcosystem === "azure" ? "Subscription ID" : (addEcosystem as string) === "aws" ? "AWS Account ID" : "Project ID");
     if (isAzureSp) {
       if (!GUID.test(newTenantId.trim())) missing.push("Tenant ID (GUID)");
       if (!GUID.test(newClientId.trim())) missing.push("Client ID (GUID)");
       if (!newClientSecret) missing.push("Client secret");
       if (addEcosystem === "azure" && !GUID.test(newScopeId.trim())) missing.push("Subscription ID (GUID)");
     }
-    if (addEcosystem === "aws") {
+    if ((addEcosystem as string) === "aws") {
       if (!/^\d{12}$/.test(newScopeId.trim())) missing.push("12-digit AWS Account ID");
       if (newAwsAuthMethod === "access_keys") {
         if (!newAwsAccessKeyId.trim()) missing.push("AWS Access Key ID");
@@ -321,7 +484,7 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
                 : {}),
             }
           : {}),
-        ...(addEcosystem === "aws"
+        ...((addEcosystem as string) === "aws"
           ? {
               aws_account_id: newScopeId.trim(),
               aws_region: newAwsRegion.trim() || "eu-north-1",
@@ -379,13 +542,7 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
                 <h1 className="text-xl font-bold text-navy-950 tracking-tight font-heading">
                   Cloud Connection Management
                 </h1>
-                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-brand-700 border border-blue-200">
-                  Account-Level Authorization
-                </span>
               </div>
-              <p className="text-xs text-slate-500 mt-1">
-                Connect your cloud account first. Configure your infrastructure scope next. Then analyze your costs and infrastructure from the FinOps Application.
-              </p>
             </div>
           </div>
 
@@ -476,27 +633,24 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
         </div>
       </div>
 
-      {/* Strictly Read-Only & Zero-Execution Policy Indicator */}
-      <div className="p-3.5 bg-emerald-50/80 border border-emerald-200 rounded-xl text-xs text-emerald-900 flex items-center justify-between gap-3 shadow-2xs">
-        <div className="flex items-center gap-2.5">
-          <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
-          <span>
-            <strong>Strictly Read-Only &bull; Zero-Execution Policy:</strong> All cloud accounts operate with strictly read-only authorization (<code className="font-mono bg-white px-1 py-0.5 rounded border border-emerald-300">Reader</code>, <code className="font-mono bg-white px-1 py-0.5 rounded border border-emerald-300">Cost Management Reader</code>). The platform never executes mutations, starts compute, or modifies cloud resources.
-          </span>
-        </div>
-        <span className="text-[10px] font-mono text-emerald-700 shrink-0 font-bold hidden md:inline">
-          100% Read-Only Protected
-        </span>
-      </div>
-
       {/* Validation / Probe Banner */}
       {activeValidatingConnId && validationStep !== "idle" && (
         <div className="p-4 rounded-xl bg-white border border-slate-200 shadow-sm space-y-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2.5">
-              <Loader2 className="w-4 h-4 animate-spin text-brand-600" />
+              {validationStep === "failed" ? (
+                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+              ) : validationStep === "connected" ? (
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+              ) : (
+                <Loader2 className="w-4 h-4 animate-spin text-brand-600 shrink-0" />
+              )}
               <span className="font-bold text-xs text-navy-900">
-                Verifying cloud access probe for: {activeValidatingConnId}...
+                {validationStep === "failed"
+                  ? `Cloud access probe failed for: ${activeValidatingConnId}`
+                  : validationStep === "connected"
+                  ? `Cloud access verified for: ${activeValidatingConnId}`
+                  : `Verifying cloud access probe for: ${activeValidatingConnId}...`}
               </span>
             </div>
             {validationStep === "failed" && (
@@ -513,7 +667,7 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
             )}
           </div>
 
-          <div className="grid grid-cols-4 gap-2 text-xs py-2 border-y border-slate-100">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs py-2 border-y border-slate-100">
             <div className={`flex items-center gap-1.5 ${validationStep === "connecting" ? "text-brand-600 font-bold" : ["validating", "discovering", "connected"].includes(validationStep) ? "text-emerald-600 font-medium" : "text-slate-400"}`}>
               {validationStep === "connecting" ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
               <span>1. Connecting</span>
@@ -540,16 +694,22 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
           )}
 
           {validationError && (
-            <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-lg text-rose-800 text-xs flex items-center gap-1.5">
-              <AlertCircle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
-              <span>{validationError}</span>
+            <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-lg text-rose-800 text-xs space-y-1">
+              <div className="flex items-center gap-1.5 font-semibold">
+                <AlertCircle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+                <span>Credentials require update &mdash; historical data remains available.</span>
+              </div>
+              <details className="text-[11px] text-rose-700 pl-5">
+                <summary className="cursor-pointer font-medium hover:underline">Technical details</summary>
+                <p className="mt-1 break-words">{validationError}</p>
+              </details>
             </div>
           )}
         </div>
       )}
 
-      {/* Account Cards Grid — Section 3: Azure Account Cards & Service Integrations */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+      {/* Account Cards Grid — Responsive full-width multi-column layout */}
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
         {filteredConnections.map((conn) => {
           const isActive = conn.id === activeConnectionId;
           const isAzure = conn.provider === "azure";
@@ -561,25 +721,15 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
               key={conn.id}
               className={`rounded-2xl border transition bg-white flex flex-col justify-between shadow-xs overflow-hidden ${
                 isActive
-                  ? "border-blue-500 ring-2 ring-blue-500/20 bg-gradient-to-b from-blue-50/30 to-white"
+                  ? "border-teal-500 ring-1 ring-teal-500/30 bg-white"
                   : "border-slate-200 hover:border-slate-300"
               }`}
             >
               {/* Account Card Header */}
-              <div className="p-5 pb-4">
+              <div className="p-4">
                 <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-100">
                   <div className="flex items-center gap-3">
-                    <div
-                      className={`w-10 h-10 rounded-xl flex items-center justify-center font-bold text-sm shrink-0 shadow-2xs ${
-                        isAzure
-                          ? "bg-blue-600 text-white"
-                          : isAws
-                            ? "bg-orange-500 text-white"
-                            : "bg-amber-600 text-white"
-                      }`}
-                    >
-                      {isAzure ? "Az" : isAws ? "AWS" : "GCP"}
-                    </div>
+                    <CloudProviderIcon provider={isAzure ? "azure" : isAws ? "aws" : "gcp"} size="md" />
                     <div>
                       <h3 className="font-bold text-sm text-navy-950 flex items-center gap-2">
                         <span>{conn.name}</span>
@@ -615,25 +765,25 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    {isActive ? (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
-                        <Check className="w-3 h-3" />
-                        <span>Active Account</span>
+                  <div className="flex items-center gap-1.5 shrink-0" data-testid={`connection-state-${conn.id}`}>
+                    {isValidatingThis && validationStep === "validating" ? (
+                      <span className="inline-flex items-center gap-1 text-xs font-medium text-brand-700">
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        <span>Validating</span>
                       </span>
+                    ) : isValidatingThis && validationStep === "failed" ? (
+                      <ResourceStatusIndicator status="unhealthy" detail="Connection validation failed" />
                     ) : (
-                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-medium bg-slate-100 text-slate-600">
-                        Standby
-                      </span>
+                      <ResourceStatusIndicator status={cardStatus(conn)} detail={permissionHealth(conn).detail} />
                     )}
                   </div>
                 </div>
 
-                {/* Account Identifiers (Subscription ID & Tenant ID) */}
+                {/* Account Identifiers (Subscription ID / Account ID / Project ID & Tenant ID) */}
                 <div className="mt-3.5 space-y-1.5 text-xs font-mono p-3 rounded-xl bg-slate-50 border border-slate-100 text-[11px]">
                   <div className="flex justify-between items-center">
                     <span className="text-slate-500 font-sans">
-                      {isAzure ? "Subscription ID:" : "Project ID:"}
+                      {isAzure ? "Subscription ID:" : isAws ? "Account ID:" : "Project ID:"}
                     </span>
                     <div className="flex items-center gap-1">
                       <span className="font-semibold text-navy-900 truncate max-w-[200px]">
@@ -643,8 +793,8 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
                         type="button"
                         onClick={() => copyToClipboard(conn.scope_id, `${conn.id}-scope`)}
                         className="text-slate-400 hover:text-navy-900 p-0.5"
-                        title={isAzure ? "Copy Subscription ID" : "Copy Project ID"}
-                        aria-label={isAzure ? "Copy Subscription ID" : "Copy Project ID"}
+                        title={isAzure ? "Copy Subscription ID" : isAws ? "Copy Account ID" : "Copy Project ID"}
+                        aria-label={isAzure ? "Copy Subscription ID" : isAws ? "Copy Account ID" : "Copy Project ID"}
                       >
                         {copiedId === `${conn.id}-scope` ? (
                           <Check className="w-3 h-3 text-emerald-600" />
@@ -658,7 +808,7 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
                   {conn.tenant_or_org_id && (
                     <div className="flex justify-between items-center">
                       <span className="text-slate-500 font-sans">
-                        {isAzure ? "Tenant ID:" : "Organization ID:"}
+                        {isAzure ? "Tenant ID:" : isAws ? "Region / Partition:" : "Organization ID:"}
                       </span>
                       <span className="font-semibold text-navy-900 truncate max-w-[200px]">
                         {conn.tenant_or_org_id}
@@ -676,105 +826,40 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
                   )}
                 </div>
 
-                {/* Available Service Integrations Group (Section 3 Requirement) */}
-                <div className="mt-4 pt-3 border-t border-slate-100">
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider">
-                      Available Service Integrations
-                    </span>
-                    <span className="text-[10px] text-slate-400 font-medium">
-                      {conn.service_integrations?.length || 3} Services Configured
-                    </span>
-                  </div>
-
-                  <div className="space-y-2">
-                    {conn.service_integrations && conn.service_integrations.length > 0 ? (
-                      conn.service_integrations.map((svc, idx) => (
-                        <div
-                          key={idx}
-                          className="p-2.5 rounded-lg bg-white border border-slate-200/90 flex items-center justify-between text-xs hover:border-slate-300 transition"
-                        >
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <div className="p-1.5 rounded-md bg-slate-50 border border-slate-200 text-slate-600 shrink-0">
-                              {svc.service_type === "databricks" ? (
-                                <Database className="w-3.5 h-3.5 text-orange-600" />
-                              ) : svc.service_type === "fabric" ? (
-                                <Layers className="w-3.5 h-3.5 text-teal-600" />
-                              ) : (
-                                <Server className="w-3.5 h-3.5 text-blue-600" />
-                              )}
-                            </div>
-                            <div className="min-w-0">
-                              <span className="font-semibold text-navy-900 block truncate">
-                                {svc.display_name}
-                              </span>
-                              <span className="text-[11px] text-slate-500 block truncate">
-                                {svc.details || svc.capabilities.slice(0, 2).join(", ")}
-                              </span>
-                            </div>
-                          </div>
-
-                          <span
-                            className={`px-2 py-0.5 rounded-md text-[10px] font-bold uppercase shrink-0 ${
-                              svc.status === "connected"
-                                ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                                : svc.status === "standby"
-                                ? "bg-amber-50 text-amber-700 border border-amber-200"
-                                : "bg-slate-100 text-slate-600"
-                            }`}
-                          >
-                            {svc.status === "connected" ? "Connected" : svc.status === "standby" ? "Standby" : "Unlinked"}
-                          </span>
-                        </div>
-                      ))
-                    ) : (
-                      <div className="text-xs text-slate-500 italic p-2 bg-slate-50 rounded-lg">
-                        Standard Resource Manager integration active
-                      </div>
-                    )}
-                  </div>
-                </div>
               </div>
 
-              {/* Bottom Actions Row (Section 4: Select Account Navigation) */}
-              <div className="p-4 bg-slate-50/80 border-t border-slate-100 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-1">
+              {/* Bottom Actions Row: Exactly 3 visible action buttons per card */}
+              <div className="p-4 bg-slate-50/80 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
                   <button
                     type="button"
-                    onClick={() => handleReconnect(conn)}
-                    disabled={isValidatingThis}
-                    className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 text-xs font-semibold flex items-center gap-1 transition shadow-2xs"
-                    title="Re-verify credentials & refresh scopes"
-                  >
-                    <RefreshCw className={`w-3.5 h-3.5 ${isValidatingThis ? "animate-spin text-brand-600" : ""}`} />
-                    <span className="hidden sm:inline">Reconnect</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setEditModalConnection(conn)}
-                    className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 text-xs font-semibold flex items-center gap-1 transition shadow-2xs"
-                    title="Edit connection settings"
+                    data-testid={`edit-conn-${conn.id}`}
+                    onClick={() => openEditDetailsModal(conn)}
+                    className="min-h-[38px] px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition shadow-2xs"
+                    title="Edit connection details and credentials"
                   >
                     <Edit3 className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">Edit</span>
+                    <span>Edit Details</span>
                   </button>
 
                   <button
                     type="button"
+                    data-testid={`remove-conn-${conn.id}`}
                     onClick={() => setDisconnectModalConnection(conn)}
-                    className="p-1.5 rounded-lg border border-rose-200 bg-white hover:bg-rose-50 text-rose-600 text-xs font-semibold flex items-center gap-1 transition shadow-2xs"
+                    className="min-h-[38px] px-2.5 py-1.5 rounded-lg border border-rose-200 bg-white hover:bg-rose-50 text-rose-600 text-xs font-semibold flex items-center gap-1.5 transition shadow-2xs"
                     title="Remove connection"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
+                    <span>Remove</span>
                   </button>
                 </div>
 
                 <div>
                   <button
                     type="button"
+                    data-testid={`select-conn-${conn.id}`}
                     onClick={() => handleSelectAccount(conn)}
-                    className={`px-4 py-2 rounded-xl font-bold text-xs transition shadow-2xs flex items-center gap-1.5 ${
+                    className={`min-h-[38px] px-3.5 py-1.5 rounded-xl font-bold text-xs transition shadow-2xs flex items-center gap-1.5 ${
                       isActive
                         ? "bg-emerald-600 hover:bg-emerald-700 text-white"
                         : "bg-navy-950 hover:bg-navy-900 text-white"
@@ -783,12 +868,10 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
                     {isActive ? (
                       <>
                         <Check className="w-4 h-4" />
-                        <span>Configured Scope &rarr;</span>
+                        <span>Selected</span>
                       </>
                     ) : (
-                      <>
-                        <span>Select Account &rarr;</span>
-                      </>
+                      <span>Select Account &rarr;</span>
                     )}
                   </button>
                 </div>
@@ -798,33 +881,33 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
         })}
       </div>
 
-      {/* MODAL 1: DISCONNECT CONFIRMATION */}
+      {/* MODAL 1: REMOVE CONNECTION CONFIRMATION */}
       {disconnectModalConnection && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/60 backdrop-blur-xs p-4 animate-in fade-in duration-150">
-          <div className="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-6 shadow-2xl space-y-4">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-navy-950/60 backdrop-blur-xs p-0 sm:p-4 animate-in fade-in duration-150">
+          <div className="bg-white rounded-t-2xl sm:rounded-2xl border border-slate-200 max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4 max-h-[90dvh] overflow-y-auto">
             <div className="flex items-center gap-3 pb-3 border-b border-slate-100">
               <div className="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
                 <AlertCircle className="w-5 h-5" />
               </div>
               <div>
                 <h3 className="font-bold text-sm text-navy-950 font-heading">
-                  Disconnect Cloud Account
+                  Remove Cloud Connection
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Confirm deactivating this cloud account from the FinOps Platform
+                  Remove saved credentials and disconnect this cloud scope
                 </p>
               </div>
             </div>
 
             <div className="space-y-2 text-xs">
               <p className="text-slate-700 leading-relaxed">
-                Are you sure you want to disconnect{" "}
+                Are you sure you want to remove{" "}
                 <strong className="text-navy-900">{disconnectModalConnection.name}</strong> (
                 <code className="font-mono text-slate-600">{disconnectModalConnection.scope_id}</code>)?
               </p>
               <div className="p-3 bg-slate-50 rounded-lg text-slate-500 text-[11px] space-y-1 border border-slate-100">
-                <p>&bull; Active monitoring and live telemetry will be paused for this account.</p>
-                <p>&bull; Historical telemetry cache remains securely preserved in offline storage.</p>
+                <p>&bull; Live discovery and credentialed API checks will stop for this connection.</p>
+                <p>&bull; Historical financial records and saved AI recommendations are preserved.</p>
                 <p>&bull; Zero changes will be made to real cloud infrastructure.</p>
               </div>
             </div>
@@ -833,145 +916,342 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
               <button
                 type="button"
                 onClick={() => setDisconnectModalConnection(null)}
-                className="px-3.5 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold text-xs transition"
+                className="min-h-[40px] px-3.5 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold text-xs transition"
               >
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={confirmDisconnect}
-                className="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs transition shadow-2xs"
+                className="min-h-[40px] px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs transition shadow-2xs"
               >
-                Confirm Disconnect
+                Confirm Remove
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* MODAL 2: EDIT CONNECTION SETTINGS */}
+      {/* MODAL 2: CONSOLIDATED EDIT DETAILS & CREDENTIAL RECOVERY */}
       {editModalConnection && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/60 backdrop-blur-xs p-4 animate-in fade-in duration-150">
-          <div className="bg-white rounded-2xl border border-slate-200 max-w-lg w-full p-6 shadow-2xl space-y-4">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-navy-950/60 backdrop-blur-xs p-0 sm:p-4 animate-in fade-in duration-150">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Edit Connection Details"
+            className="bg-white rounded-t-2xl sm:rounded-2xl border border-slate-200 max-w-lg w-full p-5 sm:p-6 shadow-2xl space-y-4 max-h-[92dvh] overflow-y-auto"
+          >
             <div className="flex justify-between items-center pb-3 border-b border-slate-100">
-              <div className="flex items-center gap-2">
-                <Edit3 className="w-4 h-4 text-brand-600" />
-                <h3 className="font-bold text-sm text-navy-950 font-heading">
-                  Edit Cloud Account Settings
-                </h3>
+              <div>
+                <div className="flex items-center gap-2">
+                  <Edit3 className="w-4 h-4 text-brand-600" />
+                  <h3 className="font-bold text-sm text-navy-950 font-heading">
+                    Edit Details &mdash; {editModalConnection.name}
+                  </h3>
+                </div>
+                <p className="text-[11px] text-slate-500 font-mono mt-0.5 break-all">
+                  UUID: {editModalConnection.id}
+                </p>
               </div>
               <button
                 type="button"
                 onClick={() => setEditModalConnection(null)}
-                className="text-slate-400 hover:text-slate-600 p-1"
+                aria-label="Close edit details modal"
+                className="text-slate-400 hover:text-slate-600 min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
+            {editModalError && (
+              <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                <span className="break-words">{editModalError}</span>
+              </div>
+            )}
+
+            {editTestStatus && (
+              <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex items-start gap-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                <span className="break-words">{editTestStatus}</span>
+              </div>
+            )}
+
             <form onSubmit={handleSaveEdit} className="space-y-3 text-xs">
-              <div>
-                <label className="block font-semibold text-navy-900 mb-1">
-                  Account Display Name
-                </label>
-                <input
-                  type="text"
-                  value={editModalConnection.name}
-                  onChange={(e) =>
-                    setEditModalConnection({
-                      ...editModalConnection,
-                      name: e.target.value,
-                    })
-                  }
-                  className="w-full px-3 py-1.5 border border-slate-200 rounded-lg text-xs focus:ring-1 focus:ring-brand-500 focus:outline-none"
-                  required
-                />
-              </div>
-
-              <div>
-                <label className="block font-semibold text-navy-900 mb-1">
-                  Subscription / Scope ID (Read-Only)
-                </label>
-                <input
-                  type="text"
-                  value={editModalConnection.scope_id}
-                  disabled
-                  className="w-full px-3 py-1.5 border border-slate-200 rounded-lg text-xs bg-slate-50 text-slate-500 font-mono"
-                />
-              </div>
-
-              <div>
-                <label className="block font-semibold text-navy-900 mb-1">
-                  Tenant / Organization ID
-                </label>
-                <input
-                  type="text"
-                  value={editModalConnection.tenant_or_org_id || ""}
-                  onChange={(e) =>
-                    setEditModalConnection({
-                      ...editModalConnection,
-                      tenant_or_org_id: e.target.value,
-                    })
-                  }
-                  placeholder="e.g. fe82a67c-faa7-4d9a-bbfa-7d25b7047b41"
-                  className="w-full px-3 py-1.5 border border-slate-200 rounded-lg text-xs font-mono focus:ring-1 focus:ring-brand-500 focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block font-semibold text-navy-900 mb-1">
-                  Authentication Method
-                </label>
-                <select
-                  value={editModalConnection.auth_method}
-                  onChange={(e) =>
-                    setEditModalConnection({
-                      ...editModalConnection,
-                      auth_method: e.target.value,
-                    })
-                  }
-                  className="w-full px-3 py-1.5 border border-slate-200 rounded-lg text-xs bg-white focus:ring-1 focus:ring-brand-500 focus:outline-none"
-                >
-                  <option value="Azure CLI Credentials">Azure CLI Credentials (Interactive / Dev)</option>
-                  <option value="Service Principal (OAuth2)">Service Principal (Read-Only Client Secret)</option>
-                  <option value="Managed Identity">Azure Managed Identity (Production App Service)</option>
-                  <option value="GCP Service Account">GCP Service Account Key</option>
-                </select>
-              </div>
-
-              {editModalConnection.ownership === "owned" && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block font-semibold text-navy-900 mb-1">
-                    New client secret <span className="text-slate-400">(leave blank to keep the current one)</span>
+                    Connection Name
                   </label>
                   <input
-                    type="password"
-                    value={editNewSecret}
-                    onChange={(e) => setEditNewSecret(e.target.value)}
-                    autoComplete="new-password"
-                    spellCheck={false}
-                    className="w-full px-3 py-1.5 border border-slate-200 rounded-lg text-xs font-mono focus:ring-1 focus:ring-brand-500 focus:outline-none"
+                    type="text"
+                    value={editModalConnection.name}
+                    onChange={(e) =>
+                      setEditModalConnection({
+                        ...editModalConnection,
+                        name: e.target.value,
+                      })
+                    }
+                    className="w-full min-h-[40px] px-3 py-1.5 border border-slate-200 rounded-lg text-xs focus:ring-1 focus:ring-brand-500 focus:outline-none"
+                    required
                   />
-                  <p className="text-[11px] text-slate-500 mt-1">
-                    A new secret is validated with Azure before it replaces the stored one.
-                  </p>
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-navy-900 mb-1">
+                    Cloud Provider
+                  </label>
+                  <input
+                    type="text"
+                    value={
+                      editModalConnection.provider === "aws"
+                        ? "Amazon Web Services"
+                        : editModalConnection.provider === "azure"
+                          ? "Microsoft Azure"
+                          : "Google Cloud"
+                    }
+                    disabled
+                    className="w-full min-h-[40px] px-3 py-1.5 border border-slate-200 rounded-lg text-xs bg-slate-50 text-slate-600 font-semibold"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-navy-900 mb-1">
+                    {editModalConnection.provider === "aws"
+                      ? "AWS Account ID (Fixed)"
+                      : editModalConnection.provider === "azure"
+                        ? "Subscription ID (Fixed)"
+                        : "Project ID (Fixed)"}
+                  </label>
+                  <input
+                    type="text"
+                    value={editModalConnection.scope_id}
+                    disabled
+                    className="w-full min-h-[40px] px-3 py-1.5 border border-slate-200 rounded-lg text-xs bg-slate-50 text-slate-500 font-mono"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-navy-900 mb-1">
+                    Authentication Method
+                  </label>
+                  <select
+                    value={editModalConnection.auth_method}
+                    onChange={(e) =>
+                      setEditModalConnection({
+                        ...editModalConnection,
+                        auth_method: e.target.value,
+                      })
+                    }
+                    className="w-full min-h-[40px] px-3 py-1.5 border border-slate-200 rounded-lg text-xs bg-white focus:ring-1 focus:ring-brand-500 focus:outline-none"
+                  >
+                    {editModalConnection.provider === "aws" ? (
+                      <>
+                        <option value="access_keys">IAM Access Keys / STS Temporary Credentials</option>
+                        <option value="iam_role">Cross-Account IAM Role (AssumeRole)</option>
+                      </>
+                    ) : editModalConnection.provider === "azure" ? (
+                      <>
+                        <option value="service_principal">Service Principal (OAuth2)</option>
+                        <option value="azure_cli_session">Azure CLI Credentials (Dev)</option>
+                        <option value="Managed Identity">Azure Managed Identity</option>
+                      </>
+                    ) : (
+                      <>
+                        <option value="gcloud_adc_session">Application Default Credentials</option>
+                        <option value="gcp_service_account">GCP Service Account Key</option>
+                      </>
+                    )}
+                  </select>
+                </div>
+              </div>
+
+              {editModalConnection.provider === "aws" && (
+                <>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block font-semibold text-navy-900 mb-1">
+                        Default Region
+                      </label>
+                      <input
+                        type="text"
+                        value={editAwsRegion}
+                        onChange={(e) => setEditAwsRegion(e.target.value)}
+                        placeholder="eu-north-1"
+                        className="w-full min-h-[40px] px-3 py-1.5 border border-slate-200 rounded-lg text-xs font-mono focus:ring-1 focus:ring-brand-500 focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-navy-900 mb-1">
+                        Credential Expiration (Optional)
+                      </label>
+                      <input
+                        type="text"
+                        value={editExpiresAt}
+                        onChange={(e) => setEditExpiresAt(e.target.value)}
+                        placeholder="YYYY-MM-DDTHH:MM:SSZ"
+                        className="w-full min-h-[40px] px-3 py-1.5 border border-slate-200 rounded-lg text-xs font-mono focus:ring-1 focus:ring-brand-500 focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  {editModalConnection.auth_method === "iam_role" ? (
+                    <div className="space-y-3 pt-1 border-t border-slate-100">
+                      <div>
+                        <label className="block font-semibold text-navy-900 mb-1">
+                          Role ARN
+                        </label>
+                        <input
+                          type="text"
+                          value={editAwsRoleArn}
+                          onChange={(e) => setEditAwsRoleArn(e.target.value)}
+                          placeholder="arn:aws:iam::435305479688:role/FinOpsReadOnly"
+                          className="w-full min-h-[40px] px-3 py-1.5 border border-slate-200 rounded-lg text-xs font-mono"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-semibold text-navy-900 mb-1">
+                          External ID
+                        </label>
+                        <input
+                          type="text"
+                          value={editAwsExternalId}
+                          onChange={(e) => setEditAwsExternalId(e.target.value)}
+                          className="w-full min-h-[40px] px-3 py-1.5 border border-slate-200 rounded-lg text-xs font-mono"
+                        />
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="space-y-3 pt-2 border-t border-slate-100">
+                      <p className="text-[11px] text-slate-500">
+                        Enter replacement AWS credentials below (leave blank to keep existing saved credentials unchanged). Stored secrets are never displayed.
+                      </p>
+                      <div>
+                        <label className="block font-semibold text-navy-900 mb-1">
+                          Access Key ID
+                        </label>
+                        <input
+                          type="text"
+                          data-testid="edit-aws-access-key-id"
+                          value={editAwsKeyId}
+                          onChange={(e) => setEditAwsKeyId(e.target.value)}
+                          autoComplete="off"
+                          spellCheck={false}
+                          placeholder="ASIA... or AKIA..."
+                          className="w-full min-h-[40px] px-3 py-1.5 border border-slate-200 rounded-lg text-xs font-mono"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-semibold text-navy-900 mb-1">
+                          Secret Access Key
+                        </label>
+                        <input
+                          type="password"
+                          data-testid="edit-aws-secret-access-key"
+                          value={editAwsSecretKey}
+                          onChange={(e) => setEditAwsSecretKey(e.target.value)}
+                          autoComplete="new-password"
+                          spellCheck={false}
+                          className="w-full min-h-[40px] px-3 py-1.5 border border-slate-200 rounded-lg text-xs font-mono"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-semibold text-navy-900 mb-1">
+                          Session Token (required for temporary STS credentials)
+                        </label>
+                        <input
+                          type="password"
+                          data-testid="edit-aws-session-token"
+                          value={editAwsSessionToken}
+                          onChange={(e) => setEditAwsSessionToken(e.target.value)}
+                          autoComplete="new-password"
+                          spellCheck={false}
+                          className="w-full min-h-[40px] px-3 py-1.5 border border-slate-200 rounded-lg text-xs font-mono"
+                        />
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+
+              {editModalConnection.provider === "azure" && (
+                <div className="space-y-3 pt-2 border-t border-slate-100">
+                  <div>
+                    <label className="block font-semibold text-navy-900 mb-1">
+                      Tenant ID
+                    </label>
+                    <input
+                      type="text"
+                      value={editModalConnection.tenant_or_org_id || ""}
+                      onChange={(e) =>
+                        setEditModalConnection({
+                          ...editModalConnection,
+                          tenant_or_org_id: e.target.value,
+                        })
+                      }
+                      placeholder="fe82a67c-faa7-4d9a-bbfa-7d25b7047b41"
+                      className="w-full min-h-[40px] px-3 py-1.5 border border-slate-200 rounded-lg text-xs font-mono"
+                    />
+                  </div>
+                  {editModalConnection.ownership === "owned" && (
+                    <>
+                      <div>
+                        <label className="block font-semibold text-navy-900 mb-1">
+                          Client ID (optional if unchanged)
+                        </label>
+                        <input
+                          type="text"
+                          value={editAzureClientId}
+                          onChange={(e) => setEditAzureClientId(e.target.value)}
+                          className="w-full min-h-[40px] px-3 py-1.5 border border-slate-200 rounded-lg text-xs font-mono"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-semibold text-navy-900 mb-1">
+                          New Client Secret <span className="text-slate-400">(leave blank to keep current)</span>
+                        </label>
+                        <input
+                          type="password"
+                          value={editNewSecret}
+                          onChange={(e) => setEditNewSecret(e.target.value)}
+                          autoComplete="new-password"
+                          spellCheck={false}
+                          className="w-full min-h-[40px] px-3 py-1.5 border border-slate-200 rounded-lg text-xs font-mono"
+                        />
+                      </div>
+                    </>
+                  )}
                 </div>
               )}
 
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100">
                 <button
                   type="button"
-                  onClick={() => setEditModalConnection(null)}
-                  className="px-3.5 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold text-xs transition"
+                  onClick={handleTestEditConnection}
+                  disabled={editTesting || editSubmitting}
+                  className="min-h-[40px] px-3.5 py-2 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-800 font-semibold text-xs transition disabled:opacity-50"
                 >
-                  Cancel
+                  {editTesting ? "Testing..." : "Test Connection"}
                 </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 rounded-lg bg-brand-600 hover:bg-brand-700 text-white font-bold text-xs transition shadow-2xs"
-                >
-                  Save Changes
-                </button>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setEditModalConnection(null)}
+                    className="min-h-[40px] px-3.5 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold text-xs transition"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={editSubmitting}
+                    className="min-h-[40px] px-4 py-2 rounded-lg bg-brand-600 hover:bg-brand-700 text-white font-bold text-xs transition shadow-2xs disabled:opacity-50"
+                  >
+                    {editSubmitting ? "Saving..." : "Save Changes"}
+                  </button>
+                </div>
               </div>
             </form>
           </div>
@@ -980,8 +1260,8 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
 
       {/* MODAL 3: ADD NEW CONNECTION — Section 8: Ecosystem First Flow */}
       {isAddConnectionOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/60 backdrop-blur-xs p-4 animate-in fade-in duration-150">
-          <div className="bg-white rounded-2xl border border-slate-200 max-w-lg w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-navy-950/60 backdrop-blur-xs p-0 sm:p-4 animate-in fade-in duration-150">
+          <div className="bg-white rounded-t-2xl sm:rounded-2xl border border-slate-200 max-w-lg w-full p-4 sm:p-6 pb-safe shadow-2xl space-y-4 max-h-[92dvh] sm:max-h-[90dvh] overflow-y-auto">
             <div className="flex justify-between items-center pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2">
                 <Plus className="w-4 h-4 text-brand-600" />
@@ -992,7 +1272,8 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
               <button
                 type="button"
                 onClick={() => setIsAddConnectionOpen(false)}
-                className="text-slate-400 hover:text-slate-600 p-1"
+                aria-label="Close add connection modal"
+                className="text-slate-400 hover:text-slate-600 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1003,7 +1284,7 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
               <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
                 1. Select Cloud Ecosystem
               </label>
-              <div className="grid grid-cols-3 gap-2 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
                 <button
                   type="button"
                   onClick={() => {
@@ -1033,7 +1314,7 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
                     setNewAwsAuthMethod("access_keys");
                   }}
                   className={`p-3 rounded-xl border flex items-center gap-2.5 transition text-left ${
-                    addEcosystem === "aws"
+                    (addEcosystem as string) === "aws"
                       ? "border-orange-500 bg-orange-50/50 text-orange-900 font-bold ring-2 ring-orange-500/20"
                       : "border-slate-200 hover:border-slate-300 text-slate-700"
                   }`}
@@ -1070,6 +1351,15 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
               </div>
             </div>
 
+            {addEcosystem === "aws" ? (
+              <AwsConnectionWizard
+                onCancel={() => setIsAddConnectionOpen(false)}
+                onSuccess={() => {
+                  setIsAddConnectionOpen(false);
+                  void refreshConnections();
+                }}
+              />
+            ) : (
             <form onSubmit={handleAddNewConnection} className="space-y-3.5 text-xs">
               <div>
                 <label className="block font-semibold text-navy-900 mb-1">
@@ -1082,9 +1372,7 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
                   placeholder={
                     addEcosystem === "azure"
                       ? "e.g. Azure Enterprise Production Subscription"
-                      : addEcosystem === "aws"
-                        ? "e.g. AWS Production Account (435305479688)"
-                        : "e.g. Smart Expense GCP Production Project"
+                      : "e.g. Smart Expense GCP Production Project"
                   }
                   className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs focus:ring-1 focus:ring-brand-500 focus:outline-none"
                   required
@@ -1093,7 +1381,7 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
 
               <div>
                 <label className="block font-semibold text-navy-900 mb-1">
-                  {addEcosystem === "azure" ? "Azure Subscription ID" : addEcosystem === "aws" ? "AWS Account ID (12 Digits)" : "GCP Project ID"}
+                  {addEcosystem === "azure" ? "Azure Subscription ID" : (addEcosystem as string) === "aws" ? "AWS Account ID (12 Digits)" : "GCP Project ID"}
                 </label>
                 <input
                   type="text"
@@ -1102,7 +1390,7 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
                   placeholder={
                     addEcosystem === "azure"
                       ? "Azure subscription ID (GUID)"
-                      : addEcosystem === "aws"
+                      : (addEcosystem as string) === "aws"
                         ? "e.g. 435305479688"
                         : "e.g. smart-expense-prod-8812"
                   }
@@ -1111,7 +1399,7 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
                 />
               </div>
 
-              {addEcosystem === "aws" ? (
+              {(addEcosystem as string) === "aws" ? (
                 <div>
                   <label className="block font-semibold text-navy-900 mb-1">
                     Default Region
@@ -1148,9 +1436,9 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
                   Authentication Method
                 </label>
                 <select
-                  value={addEcosystem === "aws" ? newAwsAuthMethod : newAuthMethod}
+                  value={(addEcosystem as string) === "aws" ? newAwsAuthMethod : newAuthMethod}
                   onChange={(e) => {
-                    if (addEcosystem === "aws") {
+                    if ((addEcosystem as string) === "aws") {
                       setNewAwsAuthMethod(e.target.value);
                     } else {
                       setNewAuthMethod(e.target.value);
@@ -1164,7 +1452,7 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
                       <option value="azure_cli">Azure CLI (local development only)</option>
                       <option value="managed_identity">Managed Identity (Azure-hosted backend only)</option>
                     </>
-                  ) : addEcosystem === "aws" ? (
+                  ) : (addEcosystem as string) === "aws" ? (
                     <>
                       <option value="access_keys">AWS Access Keys (Temporary / Reader IAM User)</option>
                       <option value="profile">Local AWS CLI Profile (~/.aws/credentials)</option>
@@ -1179,7 +1467,7 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
                 </select>
               </div>
 
-              {addEcosystem === "aws" && newAwsAuthMethod === "access_keys" && (
+              {(addEcosystem as string) === "aws" && newAwsAuthMethod === "access_keys" && (
                 <div className="space-y-3 p-3 rounded-xl border border-orange-100 bg-orange-50/40">
                   <p className="text-[11px] text-slate-600">
                     Use read-only IAM access keys. All credentials are encrypted using AES-256-GCM at rest.
@@ -1227,7 +1515,7 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
                 </div>
               )}
 
-              {addEcosystem === "aws" && newAwsAuthMethod === "profile" && (
+              {(addEcosystem as string) === "aws" && newAwsAuthMethod === "profile" && (
                 <div className="space-y-3 p-3 rounded-xl border border-orange-100 bg-orange-50/40">
                   <p className="text-[11px] text-slate-600">
                     Uses local AWS credentials from <code>~/.aws/credentials</code>.
@@ -1247,7 +1535,7 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
                 </div>
               )}
 
-              {addEcosystem === "aws" && newAwsAuthMethod === "assume_role" && (
+              {(addEcosystem as string) === "aws" && newAwsAuthMethod === "assume_role" && (
                 <div className="space-y-3 p-3 rounded-xl border border-orange-100 bg-orange-50/40">
                   <div>
                     <label className="block font-semibold text-navy-900 mb-1">
@@ -1416,6 +1704,7 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
                 </button>
               </div>
             </form>
+            )}
           </div>
         </div>
       )}

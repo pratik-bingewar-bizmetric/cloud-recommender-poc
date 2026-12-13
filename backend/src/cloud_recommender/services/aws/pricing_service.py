@@ -267,7 +267,7 @@ class AwsPricingService:
             "ServiceCode": service_code,
             "Filters": filters,
             "FormatVersion": "aws_v1",
-            "MaxResults": 1,
+            "MaxResults": 10,
         }
 
         body = json.dumps(payload)
@@ -303,13 +303,20 @@ class AwsPricingService:
         if not price_list:
             return None
 
-        # Parse PriceList item JSON
-        first_item = json.loads(price_list[0]) if isinstance(price_list[0], str) else price_list[0]
+        parsed_items = [
+            json.loads(item) if isinstance(item, str) else item
+            for item in price_list
+        ]
+        # Reject ambiguous multi-product responses rather than picking an arbitrary first item
+        if len(parsed_items) != 1:
+            return None
+
+        first_item = parsed_items[0]
         sku = first_item.get("product", {}).get("sku")
 
-        # Extract OnDemand rate from terms
+        # Extract verified OnDemand USD rate from terms (never fall back to a hardcoded baseline)
         terms = first_item.get("terms", {}).get("OnDemand", {})
-        hourly_rate = 0.05  # baseline fallback
+        hourly_rate: float | None = None
         for _, term_data in terms.items():
             price_dimensions = term_data.get("priceDimensions", {})
             for _, dim in price_dimensions.items():
@@ -320,6 +327,11 @@ class AwsPricingService:
                         break
                     except ValueError:
                         pass
+            if hourly_rate is not None:
+                break
+
+        if hourly_rate is None:
+            return None
 
         monthly_rate = round(hourly_rate * 730, 2)
         return AwsPricingEstimate(

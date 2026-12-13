@@ -5,6 +5,7 @@ import os
 import re
 import sys
 from collections.abc import Mapping
+from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Any, Literal
@@ -114,6 +115,32 @@ class Settings(BaseSettings):
         default="insecure-default-development-secret-key-change-in-production",
         description="Application secret key",
     )
+
+    # Simple Application Login & Persistent Sessions (Phase D1)
+    app_auth_enabled: bool = Field(
+        default=False,
+        description="Enable simple username/email + Argon2id password authentication with PostgreSQL sessions.",
+    )
+    app_bootstrap_username: str = Field(
+        default="admin",
+        description="Default bootstrap administrator username (overridable via APP_BOOTSTRAP_USERNAME).",
+    )
+    app_bootstrap_email: str | None = Field(
+        default="admin@bizmetric.com",
+        description="Default bootstrap administrator email.",
+    )
+    app_bootstrap_password: SecretStr | None = Field(
+        default=None,
+        description="Initial bootstrap password supplied via environment / Key Vault (never hardcoded).",
+    )
+    session_secret: SecretStr | None = Field(
+        default=None,
+        description="Cryptographic secret for signing/deriving session cookies in production.",
+    )
+    session_cookie_name: str = Field(default="finops_session")
+    csrf_cookie_name: str = Field(default="finops_csrf")
+    session_ttl_hours: int = Field(default=12, ge=1, le=168)
+    remember_me_days: int = Field(default=14, ge=1, le=90)
 
     # Microsoft Entra ID Authentication & Authorization
     entra_auth_enabled: bool = Field(
@@ -267,11 +294,242 @@ class Settings(BaseSettings):
         default="azure-dev",
         description="Databricks CLI profile fallback for local development",
     )
+    databricks_aws_cli_profile: str | None = Field(
+        default=None,
+        description="Optional AWS CLI profile for Databricks OAuth fallback.",
+    )
     databricks_query_timeout_seconds: int = Field(
         default=30,
         ge=5,
         le=300,
         description="Read-only query timeout limit in seconds",
+    )
+    databricks_llm_provider: Literal["groq", "disabled"] = Field(
+        default="groq",
+        description="Selected LLM provider for Databricks Phase D6 optimization enrichment.",
+    )
+    groq_api_key: SecretStr | None = Field(
+        default=None,
+        description="Groq API key stored securely via SecretStr (backend-only).",
+    )
+    groq_model: str = Field(
+        default="openai/gpt-oss-120b",
+        description="Primary Groq model for Databricks optimization enrichment.",
+    )
+    groq_base_url: str = Field(
+        default="https://api.groq.com/openai/v1",
+        description="Groq OpenAI-compatible inference base URL (HTTPS required).",
+    )
+    groq_reasoning_effort: Literal["low", "medium", "high"] = Field(
+        default="medium",
+        description="Reasoning effort parameter for Groq structured output models.",
+    )
+    # Phase T1.3D: shared (non-Databricks) Groq controls. Additive and independent of DATABRICKS_LLM_* flags;
+    # the API key, primary model, base URL and reasoning effort above are shared by both consumers.
+    groq_enabled: bool = Field(
+        default=False,
+        description="Master flag for Groq recommendation generation outside Databricks (AWS and future clouds). Off by default.",
+    )
+    groq_fallback_model: str = Field(
+        default="openai/gpt-oss-20b",
+        description="Single fallback Groq model used once after a rate-limit or server failure on the primary model.",
+    )
+    groq_timeout_seconds: int = Field(
+        default=30, ge=5, le=180, description="HTTP timeout in seconds for shared Groq recommendation requests."
+    )
+    groq_max_completion_tokens: int = Field(
+        default=2048, ge=256, le=8192, description="Maximum completion tokens per shared Groq recommendation request."
+    )
+    aws_ai_recovery_max_requests: int = Field(
+        default=10, ge=1, le=10, description="Hard server-side ceiling on Cost Explorer requests per recovery operation."
+    )
+    aws_ai_recovery_max_charge_usd: Decimal = Field(
+        default=Decimal("0.10"), gt=0, le=Decimal("0.10"), description="Hard server-side ceiling on estimated Cost Explorer charge per recovery operation."
+    )
+    aws_cloudwatch_retrieval_max_requests: int = Field(
+        default=12, ge=1, le=12, description="Hard server-side ceiling on CloudWatch GetMetricData requests per operation."
+    )
+    aws_cloudwatch_retrieval_max_charge_usd: Decimal = Field(
+        default=Decimal("0.05"), gt=0, le=Decimal("0.05"), description="Hard server-side ceiling on estimated CloudWatch charge per operation."
+    )
+    groq_max_generations_per_hour: int = Field(
+        default=3, ge=1, le=60, description="Per owner and connection cap on external Groq recommendation generations per hour."
+    )
+    databricks_llm_enabled: bool = Field(
+        default=False,
+        description="Master feature flag enabling live Databricks AI enrichment (disabled by default).",
+    )
+    databricks_source_ai_enabled: bool = Field(
+        default=False,
+        description="Feature flag enabling Mode B source-assisted AI analysis (disabled by default).",
+    )
+    databricks_llm_timeout_seconds: int = Field(
+        default=30,
+        ge=5,
+        le=180,
+        description="HTTP timeout in seconds for Groq Databricks optimization inference.",
+    )
+    databricks_llm_max_tokens: int = Field(
+        default=2048,
+        ge=256,
+        le=8192,
+        description="Maximum completion tokens per Groq Databricks optimization request.",
+    )
+    databricks_llm_max_retries: int = Field(
+        default=2,
+        ge=0,
+        le=5,
+        description="Maximum retry attempts for transient Groq API errors.",
+    )
+    web_push_enabled: bool = Field(
+        default=False,
+        description="Master flag enabling server-originated Web Push delivery (disabled by default).",
+    )
+    web_push_vapid_public_key: str = Field(
+        default="",
+        description="VAPID applicationServerKey public key (URL-safe base64, safe to expose to authenticated clients).",
+    )
+    web_push_vapid_private_key: SecretStr | None = Field(
+        default=None,
+        description="VAPID private key (backend-only SecretStr, never exposed to frontend or logs).",
+    )
+    web_push_vapid_subject: str = Field(
+        default="mailto:finops-alerts@example.com",
+        description="VAPID contact URI (mailto: or https://).",
+    )
+    web_push_ttl_seconds: int = Field(
+        default=300,
+        ge=30,
+        le=86400,
+        description="Push service message time-to-live in seconds.",
+    )
+    web_push_max_retries: int = Field(
+        default=2,
+        ge=0,
+        le=5,
+        description="Maximum bounded retry attempts for transient Web Push failures.",
+    )
+    web_push_max_devices_per_user: int = Field(
+        default=10,
+        ge=1,
+        le=50,
+        description="Maximum active registered Web Push device subscriptions per authenticated user.",
+    )
+    web_push_worker_poll_seconds: float = Field(
+        default=2.0,
+        ge=0.5,
+        le=60.0,
+        description="Polling interval in seconds for the PostgreSQL notification outbox worker.",
+    )
+    # Phase D9 — Enterprise Access Request Email & Governance Settings
+    email_provider: Literal["mock", "smtp", "graph"] = Field(
+        default="mock",
+        description="Email transport provider for access request notifications (mock, smtp, or graph).",
+    )
+    email_sender_address: str = Field(
+        default="finops-access-requests@example.com",
+        description="Approved sender mailbox address for outgoing access request notifications.",
+    )
+    email_sender_name: str = Field(
+        default="Bizmetric FinOps Access Governance",
+        description="Display name for outgoing access request notifications.",
+    )
+    smtp_host: str | None = Field(
+        default=None,
+        description="Approved organizational SMTP relay hostname.",
+    )
+    smtp_port: int = Field(
+        default=587,
+        ge=1,
+        le=65535,
+        description="SMTP relay port (587 for STARTTLS, 465 for SSL, 25 for relay).",
+    )
+    smtp_username: str | None = Field(
+        default=None,
+        description="Optional SMTP authentication username.",
+    )
+    smtp_password: SecretStr | None = Field(
+        default=None,
+        description="Optional SMTP authentication password (never logged).",
+    )
+    smtp_use_tls: bool = Field(
+        default=True,
+        description="Use STARTTLS when connecting to the configured SMTP relay.",
+    )
+    graph_tenant_id: str | None = Field(
+        default=None,
+        description="Microsoft Entra tenant ID for Microsoft Graph Mail.Send.",
+    )
+    graph_client_id: str | None = Field(
+        default=None,
+        description="Microsoft Entra client ID for Microsoft Graph Mail.Send.",
+    )
+    graph_client_secret: SecretStr | None = Field(
+        default=None,
+        description="Microsoft Entra client secret for Microsoft Graph Mail.Send (never logged).",
+    )
+    graph_sender_user_id: str | None = Field(
+        default=None,
+        description="Approved sender mailbox UPN/ID for Microsoft Graph Mail.Send.",
+    )
+    microsoft_sso_enabled: bool = Field(
+        default=False,
+        description="Enable optional Microsoft organizational SSO for delegated Graph Mail.Send.",
+    )
+    microsoft_sso_tenant_id: str | None = Field(
+        default=None,
+        description="Approved Microsoft Entra organizational tenant GUID for delegated SSO.",
+    )
+    microsoft_sso_client_id: str | None = Field(
+        default=None,
+        description="Microsoft Entra application (client) ID for delegated OAuth2/PKCE flow.",
+    )
+    microsoft_sso_client_secret: SecretStr | None = Field(
+        default=None,
+        description="Optional confidential client secret for backend authorization code exchange (never logged).",
+    )
+    microsoft_sso_redirect_uri: str = Field(
+        default="http://localhost:3000/api/v1/auth/microsoft/callback",
+        description="Exact registered OAuth2 redirect URI for Microsoft SSO callback.",
+    )
+    microsoft_sso_scopes: Annotated[list[str], NoDecode] = Field(
+        default_factory=lambda: [
+            "openid",
+            "profile",
+            "email",
+            "offline_access",
+            "User.Read",
+            "Mail.Send",
+        ],
+        description="Minimum necessary delegated Microsoft Graph & OIDC scopes.",
+    )
+    microsoft_sso_app_return_url: str = Field(
+        default="http://localhost:3000/?view=settings&section=microsoft-account",
+        description="Frontend Settings URL to restore after Microsoft SSO callback.",
+    )
+    email_max_retries: int = Field(
+        default=3,
+        ge=1,
+        le=10,
+        description="Maximum bounded retry attempts for failed access request email deliveries.",
+    )
+    access_request_app_base_url: str = Field(
+        default="http://localhost:3000",
+        description="Base application URL used in access request review deep links.",
+    )
+    access_request_reminder_cooldown_hours: int = Field(
+        default=24,
+        ge=1,
+        le=168,
+        description="Minimum cooldown in hours between follow-up reminders for a pending request.",
+    )
+    access_request_fallback_approver_email: str | None = Field(
+        default=None,
+        description="Configured platform access administrator email when workload owner cannot be resolved.",
+    )
+    access_request_fallback_approver_name: str | None = Field(
+        default=None,
+        description="Configured platform access administrator display name.",
     )
     finops_signing_secret: str | None = Field(
         default=None,
@@ -571,6 +829,12 @@ class Settings(BaseSettings):
             if is_hosted_runtime():
                 problems.append("DEV_AUTH_ENABLED is not permitted on a managed hosting platform")
 
+        if self.allow_demo_fixtures and self.app_env == "production":
+            problems.append("ALLOW_DEMO_FIXTURES must never be enabled when APP_ENV is production")
+
+        if self.allow_demo_fixtures and self.app_env == "production":
+            problems.append("ALLOW_DEMO_FIXTURES must never be enabled when APP_ENV is production")
+
         if problems:
             raise InsecureConfigurationError(
                 "Insecure security configuration: " + "; ".join(problems) + "."
@@ -587,18 +851,39 @@ class Settings(BaseSettings):
         if self.app_env != "production":
             return
         problems: list[str] = []
-        if not self.entra_auth_enabled:
-            problems.append("ENTRA_AUTH_ENABLED must be true in production")
-        if not self.entra_tenant_id or not _GUID_PATTERN.match(self.entra_tenant_id.strip()):
-            problems.append("ENTRA_TENANT_ID must be explicitly set to a valid tenant GUID")
-        if not self.entra_audience or not self.entra_audience.strip():
-            problems.append("ENTRA_AUDIENCE must be set in production")
-        if not self.entra_required_scopes:
-            problems.append("ENTRA_REQUIRED_SCOPES must contain at least one scope")
-        if not self.entra_allowed_client_ids:
-            problems.append("ENTRA_ALLOWED_CLIENT_IDS must list the approved client applications")
-        elif any(not _GUID_PATTERN.match(c) for c in self.entra_allowed_client_ids):
-            problems.append("ENTRA_ALLOWED_CLIENT_IDS must contain only GUIDs")
+        if not self.app_auth_enabled and not self.entra_auth_enabled:
+            problems.append("APP_AUTH_ENABLED must be true in production")
+        if self.app_auth_enabled:
+            sess_val = self.session_secret.get_secret_value() if self.session_secret else ""
+            if is_insecure_secret(sess_val):
+                problems.append(
+                    f"SESSION_SECRET must be a non-default secret of at least "
+                    f"{MIN_PRODUCTION_SECRET_LENGTH} characters"
+                )
+            boot_pw = (
+                self.app_bootstrap_password.get_secret_value().strip()
+                if self.app_bootstrap_password
+                else ""
+            )
+            if boot_pw and (
+                len(boot_pw) < 12
+                or boot_pw.lower()
+                in {"admin", "admin123", "password", "demo123", "changeme", "bizmetric123", "123456"}
+            ):
+                problems.append("APP_BOOTSTRAP_PASSWORD must be strong (>=12 chars) in production")
+        if "localhost" in self.database_url.lower() or "127.0.0.1" in self.database_url:
+            problems.append("DATABASE_URL must not point to localhost/127.0.0.1 in production")
+        if self.entra_auth_enabled:
+            if not self.entra_tenant_id or not _GUID_PATTERN.match(self.entra_tenant_id.strip()):
+                problems.append("ENTRA_TENANT_ID must be explicitly set to a valid tenant GUID")
+            if not self.entra_audience or not self.entra_audience.strip():
+                problems.append("ENTRA_AUDIENCE must be set in production")
+            if not self.entra_required_scopes:
+                problems.append("ENTRA_REQUIRED_SCOPES must contain at least one scope")
+            if not self.entra_allowed_client_ids:
+                problems.append("ENTRA_ALLOWED_CLIENT_IDS must list the approved client applications")
+            elif any(not _GUID_PATTERN.match(c) for c in self.entra_allowed_client_ids):
+                problems.append("ENTRA_ALLOWED_CLIENT_IDS must contain only GUIDs")
         if is_insecure_secret(self.secret_key):
             problems.append(
                 f"SECRET_KEY must be a non-default secret of at least "

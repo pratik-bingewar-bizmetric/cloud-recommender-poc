@@ -62,7 +62,8 @@ export interface CanonicalFinancialSummary {
   // 2. Savings & Optimization Opportunities
   potential_monthly_savings: number | null;
   projected_annual_savings: number | null;
-  realized_monthly_savings: number; // Strictly 0.00 (Zero-Execution policy)
+  /** Null: the platform never executes changes, so realized savings are not measured (never a claimed 0). */
+  realized_monthly_savings: number | null;
   savings_percentage_of_spend: number | null;
   findings_count: number;
   savings_formula: string;
@@ -76,6 +77,11 @@ export interface CanonicalFinancialSummary {
   // 5. Inclusions, Exclusions, Assumptions & Limitations
   included_resources_count: number | null;
   unmonitored_or_unpriced_count: number | null;
+  /** U6.3: what the estimate is actually based on. Arithmetic validity never makes it 'verified'. */
+  cost_verification?: "unavailable" | "assumption_based" | "partially_supported" | "estimated" | null;
+  unpriced_resource_count?: number | null;
+  priced_subtotal?: number | null;
+  pricing_sources?: string[];
   assumptions: string[];
   limitations: string[];
 }

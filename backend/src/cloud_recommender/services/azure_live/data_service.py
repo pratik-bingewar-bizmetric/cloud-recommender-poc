@@ -7,7 +7,7 @@ substituted with mock data; a failed domain never hides another one.
 
 import asyncio
 from collections import Counter
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
@@ -24,13 +24,14 @@ from cloud_recommender.schemas.azure_live import (
 )
 from cloud_recommender.services.azure_live.arm_client import ArmResponse, AzureArmClient
 from cloud_recommender.services.azure_live.session_store import AzureSession
+from cloud_recommender.services.azure_live.throttle_guard import get_cost_throttle_guard
 
 logger = structlog.get_logger(__name__)
 
 API_SUBSCRIPTIONS = "2022-12-01"
 API_RESOURCES = "2021-04-01"
 API_MONITOR = "2018-01-01"
-API_COST = "2023-11-01"
+API_COST = "2026-06-01"
 
 ROLE_READER = "Reader"
 ROLE_MONITORING = "Monitoring Reader"
@@ -113,6 +114,11 @@ class AzureLiveDataService:
         elif status == 429:
             state = DataAccessState.ERROR
             message = "Azure is rate limiting this request."
+            if response.retry_after:
+                message += f" Retry in {response.retry_after} seconds."
+        elif status == 503:
+            state = DataAccessState.UNAVAILABLE
+            message = "Azure Cost Management is temporarily unavailable (HTTP 503)."
             if response.retry_after:
                 message += f" Retry in {response.retry_after} seconds."
         else:
@@ -429,6 +435,119 @@ class AzureLiveDataService:
     # --------------------------------------------------------------------- cost
 
     async def cost(self, subscription_id: str, period: str = "month_to_date") -> DataDomain:
+        """Cost Management query behind a provider-aware throttle guard (de-dup, cooldown, backoff, cache)."""
+        guard = get_cost_throttle_guard()
+        key = f"{self.session.connection_id}|{subscription_id}|{period}"
+        outcome, value = await guard.run(key, lambda: self._cost_once(subscription_id, period))
+        if outcome == "cooldown":
+            return self._throttled_cost(key, subscription_id, value.retry_after_seconds)
+        result: DataDomain = value
+        if result.http_status == 429:
+            cooldown = result.retry_after_seconds if outcome == "shared" else guard.record_throttled(key, result.retry_after_seconds)
+            return self._throttled_cost(key, subscription_id, float(cooldown or 0))
+        if outcome == "ok" and result.state in (DataAccessState.ACCESSIBLE, DataAccessState.EMPTY):
+            guard.record_success(key, result.model_copy(deep=True))
+        return result
+
+    def _throttled_cost(self, key: str, subscription_id: str, retry_seconds: float) -> DataDomain:
+        """Explicit throttled state. The last valid result (if any) is kept, never replaced by an empty/zero one."""
+        last = get_cost_throttle_guard().last_success(key)
+        retry = max(1, int(round(retry_seconds)))
+        message = (
+            f"Azure Cost Management is rate limiting this scope (HTTP 429). Spend is unknown, not zero. "
+            f"No new request will be sent for about {retry} seconds."
+        )
+        items = None
+        count = None
+        last_at = None
+        if last is not None:
+            prior, age = last
+            items, count = prior.items, prior.count
+            last_at = datetime.now(UTC) - timedelta(seconds=age)
+            message += f" Showing the last successful result retrieved at {last_at.isoformat(timespec='seconds')}."
+        return DataDomain(
+            domain="cost",
+            state=DataAccessState.THROTTLED,
+            items=items,
+            count=count,
+            message=message,
+            http_status=429,
+            retry_after_seconds=retry,
+            stale=last is not None,
+            last_success_at=last_at,
+            source=self._source("POST /subscriptions/{id}/providers/Microsoft.CostManagement/query", subscription_id),
+        )
+
+    async def cost_query(
+        self,
+        subscription_id: str,
+        *,
+        from_date: str | None = None,
+        to_date: str | None = None,
+        granularity: str = "Monthly",
+        grouping_dimensions: list[str] | None = None,
+        timeframe: str = "Custom",
+    ) -> DataDomain:
+        """Query official Cost Management Query API (2026-06-01) with custom range, granularity, and nextLink pagination."""
+        api = "POST /subscriptions/{id}/providers/Microsoft.CostManagement/query"
+        dataset: dict[str, Any] = {
+            "granularity": granularity,
+            "aggregation": {"totalCost": {"name": "PreTaxCost", "function": "Sum"}},
+        }
+        if grouping_dimensions:
+            dataset["grouping"] = [{"type": "Dimension", "name": dim} for dim in grouping_dimensions]
+
+        body: dict[str, Any] = {
+            "type": "ActualCost",
+            "timeframe": timeframe,
+            "dataset": dataset,
+        }
+        if timeframe == "Custom" and from_date and to_date:
+            body["timePeriod"] = {
+                "from": f"{from_date[:10]}T00:00:00Z",
+                "to": f"{to_date[:10]}T23:59:59Z",
+            }
+
+        raw_columns, rows, truncated, err_resp = await self.client.post_cost_query_paged(
+            f"/subscriptions/{subscription_id}/providers/Microsoft.CostManagement/query",
+            API_COST,
+            body,
+        )
+        if err_resp is not None:
+            return self._failure("cost", err_resp, api, subscription_id, ROLE_COST)
+
+        columns = [str(c.get("name", "")) for c in raw_columns]
+        lower_cols = [c.lower() for c in columns]
+
+        parsed_rows: list[dict[str, Any]] = []
+        for row in rows:
+            if not isinstance(row, list):
+                continue
+            item: dict[str, Any] = {}
+            for idx, col_name in enumerate(columns):
+                if idx < len(row):
+                    item[col_name] = row[idx]
+            # Normalize canonical cost & currency keys using column metadata
+            for cand in ("PreTaxCost", "Cost", "totalCost", "CostUSD"):
+                if cand.lower() in lower_cols:
+                    item["cost"] = row[lower_cols.index(cand.lower())]
+                    break
+            if "currency" in lower_cols:
+                item["currency"] = row[lower_cols.index("currency")]
+            parsed_rows.append(item)
+
+        domain = self._success(
+            "cost",
+            parsed_rows,
+            api,
+            subscription_id,
+            "Azure returned no cost rows for this period. This is not a statement that spend is "
+            "zero; cost data may not be available yet for this subscription.",
+            truncated=truncated,
+        )
+        return domain
+
+    async def _cost_once(self, subscription_id: str, period: str) -> DataDomain:
         api = "POST /subscriptions/{id}/providers/Microsoft.CostManagement/query"
         timeframe = COST_PERIODS.get(period, "MonthToDate")
         body = {
@@ -440,17 +559,15 @@ class AzureLiveDataService:
                 "grouping": [{"type": "Dimension", "name": "ServiceName"}],
             },
         }
-        response = await self.client.post_cost_query(
+        raw_columns, rows, truncated, err_resp = await self.client.post_cost_query_paged(
             f"/subscriptions/{subscription_id}/providers/Microsoft.CostManagement/query",
             API_COST,
             body,
         )
-        if not response.ok:
-            return self._failure("cost", response, api, subscription_id, ROLE_COST)
+        if err_resp is not None:
+            return self._failure("cost", err_resp, api, subscription_id, ROLE_COST)
 
-        props = (response.body or {}).get("properties") or {}
-        columns = [str(c.get("name", "")).lower() for c in props.get("columns") or []]
-        rows = props.get("rows") or []
+        columns = [str(c.get("name", "")).lower() for c in raw_columns]
 
         def col(*names: str) -> int | None:
             for name in names:
@@ -480,6 +597,7 @@ class AzureLiveDataService:
             subscription_id,
             "Azure returned no cost rows for this period. This is not a statement that spend is "
             "zero; cost data may not be available yet for this subscription.",
+            truncated=truncated,
         )
         if not by_service:
             return domain

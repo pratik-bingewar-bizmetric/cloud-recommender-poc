@@ -156,12 +156,13 @@ class AwsCostExplorerService:
         filter_dict: dict[str, Any] | None = None,
         max_pages: int = 5,
         budget_guard: AwsBudgetGuard | None = None,
+        metrics: list[str] | None = None,
     ) -> dict[str, Any]:
         """Fetch cost and usage records with safe multi-page pagination and transport-level budget guard."""
         payload: dict[str, Any] = {
             "TimePeriod": {"Start": start_date, "End": end_date},
             "Granularity": granularity.value,
-            "Metrics": [metric.value],
+            "Metrics": metrics or [metric.value],
         }
 
         if group_by:
@@ -316,6 +317,7 @@ class AwsCostExplorerService:
         start_date: str | None = None,
         end_date: str | None = None,
         search_string: str | None = None,
+        raise_errors: bool = False,
     ) -> list[str]:
         """Fetch available dimension values (e.g. all billed services or linked accounts)."""
         now = datetime.now(UTC)
@@ -336,6 +338,8 @@ class AwsCostExplorerService:
             return [d.get("Value", "") for d in dimension_values if d.get("Value")]
         except Exception as exc:
             logger.warning("aws_get_dimension_values_failed", dimension=dimension, error=str(exc))
+            if raise_errors:
+                raise
             return []
 
     async def get_tags(

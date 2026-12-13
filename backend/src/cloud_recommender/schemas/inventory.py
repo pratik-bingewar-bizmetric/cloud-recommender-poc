@@ -29,6 +29,9 @@ class HierarchyNode(BaseModel):
         "gcp_organization",
         "gcp_folder",
         "gcp_project",
+        "aws_organization",
+        "aws_account",
+        "aws_region",
     ] = Field(..., description="Provider-specific hierarchy level.")
     parent_id: str | None = Field(default=None, description="Parent scope node identifier.")
     state_or_status: str = Field(default="Active", description="Lifecycle state of the scope.")
@@ -158,6 +161,30 @@ class TechnicalDebtItem(BaseModel):
     )
 
 
+class CostEvidence(BaseModel):
+    """What the cost figures of an analysis are actually based on (U6.3).
+
+    Arithmetic validity is not evidence: a total is only an estimate when every priced resource has a
+    mapped price and usage quantity, and it is unavailable (null) while any resource is unpriced.
+    """
+
+    estimated_total: Annotated[Decimal, Field(max_digits=14, decimal_places=2)] | None = Field(
+        default=None, description="Complete catalog estimate; null while any resource is unpriced."
+    )
+    priced_subtotal: Annotated[Decimal, Field(max_digits=14, decimal_places=2)] | None = Field(
+        default=None, description="Sum of resources that have a cost estimate; null when none do."
+    )
+    priced_resource_count: int = Field(default=0)
+    unpriced_resource_count: int = Field(default=0)
+    unpriced_resource_types: list[str] = Field(default_factory=list)
+    pricing_sources: list[str] = Field(default_factory=list, description="Provider-specific sources actually used.")
+    verification: Literal["unavailable", "assumption_based", "partially_supported", "estimated"] = Field(
+        default="unavailable",
+        description="Never 'verified' from arithmetic alone: needs price, SKU mapping and usage quantity.",
+    )
+    notes: list[str] = Field(default_factory=list)
+
+
 class DiscoveredResource(BaseModel):
     """Normalized cloud resource record preserving native hierarchy and pricing provenance."""
 
@@ -258,9 +285,13 @@ class ScopeCostGroup(BaseModel):
     group_name: str = Field(
         ..., description="Resource Group name (Azure) or Service Domain / Folder (GCP)."
     )
-    group_type: Literal["azure_resource_group", "gcp_service_domain", "gcp_folder"] = Field(
-        ..., description="Provider-accurate grouping type."
-    )
+    group_type: Literal[
+        "azure_resource_group",
+        "gcp_service_domain",
+        "gcp_folder",
+        "aws_region_group",
+        "aws_service_domain",
+    ] = Field(..., description="Provider-accurate grouping type.")
     location: str = Field(default="global", description="Primary location of the group.")
     resource_count: int = Field(default=0, ge=0, description="Total resources in this group.")
     verified_monthly_subtotal: Annotated[Decimal, Field(max_digits=12, decimal_places=2)] = Field(
@@ -419,7 +450,7 @@ class SubscriptionOrProjectAnalysis(BaseModel):
     provider: CloudProvider
     scope_id: str
     scope_name: str
-    scope_type: Literal["azure_subscription", "gcp_project"]
+    scope_type: Literal["azure_subscription", "gcp_project", "aws_account"]
     tenant_or_org_id: str | None = None
     hierarchy_nodes: list[HierarchyNode] = Field(default_factory=list)
     data_source: Literal["live_authenticated", "ai_proposed", "mock_fixture"]
@@ -444,6 +475,9 @@ class SubscriptionOrProjectAnalysis(BaseModel):
         description="Renderable Mermaid diagram generated from discovered hierarchy and relationships.",
     )
     recommendations: list[SubscriptionRecommendation] = Field(default_factory=list)
+    cost_evidence: CostEvidence | None = Field(
+        default=None, description="Basis of the cost figures (U6.3); null for providers not yet migrated."
+    )
     total_potential_monthly_savings: Annotated[Decimal, Field(max_digits=12, decimal_places=2)] = (
         Field(
             default=Decimal("0.00"),
