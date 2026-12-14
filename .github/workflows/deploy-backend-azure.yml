@@ -95,7 +95,7 @@ jobs:
 
           backend_dir = Path("backend").resolve()
           out_zip = Path("${{ env.ARTIFACT_NAME }}").resolve()
-          include_files = ["alembic.ini", "pyproject.toml", "requirements.txt", "startup.sh", "README.md"]
+          include_files = ["alembic.ini", "pyproject.toml", "requirements.txt", "requirements.lock.txt", "startup.sh", "README.md"]
           include_dirs = ["src", "alembic"]
           exclude_names = {"__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".DS_Store"}
 
