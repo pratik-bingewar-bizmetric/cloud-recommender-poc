@@ -62,7 +62,9 @@ def prod_kwargs(**overrides: Any) -> dict[str, Any]:
     """Return a fully valid production configuration, with optional overrides."""
     base: dict[str, Any] = {
         "app_env": "production",
+        "allow_demo_fixtures": False,
         "catalog_offline_mode": True,
+        "database_url": "postgresql+asyncpg://finops:TestStrongPass123!@pgdb.example.internal:5432/finops",
         **PRODUCTION_SECURITY,
     }
     base.update(overrides)
