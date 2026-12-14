@@ -4,6 +4,8 @@ name: Deploy Backend to Azure App Service
 # 1. Azure OIDC Federated Credential + Website Contributor on wa-unified-cloud-finops
 # 2. Key Vault secrets & Managed Identity (get, list) on akv-deaccelerator-dev
 # 3. Azure PostgreSQL database & Alembic + sanitized SQL migration
+#
+# Single Deployment Branch: main (both backend/ and frontend/ deploy from main).
 
 on:
   workflow_dispatch:
@@ -12,6 +14,18 @@ on:
         description: "Confirm Key Vault, PostgreSQL, and App Settings are ready (type DEPLOY)"
         required: true
         default: "HOLD"
+      app_version:
+        description: "Application release version being deployed"
+        required: true
+        default: "1.0.0-phase1"
+      coordinated_frontend_confirmed:
+        description: "Confirm coordinated frontend release from main if API contracts changed"
+        required: true
+        default: "true"
+        type: choice
+        options:
+          - "true"
+          - "false"
 
 permissions:
   id-token: write
@@ -26,6 +40,7 @@ env:
   AZURE_WEBAPP_NAME: wa-unified-cloud-finops
   AZURE_WEBAPP_URL: https://wa-unified-cloud-finops-h8dkabdpabbdasam.centralindia-01.azurewebsites.net
   ARTIFACT_NAME: wa-unified-cloud-finops-phase1-v1.0.0.zip
+  DEPLOY_BRANCH: main
 
 jobs:
   deploy-backend:
@@ -35,29 +50,47 @@ jobs:
     timeout-minutes: 20
 
     steps:
-      - name: Verify IT authorization and release branch
+      - name: Verify IT authorization, deployment branch, and API coordination
         run: |
           if [ "${{ github.event.inputs.confirm_prerequisites }}" != "DEPLOY" ]; then
             echo "Deployment aborted: confirm_prerequisites must be set to DEPLOY."
             exit 1
           fi
-          if [ "${{ github.ref_name }}" != "release/phase-1-v1.0.0" ]; then
-            echo "Deployment aborted: workflow must run from release/phase-1-v1.0.0 (got ${{ github.ref_name }})."
+          if [ "${{ github.ref_name }}" != "${{ env.DEPLOY_BRANCH }}" ]; then
+            echo "Deployment aborted: production deployment is restricted to ${{ env.DEPLOY_BRANCH }} (got ${{ github.ref_name }})."
+            exit 1
+          fi
+          if [ "${{ github.event.inputs.coordinated_frontend_confirmed }}" != "true" ]; then
+            echo "Deployment aborted: coordinated frontend confirmation is required."
             exit 1
           fi
 
-      - name: Check out release branch
+      - name: Check out main branch
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Inspect component-specific changes
+        id: changes
+        run: |
+          CHANGED=$(git diff --name-only HEAD~1 HEAD 2>/dev/null || echo "backend/")
+          BACKEND_CHANGED=$(echo "$CHANGED" | grep -E '^backend/' || true)
+          CONTRACT_CHANGED=$(echo "$CHANGED" | grep -E '^backend/src/.*/(schemas|api/routes)/' || true)
+          echo "backend_changed=$([ -n "$BACKEND_CHANGED" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "contract_changed=$([ -n "$CONTRACT_CHANGED" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "Changed files in latest commit:"
+          echo "$CHANGED"
 
       - name: Set up Python 3.12
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
-      - name: Build clean backend deployment ZIP
+      - name: Build clean backend deployment ZIP and record metadata
+        id: package
         run: |
           python - << 'EOF'
-          import hashlib, zipfile
+          import datetime, hashlib, os, zipfile
           from pathlib import Path
 
           backend_dir = Path("backend").resolve()
@@ -86,7 +119,14 @@ jobs:
                       count += 1
 
           data = out_zip.read_bytes()
-          print(f"ZIP_FILES={count} ZIP_BYTES={len(data)} ZIP_SHA256={hashlib.sha256(data).hexdigest()}")
+          sha256 = hashlib.sha256(data).hexdigest()
+          ts = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+              fh.write(f"sha256={sha256}\n")
+              fh.write(f"bytes={len(data)}\n")
+              fh.write(f"files={count}\n")
+              fh.write(f"timestamp_utc={ts}\n")
+          print(f"ZIP_FILES={count} ZIP_BYTES={len(data)} ZIP_SHA256={sha256} TIMESTAMP_UTC={ts}")
           EOF
 
       - name: Azure OIDC Login
@@ -114,3 +154,18 @@ jobs:
           done
           echo "Health check failed after 120s."
           exit 1
+
+      - name: Record deployment audit summary
+        if: always()
+        run: |
+          {
+            echo "### Backend Production Deployment Audit"
+            echo "- **Branch:** \`${{ github.ref_name }}\`"
+            echo "- **Commit SHA:** \`${{ github.sha }}\`"
+            echo "- **Application Version:** \`${{ github.event.inputs.app_version }}\`"
+            echo "- **Deployment Timestamp (UTC):** \`${{ steps.package.outputs.timestamp_utc }}\`"
+            echo "- **Artifact:** \`${{ env.ARTIFACT_NAME }}\` (${{ steps.package.outputs.bytes }} bytes, ${{ steps.package.outputs.files }} files)"
+            echo "- **Artifact SHA-256:** \`${{ steps.package.outputs.sha256 }}\`"
+            echo "- **Backend Changed in HEAD:** \`${{ steps.changes.outputs.backend_changed }}\`"
+            echo "- **API Contract Changed in HEAD:** \`${{ steps.changes.outputs.contract_changed }}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
