@@ -39,6 +39,7 @@ import {
 import { DatabricksAiOptimizationSection } from "@/components/DatabricksAiOptimizationSection";
 import { DatabricksOptimizationRoadmapSection } from "@/components/DatabricksOptimizationRoadmapSection";
 import { DatabricksJobDetailsModal } from "@/components/DatabricksJobDetailsModal";
+import { DatabricksConnectionModal } from "@/components/DatabricksConnectionModal";
 import { dateInputToMs } from "@/lib/finopsProvenance";
 import type { ConnectionView } from "@/lib/connectionState";
 import { formatUpdatedAt } from "@/lib/refreshScheduler";
@@ -74,6 +75,8 @@ import {
   X,
   Lock,
   Coins,
+  KeyRound,
+  Plus,
 } from "lucide-react";
 
 interface DatabricksWorkspaceDetailViewProps {
@@ -112,6 +115,8 @@ export const DatabricksWorkspaceDetailView: React.FC<DatabricksWorkspaceDetailVi
 }) => {
   const [currentTab, setCurrentTab] = useState<DatabricksModuleId>(activeModuleId);
   const [filterQuery, setFilterQuery] = useState<string>("");
+  const [connModalOpen, setConnModalOpen] = useState<boolean>(false);
+  const [connModalMode, setConnModalMode] = useState<"create" | "edit">("edit");
 
   // Resource Detail Slide-Over Drawer
   const [drawerResource, setDrawerResource] = useState<DiscoveredResourceItem | null>(null);
@@ -664,6 +669,12 @@ export const DatabricksWorkspaceDetailView: React.FC<DatabricksWorkspaceDetailVi
                 >
                   {statusBadgeInfo.label}
                 </span>
+                <span
+                  className="px-2 py-0.5 rounded-full text-[10px] font-semibold border bg-indigo-50 text-indigo-700 border-indigo-200"
+                  title={`Authentication method: ${connection.auth_method}`}
+                >
+                  {connection.auth_method === "pat" ? "PAT" : "CLI OAuth"}
+                </span>
                 {view?.stale && (
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold border bg-amber-50 text-amber-800 border-amber-300" title="The latest refresh failed; showing the last successful data">
                     Stale
@@ -730,6 +741,28 @@ export const DatabricksWorkspaceDetailView: React.FC<DatabricksWorkspaceDetailVi
               </select>
             )}
             <button
+              type="button"
+              onClick={() => {
+                setConnModalMode("edit");
+                setConnModalOpen(true);
+              }}
+              className="px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition"
+            >
+              <KeyRound className="w-3.5 h-3.5 text-indigo-600" />
+              <span>Edit Credentials</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setConnModalMode("create");
+                setConnModalOpen(true);
+              }}
+              className="px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition"
+            >
+              <Plus className="w-3.5 h-3.5 text-blue-600" />
+              <span>Add Workspace</span>
+            </button>
+            <button
               onClick={onRefresh}
               disabled={isLoading}
               className="px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition disabled:opacity-50"
@@ -739,6 +772,23 @@ export const DatabricksWorkspaceDetailView: React.FC<DatabricksWorkspaceDetailVi
             </button>
           </div>
         </div>
+        <DatabricksConnectionModal
+          isOpen={connModalOpen}
+          mode={connModalMode}
+          existingConnection={connection}
+          onClose={() => setConnModalOpen(false)}
+          onSaved={(saved) => {
+            if (connModalMode === "create" && onSelectScope && activeScope) {
+              onSelectScope({
+                ...activeScope,
+                workspace_id: saved.workspace_id,
+                workspace_name: saved.workspace_name,
+                workspace_url: saved.workspace_url,
+              });
+            }
+            onRefresh();
+          }}
+        />
         {isAuthOrConnectionFailed && (
           <div className="mt-4 p-3 rounded-lg border border-rose-200 bg-rose-50/70 text-xs text-rose-900 flex items-start gap-2.5">
             <ShieldAlert className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />

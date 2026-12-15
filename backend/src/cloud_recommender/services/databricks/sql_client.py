@@ -176,6 +176,7 @@ class DatabricksSqlService:
         profile: str | None = None,
         client_id: str | None = None,
         client_secret: str | None = None,
+        token: str | None = None,
     ) -> None:
         self.settings = settings or get_settings()
         self.auth_service = auth_service or DatabricksAuthService(settings=self.settings)
@@ -206,6 +207,7 @@ class DatabricksSqlService:
         self.profile = profile or self.settings.databricks_profile
         self.client_id = client_id or self.settings.databricks_client_id
         self.client_secret = client_secret or self.settings.databricks_client_secret
+        self.token = token
         self._consumed_tokens: set[str] = set()
         self._inflight_tokens: set[str] = set()
         self._token_lock = threading.Lock()
@@ -232,6 +234,7 @@ class DatabricksSqlService:
             client_secret=self.client_secret,
             auth_type=self.auth_type,
             environment=self.settings.app_env,
+            token=self.token,
         )
 
     def check_warehouse_status(self) -> WarehouseHealthResult:

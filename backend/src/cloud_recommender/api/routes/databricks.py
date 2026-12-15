@@ -5,11 +5,15 @@ from typing import Annotated, Any
 import structlog
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
+from cloud_recommender.core.auth import AuthenticatedUser, get_current_user, owner_key_for
 from cloud_recommender.schemas.databricks import (
     DatabricksCategoryPageResponse,
     DatabricksConnectionHealthResponse,
     DatabricksConnectionResponse,
+    DatabricksConnectionTestRequest,
     DatabricksConnectionTestResponse,
+    DatabricksConnectionUpsertRequest,
+    DatabricksCredentialUpdateRequest,
     DatabricksWorkspaceDiscoveryResponse,
     LiveQueryHistoryResponse,
     SystemTablesMetadataResponse,
@@ -59,6 +63,15 @@ def get_workspace_service() -> DatabricksWorkspaceService:
     return DatabricksWorkspaceService()
 
 
+def _split_owner(user: AuthenticatedUser) -> tuple[str, str, str]:
+    key = owner_key_for(user)
+    if ":" in key:
+        tid, oid = key.split(":", 1)
+    else:
+        tid, oid = (user.tid or "default"), (user.oid or user.sub)
+    return tid, oid, key
+
+
 @router.get(
     "/connections",
     response_model=list[DatabricksConnectionResponse],
@@ -67,9 +80,71 @@ def get_workspace_service() -> DatabricksWorkspaceService:
 )
 async def list_databricks_connections(
     service: Annotated[DatabricksWorkspaceService, Depends(get_workspace_service)],
+    current_user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> list[DatabricksConnectionResponse]:
     """List all registered Databricks workspaces."""
+    owner_tid, owner_oid, _ = _split_owner(current_user)
+    await service.sync_from_db(owner_tid, owner_oid)
     return service.list_connections()
+
+
+@router.post(
+    "/connections/test",
+    response_model=DatabricksConnectionTestResponse,
+    summary="Test Databricks Connection Payload (CLI OAuth or PAT)",
+    description="Validates CLI OAuth or Personal Access Token credentials without persisting secrets or starting billable compute.",
+)
+async def test_databricks_connection_payload(
+    request: DatabricksConnectionTestRequest,
+    service: Annotated[DatabricksWorkspaceService, Depends(get_workspace_service)],
+    current_user: Annotated[AuthenticatedUser, Depends(get_current_user)],
+) -> DatabricksConnectionTestResponse:
+    """Test a Databricks workspace connection payload using CLI OAuth or PAT."""
+    _, _, key = _split_owner(current_user)
+    return await service.test_connection_payload(request, key)
+
+
+@router.post(
+    "/connections",
+    response_model=DatabricksConnectionResponse,
+    summary="Save Databricks Workspace Connection",
+    description="Creates or updates a Databricks workspace connection with encrypted PAT storage or CLI OAuth configuration.",
+)
+async def save_databricks_connection(
+    request: DatabricksConnectionUpsertRequest,
+    service: Annotated[DatabricksWorkspaceService, Depends(get_workspace_service)],
+    current_user: Annotated[AuthenticatedUser, Depends(get_current_user)],
+) -> DatabricksConnectionResponse:
+    """Save or update a Databricks workspace connection."""
+    owner_tid, owner_oid, key = _split_owner(current_user)
+    try:
+        return await service.save_connection_payload(request, owner_tid, owner_oid, key)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+
+@router.put(
+    "/connections/{connection_id}/credentials",
+    response_model=DatabricksConnectionResponse,
+    summary="Update Databricks Connection Credentials or Auth Method",
+    description="Replaces the stored PAT or switches between CLI OAuth and PAT while preserving connection ID and historical data.",
+)
+async def update_databricks_credentials(
+    connection_id: str,
+    request: DatabricksCredentialUpdateRequest,
+    service: Annotated[DatabricksWorkspaceService, Depends(get_workspace_service)],
+    current_user: Annotated[AuthenticatedUser, Depends(get_current_user)],
+) -> DatabricksConnectionResponse:
+    """Replace PAT or switch auth method on an existing Databricks connection."""
+    owner_tid, owner_oid, key = _split_owner(current_user)
+    try:
+        return await service.update_connection_credentials(
+            connection_id, request, owner_tid, owner_oid, key
+        )
+    except LookupError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
 
 @router.get(
@@ -81,8 +156,11 @@ async def list_databricks_connections(
 async def get_databricks_connection(
     connection_id: str,
     service: Annotated[DatabricksWorkspaceService, Depends(get_workspace_service)],
+    current_user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> DatabricksConnectionResponse:
     """Retrieve connection metadata by connection_id."""
+    owner_tid, owner_oid, _ = _split_owner(current_user)
+    await service.sync_from_db(owner_tid, owner_oid)
     conn = service.get_connection(connection_id)
     if not conn:
         raise HTTPException(
@@ -101,8 +179,11 @@ async def get_databricks_connection(
 async def test_databricks_connection(
     connection_id: str,
     service: Annotated[DatabricksWorkspaceService, Depends(get_workspace_service)],
+    current_user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> DatabricksConnectionTestResponse:
     """Validate live connectivity and authentication without exposing credentials."""
+    owner_tid, owner_oid, _ = _split_owner(current_user)
+    await service.sync_from_db(owner_tid, owner_oid)
     return await service.test_connection(connection_id)
 
 
@@ -115,8 +196,11 @@ async def test_databricks_connection(
 async def get_workspace_discovery(
     connection_id: str,
     service: Annotated[DatabricksWorkspaceService, Depends(get_workspace_service)],
+    current_user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> DatabricksWorkspaceDiscoveryResponse:
     """Retrieve cached discovery snapshot for the workspace."""
+    owner_tid, owner_oid, _ = _split_owner(current_user)
+    await service.sync_from_db(owner_tid, owner_oid)
     return await service.get_or_discover_workspace(connection_id, force_refresh=False)
 
 
@@ -129,8 +213,11 @@ async def get_workspace_discovery(
 async def refresh_workspace_discovery(
     connection_id: str,
     service: Annotated[DatabricksWorkspaceService, Depends(get_workspace_service)],
+    current_user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> DatabricksWorkspaceDiscoveryResponse:
     """Execute live authenticated discovery across all categories."""
+    owner_tid, owner_oid, _ = _split_owner(current_user)
+    await service.sync_from_db(owner_tid, owner_oid)
     return await service.get_or_discover_workspace(connection_id, force_refresh=True)
 
 
@@ -143,8 +230,11 @@ async def refresh_workspace_discovery(
 async def get_workspace_health(
     connection_id: str,
     service: Annotated[DatabricksWorkspaceService, Depends(get_workspace_service)],
+    current_user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> DatabricksConnectionHealthResponse:
     """Fetch health and permission status breakdown."""
+    owner_tid, owner_oid, _ = _split_owner(current_user)
+    await service.sync_from_db(owner_tid, owner_oid)
     get_refresher().touch(connection_id)
     return await service.get_health(connection_id)
 

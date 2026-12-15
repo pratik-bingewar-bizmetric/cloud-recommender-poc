@@ -625,6 +625,43 @@ export async function testDatabricksConnection(
   return handleResponse<import("@/types").DatabricksConnectionTestResponse>(res);
 }
 
+export async function testDatabricksConnectionPayload(
+  payload: import("@/types").DatabricksConnectionTestPayload
+): Promise<import("@/types").DatabricksConnectionTestResponse> {
+  const res = await appFetch(`${API_BASE_URL}/databricks/connections/test`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  return handleResponse<import("@/types").DatabricksConnectionTestResponse>(res);
+}
+
+export async function saveDatabricksConnection(
+  payload: import("@/types").DatabricksConnectionUpsertPayload
+): Promise<import("@/types").DatabricksConnection> {
+  const res = await appFetch(`${API_BASE_URL}/databricks/connections`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  return handleResponse<import("@/types").DatabricksConnection>(res);
+}
+
+export async function updateDatabricksCredentials(
+  connectionId: string,
+  payload: import("@/types").DatabricksCredentialUpdatePayload
+): Promise<import("@/types").DatabricksConnection> {
+  const res = await appFetch(
+    `${API_BASE_URL}/databricks/connections/${encodeURIComponent(connectionId)}/credentials`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }
+  );
+  return handleResponse<import("@/types").DatabricksConnection>(res);
+}
+
 export async function getWorkspaceDiscovery(
   connectionId: string
 ): Promise<import("@/types").DatabricksWorkspaceDiscovery> {

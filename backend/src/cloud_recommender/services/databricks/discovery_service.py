@@ -261,6 +261,7 @@ class DatabricksDiscoveryService:
         client_secret: str | None = None,
         auth_type: str | None = None,
         environment: str | None = None,
+        token: str | None = None,
     ) -> tuple[WorkspaceClient | None, str | None, Exception | None]:
         """Initialize an authenticated WorkspaceClient, returning (client, scrubbed_error, raw_exc)."""
         try:
@@ -272,6 +273,7 @@ class DatabricksDiscoveryService:
                 client_secret=client_secret,
                 auth_type=auth_type,
                 environment=environment,
+                token=token,
             )
             client = client_res[0] if isinstance(client_res, tuple) else client_res
             return client, None, None
@@ -446,6 +448,8 @@ class DatabricksDiscoveryService:
         client_id: str | None = None,
         client_secret: str | None = None,
         environment: str | None = None,
+        auth_type: str | None = None,
+        token: str | None = None,
     ) -> DatabricksWorkspaceDiscoveryResponse:
         """Run the (blocking) SDK discovery in a worker thread so the event loop stays responsive."""
         return await asyncio.to_thread(
@@ -459,6 +463,8 @@ class DatabricksDiscoveryService:
             client_id=client_id,
             client_secret=client_secret,
             environment=environment,
+            auth_type=auth_type,
+            token=token,
         )
 
     def _discover_workspace_sync(
@@ -472,6 +478,8 @@ class DatabricksDiscoveryService:
         client_id: str | None = None,
         client_secret: str | None = None,
         environment: str | None = None,
+        auth_type: str | None = None,
+        token: str | None = None,
     ) -> DatabricksWorkspaceDiscoveryResponse:
         """Execute independent category discovery against a Databricks workspace."""
         now = datetime.now(UTC)
@@ -481,7 +489,9 @@ class DatabricksDiscoveryService:
             profile=profile,
             client_id=client_id,
             client_secret=client_secret,
+            auth_type=auth_type,
             environment=environment,
+            token=token,
         )
 
         categories: dict[str, CategoryDiscoveryResult] = {}

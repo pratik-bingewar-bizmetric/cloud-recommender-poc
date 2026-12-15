@@ -443,6 +443,7 @@ class DatabricksAuthService:
         client_secret: str | None = None,
         auth_type: str | None = None,
         environment: str | None = None,
+        token: str | None = None,
     ) -> WorkspaceClient:
         """Instantiate an official Databricks WorkspaceClient using explicit environment separation.
 
@@ -535,6 +536,21 @@ class DatabricksAuthService:
             .strip()
             .lower()
         )
+
+        # Priority 0: Explicit Personal Access Token (PAT) — strict, no CLI fallback
+        if configured_auth == "pat":
+            clean_token = (token or "").strip()
+            if not clean_token:
+                raise DatabricksAuthError(
+                    "Databricks Personal Access Token (PAT) is required when auth_type='pat'; "
+                    "refusing fallback to CLI credentials."
+                )
+            logger.info("databricks_auth_using_pat", host=host_clean, cloud=cloud_norm)
+            return WorkspaceClient(
+                host=host_clean,
+                token=clean_token,
+                auth_type="pat",
+            )
 
         # Priority 1: Production Mode or explicit OAuth M2M SP requested (Enforced across all clouds)
         if is_production or configured_auth in ("oauth", "oauth-m2m"):
@@ -684,6 +700,7 @@ class DatabricksAuthService:
         client_secret: str | None = None,
         auth_type: str | None = None,
         environment: str | None = None,
+        token: str | None = None,
     ) -> tuple[bool, str, str | None]:
         """Validate live connectivity and authentication against the workspace.
 
@@ -699,6 +716,7 @@ class DatabricksAuthService:
                 client_secret=client_secret,
                 auth_type=auth_type,
                 environment=environment,
+                token=token,
             )
             me = client.current_user.me()
             username = me.user_name or me.display_name or "authenticated_user"

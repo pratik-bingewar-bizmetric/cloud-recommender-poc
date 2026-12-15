@@ -88,6 +88,9 @@ def _uuid(value: str) -> uuid.UUID | None:
         return None
 
 
+CLOUD_INFRA_PROVIDERS: tuple[str, ...] = ("aws", "azure", "gcp")
+
+
 class SqlConnectionRepository:
     """PostgreSQL implementation; each call commits its own transaction."""
 
@@ -96,7 +99,11 @@ class SqlConnectionRepository:
 
     def _owned(self, owner_key: str) -> tuple[Any, ...]:
         tid, oid = split_owner(owner_key)
-        return (CloudConnectionModel.owner_tid == tid, CloudConnectionModel.owner_oid == oid)
+        return (
+            CloudConnectionModel.owner_tid == tid,
+            CloudConnectionModel.owner_oid == oid,
+            CloudConnectionModel.provider.in_(CLOUD_INFRA_PROVIDERS),
+        )
 
     async def add(self, record: StoredConnection) -> StoredConnection:
         tid, oid = split_owner(record.owner_key)
@@ -215,13 +222,25 @@ class InMemoryConnectionRepository:
 
     async def get(self, owner_key: str, connection_id: str) -> StoredConnection | None:
         row = self._rows.get(connection_id)
-        return replace(row) if row and row.owner_key == owner_key else None
+        return (
+            replace(row)
+            if row and row.owner_key == owner_key and row.provider in CLOUD_INFRA_PROVIDERS
+            else None
+        )
 
     async def list(self, owner_key: str) -> list[StoredConnection]:
-        return [replace(r) for r in self._rows.values() if r.owner_key == owner_key]
+        return [
+            replace(r)
+            for r in self._rows.values()
+            if r.owner_key == owner_key and r.provider in CLOUD_INFRA_PROVIDERS
+        ]
 
     async def count(self, owner_key: str) -> int:
-        return sum(1 for r in self._rows.values() if r.owner_key == owner_key)
+        return sum(
+            1
+            for r in self._rows.values()
+            if r.owner_key == owner_key and r.provider in CLOUD_INFRA_PROVIDERS
+        )
 
     async def update(self, record: StoredConnection) -> StoredConnection:
         current = self._rows.get(record.id)

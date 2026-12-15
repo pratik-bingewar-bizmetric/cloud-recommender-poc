@@ -113,11 +113,20 @@ class BillingIngestionService:
             return self.sql_service
 
         if not conn:
-            return self.sql_service
-        if conn.workspace_id == self.sql_service.workspace_id and conn.warehouse_id == self.sql_service.warehouse_id:
+            if self._explicit_sql_service:
+                return self.sql_service
+            raise ValueError(f"Unknown Databricks workspace '{workspace_id}'.")
+        if (
+            conn.workspace_id == self.sql_service.workspace_id
+            and conn.warehouse_id
+            and conn.warehouse_id == self.sql_service.warehouse_id
+        ):
             return self.sql_service
 
+        conn_cloud = conn.cloud.value if hasattr(conn.cloud, "value") else str(conn.cloud)
         wh_id = conn.warehouse_id
+        if conn_cloud == "aws" and wh_id == "05ed10a52697a344":
+            wh_id = None
         if not wh_id:
             try:
                 warehouses = self.workspace_service.list_warehouses(conn.connection_id)
@@ -126,15 +135,21 @@ class BillingIngestionService:
             except Exception:
                 wh_id = None
 
-        conn_cloud = conn.cloud.value if hasattr(conn.cloud, "value") else str(conn.cloud)
+        raw_conn = self.workspace_service._resolve_raw_connection(conn.connection_id)
+        resolved_auth, pat_token = (
+            self.workspace_service._resolve_auth_args(raw_conn)
+            if raw_conn
+            else (None, None)
+        )
         return DatabricksSqlService(
             settings=self.settings,
             host=conn.workspace_url,
             warehouse_id=wh_id or "",
             workspace_id=conn.workspace_id,
             cloud=conn_cloud,
-            auth_type="cli" if conn_cloud != "azure" and conn.profile_name else None,
+            auth_type=resolved_auth or ("cli" if conn_cloud != "azure" and conn.profile_name else None),
             profile=conn.profile_name,
+            token=pat_token,
         )
 
     # ------------------------------------------------------------------ pricing
@@ -152,11 +167,6 @@ class BillingIngestionService:
         record.price_tier = None
         record.cost_basis = CostBasis.METERED_USAGE
         record.match_status = MatchStatus.NO_PRICE
-
-        if record.usage_unit.upper() != "DBU":
-            # Strict unit separation: never apply a DBU rate to non-DBU units
-            record.match_status = MatchStatus.UNIT_MISMATCH
-            return
 
         ts = parse_timestamp(record.usage_start_time) or parse_timestamp(record.usage_date)
         if ts is None:
