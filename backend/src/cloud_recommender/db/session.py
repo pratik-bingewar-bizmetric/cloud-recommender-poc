@@ -1,6 +1,7 @@
 """SQLAlchemy 2.0 asynchronous database engine and session factory."""
 
 import asyncio
+import ssl
 from collections.abc import AsyncGenerator
 from typing import Any
 
@@ -41,7 +42,13 @@ def get_engine() -> AsyncEngine:
             settings.db_ssl_mode in ("require", "verify-ca", "verify-full")
             and "ssl=" not in settings.database_url
         ):
-            connect_args["ssl"] = "require"
+            if settings.db_ssl_mode in ("verify-ca", "verify-full"):
+                ssl_ctx = ssl.create_default_context()
+                ssl_ctx.verify_mode = ssl.CERT_REQUIRED
+                ssl_ctx.check_hostname = settings.db_ssl_mode == "verify-full"
+                connect_args["ssl"] = ssl_ctx
+            else:
+                connect_args["ssl"] = "require"
 
         _engine = create_async_engine(
             settings.database_url,
@@ -106,13 +113,11 @@ async def check_db_health(timeout_seconds: float = 2.0) -> dict[str, Any]:
     except Exception as exc:
         logger.warning(
             "database_readiness_probe_failed",
-            error=str(exc),
-            url_host=engine.url.host,
+            error_type=type(exc).__name__,
         )
         return {
             "status": "disconnected",
-            "error": str(exc),
-            "target": f"{engine.url.drivername}://{engine.url.host}:{engine.url.port}/{engine.url.database}",
+            "error": "database_unreachable",
             "configured_env": settings.app_env,
         }
 
