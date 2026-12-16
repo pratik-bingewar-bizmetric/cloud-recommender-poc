@@ -338,7 +338,7 @@ class ConnectionManager:
             raise AzureCredentialError(
                 "cli_scope", "The Azure CLI method supports Azure Resource Manager only."
             )
-        return acquire_cli_token()
+        return acquire_cli_token(tenant_id=tenant_id)
 
     # ----------------------------------------------------------------- validation
 
@@ -869,18 +869,27 @@ class ConnectionManager:
                 )
             saved = await self._repo.update(record)
             return self._view(saved)
+        target_method = req.auth_method or record.auth_method
+        if target_method == AUTH_CLI and self._settings.is_production():
+            raise _err(
+                403,
+                "CLI_DISABLED_IN_PRODUCTION",
+                "Azure CLI authentication is only available in local development.",
+            )
         client_id = record.credential_client_id
         if req.azure_client_id:
             client_id = require_guid(req.azure_client_id, "azure_client_id")
         new_secret = req.azure_client_secret.get_secret_value() if req.azure_client_secret else None
-        secret = new_secret if new_secret is not None else self._decrypt(record)
+        secret: str | None = None
+        if target_method == AUTH_SP:
+            secret = new_secret if new_secret is not None else self._decrypt(record)
         cfg = dict(record.integration_config)
         for key in ("databricks_workspace_url", "databricks_workspace_id", "fabric_workspace_id"):
             value = getattr(req, key)
             if value is not None:
                 cfg[key] = value or None
         validation = await self._validate(
-            record.auth_method,
+            target_method,
             record.credential_tenant_id,
             client_id,
             secret,
@@ -890,10 +899,11 @@ class ConnectionManager:
             cfg.get("fabric_workspace_id"),
         )
         validation.pop("token")
-        if new_secret is not None:
+        if target_method == AUTH_SP and new_secret is not None:
             record.secret_ciphertext, record.secret_kid = self._cipher().encrypt(
                 new_secret, record.id, owner_key
             )
+        record.auth_method = target_method
         record.credential_client_id = client_id
         record.integration_config = cfg
         if req.name:

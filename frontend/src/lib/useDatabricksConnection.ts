@@ -59,7 +59,8 @@ export interface DatabricksConnectionHandle {
  * - A failed refresh keeps the last good data but marks it stale via `view.stale`.
  */
 export const useDatabricksConnection = (
-  workspaceIdOrConnectionId: string | null | undefined
+  workspaceIdOrConnectionId: string | null | undefined,
+  enabled = true
 ): DatabricksConnectionHandle => {
   const [connections, setConnections] = useState<DatabricksConnection[]>([]);
   const [registryLoaded, setRegistryLoaded] = useState(false);
@@ -81,6 +82,8 @@ export const useDatabricksConnection = (
   const forceRef = useRef(false);
   const idRef = useRef<string | null>(null);
   idRef.current = connectionId;
+  const loadGenRef = useRef(0);
+  const pendingWorkspaceRunRef = useRef(false);
 
   const controller = useMemo(
     () =>
@@ -107,8 +110,16 @@ export const useDatabricksConnection = (
             }
             throw err;
           } finally {
-            setLoading(false);
-            setIsRefreshing(false);
+            if (idRef.current === id) {
+              setLoading(false);
+              setIsRefreshing(false);
+            }
+            if (pendingWorkspaceRunRef.current) {
+              pendingWorkspaceRunRef.current = false;
+              queueMicrotask(() => {
+                if (idRef.current) void controller.run();
+              });
+            }
           }
         },
         { staleAfterMs: OPERATIONAL_REFRESH_MS * 3 }
@@ -116,18 +127,23 @@ export const useDatabricksConnection = (
     []
   );
 
-  // Registry (slow-changing): on mount and on the metadata interval
+  // Registry (slow-changing): on mount/auth and on the metadata interval
   useEffect(() => {
+    if (!enabled) {
+      setLoading(true);
+      return;
+    }
     let alive = true;
+    const gen = ++loadGenRef.current;
     const load = async () => {
       try {
         const conns = await listDatabricksConnections();
-        if (alive) {
+        if (alive && gen === loadGenRef.current) {
           setConnections(conns);
           setRegistryLoaded(true);
         }
       } catch (err) {
-        if (alive) {
+        if (alive && gen === loadGenRef.current) {
           setError(err instanceof Error ? err.message : "Databricks connection registry unavailable.");
           setRegistryLoaded(true);
           setLoading(false);
@@ -140,7 +156,7 @@ export const useDatabricksConnection = (
       alive = false;
       clearInterval(t);
     };
-  }, []);
+  }, [enabled]);
 
   // Workspace change: clear previous workspace data, then fetch immediately
   useEffect(() => {
@@ -148,13 +164,21 @@ export const useDatabricksConnection = (
     setDiscovery(null);
     setError(null);
     setLastSuccessAt(null);
+    if (!enabled || !registryLoaded) {
+      setLoading(true);
+      return;
+    }
     if (connectionId) {
       setLoading(true);
-      void controller.run();
-    } else if (registryLoaded) {
+      void controller.run().then((ran) => {
+        if (!ran && idRef.current === connectionId) {
+          pendingWorkspaceRunRef.current = true;
+        }
+      });
+    } else {
       setLoading(false);
     }
-  }, [connectionId, registryLoaded, controller]);
+  }, [connectionId, registryLoaded, controller, enabled]);
 
   // Interval refresh (paused while the tab is hidden; refreshes on return)
   useEffect(() => {
@@ -182,11 +206,11 @@ export const useDatabricksConnection = (
     () =>
       deriveConnectionView({
         health,
-        loading: loading && !health,
+        loading: !enabled || !registryLoaded || (Boolean(connectionId) && loading && !health),
         requestError: error,
         notConfigured: registryLoaded && connections.length === 0,
       }),
-    [health, loading, error, registryLoaded, connections.length]
+    [enabled, registryLoaded, connectionId, health, loading, error, connections.length]
   );
 
   return { connections, connectionId, health, discovery, view, isRefreshing, lastSuccessAt, error, refresh };

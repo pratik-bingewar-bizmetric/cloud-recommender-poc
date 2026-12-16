@@ -278,6 +278,10 @@ class Settings(BaseSettings):
         default=None,
         description="Optional JSON array defining additional Databricks workspace registry entries",
     )
+    databricks_excluded_workspace_ids: str = Field(
+        default="7405608085231210",
+        description="Comma-separated Databricks workspace IDs excluded from active local listing, navigation, and discovery",
+    )
     databricks_auth_type: str = Field(
         default="azure-cli",
         description="Databricks authentication type: oauth, azure-cli, profile",

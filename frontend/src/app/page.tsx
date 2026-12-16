@@ -140,7 +140,7 @@ function HomeContent() {
   const [activeFinOpsModule, setActiveFinOpsModule] =
     useState<FinOpsModule>("overview");
   // Single source of truth for the selected workspace's connection state, health and inventory.
-  const dbx = useDatabricksConnection(activeCloudScope.workspace_id);
+  const dbx = useDatabricksConnection(activeCloudScope.workspace_id, authStatus === "authenticated");
   const databricksConnections = dbx.connections;
   const databricksHealth = dbx.health;
 
@@ -609,8 +609,8 @@ function HomeContent() {
     );
   }
 
-  // If no cloud account is actively connected, show the First-Screen Onboarding
-  if (!activeConnection) {
+  // If no cloud account is actively connected, show the First-Screen Onboarding (unless user opened Databricks/FinOps directly)
+  if (!activeConnection && activeView !== "finops" && activeView !== "databricks") {
     return (
       <div className="min-h-screen bg-background text-navy-900 flex flex-col">
         {/* Connection Onboarding Top Header */}
@@ -660,6 +660,16 @@ function HomeContent() {
             onConnectionSelected={async (conn) => {
               await switchConnection(conn);
               setActiveView("configuration");
+            }}
+            onDatabricksSelected={(ws) => {
+              updateCloudScope({
+                ...activeCloudScope,
+                workspace_id: ws.workspace_id,
+                workspace_name: ws.workspace_name,
+                workspace_url: ws.workspace_url,
+              });
+              setActiveFinOpsModule("overview");
+              setActiveView("finops");
             }}
           />
         </main>
@@ -1083,6 +1093,16 @@ function HomeContent() {
               onConnectionSelected={async (conn) => {
                 await switchConnection(conn);
                 setActiveView("configuration");
+              }}
+              onDatabricksSelected={(ws) => {
+                updateCloudScope({
+                  ...activeCloudScope,
+                  workspace_id: ws.workspace_id,
+                  workspace_name: ws.workspace_name,
+                  workspace_url: ws.workspace_url,
+                });
+                setActiveFinOpsModule("overview");
+                setActiveView("finops");
               }}
               onCancel={() => setActiveView("configuration")}
             />

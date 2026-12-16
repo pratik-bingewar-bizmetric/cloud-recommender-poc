@@ -861,6 +861,89 @@ class FinOpsAnalyticsService:
         month = max(r.usage_date for r in rows)[:7]
         return month, [r for r in rows if r.usage_date.startswith(month)]
 
+    def _filter_rows_by_period(
+        self,
+        rows: list[BillingUsageRecord],
+        period: str,
+    ) -> tuple[str, str, str, list[BillingUsageRecord], list[BillingUsageRecord]]:
+        """Filter usage rows strictly by the requested period without silent historical fallback.
+
+        Returns ``(start_date, end_date, latest_available_date, period_rows, prev_rows)``.
+        """
+        latest_date = max(r.usage_date for r in rows)
+        earliest_date = min(r.usage_date for r in rows)
+        today = datetime.now(UTC).date()
+        p = (period or "month").strip()
+        prev_start: str | None = None
+        prev_end: str | None = None
+
+        if ":" in p:
+            parts = [x.strip() for x in p.split(":", 1)]
+            if len(parts) != 2:
+                raise ValueError(f"Invalid custom period '{period}'. Expected YYYY-MM-DD:YYYY-MM-DD.")
+            s_dt = datetime.strptime(parts[0], "%Y-%m-%d").date()
+            e_dt = datetime.strptime(parts[1], "%Y-%m-%d").date()
+            if s_dt > e_dt:
+                raise ValueError(f"Invalid custom period '{period}': start date is after end date.")
+            start_str, end_str = s_dt.isoformat(), e_dt.isoformat()
+            span = (e_dt - s_dt).days + 1
+            prev_end_dt = s_dt - timedelta(days=1)
+            prev_start = (prev_end_dt - timedelta(days=span - 1)).isoformat()
+            prev_end = prev_end_dt.isoformat()
+        elif p == "all":
+            start_str, end_str = earliest_date, latest_date
+        elif p in ("7d", "14d", "30d", "90d"):
+            days = int(p[:-1])
+            s_dt = today - timedelta(days=days - 1)
+            start_str, end_str = s_dt.isoformat(), today.isoformat()
+            prev_end_dt = s_dt - timedelta(days=1)
+            prev_start = (prev_end_dt - timedelta(days=days - 1)).isoformat()
+            prev_end = prev_end_dt.isoformat()
+        elif p == "12m":
+            s_dt = today - timedelta(days=364)
+            start_str, end_str = s_dt.isoformat(), today.isoformat()
+            prev_end_dt = s_dt - timedelta(days=1)
+            prev_start = (prev_end_dt - timedelta(days=364)).isoformat()
+            prev_end = prev_end_dt.isoformat()
+        elif p == "last":
+            first_this = today.replace(day=1)
+            last_prev = first_this - timedelta(days=1)
+            first_prev = last_prev.replace(day=1)
+            start_str, end_str = first_prev.isoformat(), last_prev.isoformat()
+            prev_end_dt = first_prev - timedelta(days=1)
+            prev_start = prev_end_dt.replace(day=1).isoformat()
+            prev_end = prev_end_dt.isoformat()
+        elif p == "quarter":
+            q_month = ((today.month - 1) // 3) * 3 + 1
+            s_dt = today.replace(month=q_month, day=1)
+            start_str, end_str = s_dt.isoformat(), today.isoformat()
+            prev_end_dt = s_dt - timedelta(days=1)
+            pq_month = ((prev_end_dt.month - 1) // 3) * 3 + 1
+            prev_start = prev_end_dt.replace(month=pq_month, day=1).isoformat()
+            prev_end = prev_end_dt.isoformat()
+        elif p == "ytd":
+            s_dt = today.replace(month=1, day=1)
+            start_str, end_str = s_dt.isoformat(), today.isoformat()
+            try:
+                prev_start = s_dt.replace(year=s_dt.year - 1).isoformat()
+                prev_end = today.replace(year=today.year - 1).isoformat()
+            except ValueError:
+                prev_start = prev_end = None
+        else:  # "month" (MTD) or default
+            s_dt = today.replace(day=1)
+            start_str, end_str = s_dt.isoformat(), today.isoformat()
+            prev_end_dt = s_dt - timedelta(days=1)
+            prev_start = prev_end_dt.replace(day=1).isoformat()
+            prev_end = prev_end_dt.isoformat()
+
+        period_rows = [r for r in rows if start_str <= r.usage_date <= end_str]
+        prev_rows = (
+            [r for r in rows if prev_start <= r.usage_date <= prev_end]
+            if prev_start and prev_end
+            else []
+        )
+        return start_str, end_str, latest_date, period_rows, prev_rows
+
     def _budget(self) -> float | None:
         from cloud_recommender.core.config import get_settings
 
@@ -1218,18 +1301,70 @@ class FinOpsAnalyticsService:
                 provenance=provenance,
             )
 
-        month, month_rows = self._reference_month(rows)
-        prev_month_rows = [r for r in rows if r.usage_date[:7] < month]
-        total = self._sum_cost(month_rows)
-        ai_rows = [r for r in month_rows if self._is_ai(r)]
+        start_str, end_str, latest_date, period_rows, prev_rows = self._filter_rows_by_period(
+            rows, period
+        )
+        global_filters["period_start"] = start_str
+        global_filters["period_end"] = end_str
+        global_filters["latest_available_date"] = latest_date
         period_kwargs: dict[str, Any] = {
-            "period_start": min(r.usage_date for r in month_rows),
-            "period_end": max(r.usage_date for r in month_rows),
+            "period_start": start_str,
+            "period_end": end_str,
         }
-        caveat = "List-price basis (DBU x rate card). Excludes discounts, credits and Azure infrastructure."
+        caveat = (
+            f"List-price basis (DBU x rate card) for {start_str} to {end_str}. "
+            f"Latest available data: {latest_date}. Excludes discounts, credits and Azure infrastructure."
+        )
+        if not period_rows:
+            empty_msg: dict[str, Any] = {
+                "source": "system.billing.usage",
+                "caveats": f"No usage recorded between {start_str} and {end_str}. Latest available usage date: {latest_date}.",
+                **period_kwargs,
+                **common,
+            }
+            kpis = {
+                "total_spend": self._mk_kpi("total_spend", "USD", KpiStatus.NO_DATA, **empty_msg),
+                "databricks_spend": self._mk_kpi("databricks_spend", "USD", KpiStatus.NO_DATA, **empty_msg),
+                "ai_spend": self._mk_kpi("ai_spend", "USD", KpiStatus.NO_DATA, **empty_msg),
+                "dbu_consumption": self._mk_kpi(
+                    "dbu_consumption", "DBU", KpiStatus.NO_DATA, **{**empty_msg, "currency": None}
+                ),
+                "savings_opportunity": self._mk_kpi(
+                    "savings_opportunity",
+                    "USD",
+                    KpiStatus.CALCULATED if savings is not None else KpiStatus.UNAVAILABLE,
+                    value=savings,
+                    source="Optimization Advisor",
+                    caveats="Only recommendations with calculable savings contribute.",
+                    **common,
+                ),
+                "forecast_spend": self._mk_kpi(
+                    "forecast_spend",
+                    "USD",
+                    KpiStatus.ESTIMATED if forecast else KpiStatus.INSUFFICIENT_HISTORY,
+                    value=forecast["forecast"] if forecast else None,
+                    source="Run-rate projection of system.billing.usage",
+                    formula="MTD actual + trailing-7-day average x remaining days",
+                    caveats="Projection, not actual spend." if forecast else f"Needs >= {self._MIN_HISTORY_DAYS} days of history.",
+                    **common,
+                ),
+                "anomalies": anomaly_kpi(),
+            }
+            return ExecutiveOverviewResponse(
+                kpis=kpis,
+                spend_trend=[],
+                spend_composition=[],
+                top_cost_drivers=[],
+                decisions_requiring_attention=decisions,
+                global_filters=global_filters,
+                provenance=provenance,
+            )
+
+        total = self._sum_cost(period_rows)
+        ai_rows = [r for r in period_rows if self._is_ai(r)]
         change = None
-        if prev_month_rows:
-            prev_total = self._sum_cost(prev_month_rows)
+        if prev_rows:
+            prev_total = self._sum_cost(prev_rows)
             if prev_total:
                 change = round((total - prev_total) / prev_total * 100, 1)
         kpis = {
@@ -1240,10 +1375,10 @@ class FinOpsAnalyticsService:
                 value=total,
                 source="system.billing.usage x list prices",
                 aggregation="SUM",
-                formula="sum(usage_quantity * list_price) for latest usage month",
+                formula=f"sum(usage_quantity * list_price) for {start_str}..{end_str}",
                 caveats=caveat,
-                record_count=len(month_rows),
-                coverage=self._coverage(month_rows),
+                record_count=len(period_rows),
+                coverage=self._coverage(period_rows),
                 change_percentage=change,
                 **period_kwargs,
                 **common,
@@ -1255,10 +1390,10 @@ class FinOpsAnalyticsService:
                 value=total,
                 source="system.billing.usage x list prices",
                 aggregation="SUM",
-                formula="sum(DBU usage_quantity * list_price)",
+                formula=f"sum(usage_quantity * list_price) for {start_str}..{end_str}",
                 caveats=caveat,
-                record_count=len(month_rows),
-                coverage=self._coverage(month_rows),
+                record_count=len(period_rows),
+                coverage=self._coverage(period_rows),
                 **period_kwargs,
                 **common,
             ),
@@ -1279,12 +1414,12 @@ class FinOpsAnalyticsService:
                 "dbu_consumption",
                 "DBU",
                 KpiStatus.LIVE,
-                value=self._sum_dbu(month_rows),
+                value=self._sum_dbu(period_rows),
                 currency=None,
                 source="system.billing.usage",
                 aggregation="SUM",
                 formula="sum(usage_quantity) WHERE usage_unit = 'DBU'",
-                record_count=len(month_rows),
+                record_count=len(period_rows),
                 **period_kwargs,
                 **common,
             ),
@@ -1312,9 +1447,9 @@ class FinOpsAnalyticsService:
             "anomalies": anomaly_kpi(),
         }
 
-        daily = self._daily_totals(rows)
+        daily = self._daily_totals(period_rows)
         by_family: dict[str, float] = {}
-        for r in month_rows:
+        for r in period_rows:
             by_family[self._product_of(r)] = by_family.get(self._product_of(r), 0.0) + self._cost(r)
         composition = [
             {
@@ -1326,7 +1461,7 @@ class FinOpsAnalyticsService:
             for i, (fam, amt) in enumerate(sorted(by_family.items(), key=lambda kv: -kv[1]))
         ]
         by_res: dict[tuple[str, str], float] = {}
-        for r in month_rows:
+        for r in period_rows:
             key = self._resource_of(r) or ("sku", r.sku_name)
             by_res[key] = by_res.get(key, 0.0) + self._cost(r)
         drivers = [

@@ -586,8 +586,10 @@ def get_finops_ai_analysis(
 def get_ingestion_status(
     workspace_id: str = Query("642006393507276", description="Target workspace ID"),
     service: BillingIngestionService = Depends(get_billing_service),
+    ledger: Any = Depends(get_billing_ledger),
 ) -> BillingIngestionStatusResponse:
     """Fetch live status of the Databricks billing ingestion pipeline and warehouse readiness."""
+    _ensure_loaded(service, _as_ledger(ledger))
     return service.get_ingestion_status(workspace_id=workspace_id)
 
 
@@ -595,8 +597,10 @@ def get_ingestion_status(
 def get_ingestion_runs(
     workspace_id: str = Query("642006393507276", description="Target workspace ID"),
     service: BillingIngestionService = Depends(get_billing_service),
+    ledger: Any = Depends(get_billing_ledger),
 ) -> list[BillingIngestionRunResponse]:
     """Fetch historical audit log of ingestion run attempts."""
+    _ensure_loaded(service, _as_ledger(ledger))
     return service.get_ingestion_runs(workspace_id=workspace_id)
 
 

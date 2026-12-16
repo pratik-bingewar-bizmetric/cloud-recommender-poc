@@ -225,6 +225,7 @@ class UpdateConnectionRequest(BaseModel):
     """Edit / reconnect / rotate. Omitted fields are unchanged; the owner is never client-supplied."""
 
     name: str | None = Field(default=None, min_length=2, max_length=100)
+    auth_method: Literal["service_principal", "azure_cli", "managed_identity"] | None = None
     azure_client_id: str | None = None
     azure_client_secret: SecretStr | None = Field(
         default=None,

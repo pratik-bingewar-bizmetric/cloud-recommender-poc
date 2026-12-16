@@ -1150,6 +1150,7 @@ export interface AwsTestConnectionResponse {
 
 export interface UpdateConnectionRequest {
   name?: string;
+  auth_method?: string;
   azure_client_id?: string;
   /** New client secret (rotation). Validated before it replaces the stored one. */
   azure_client_secret?: string;

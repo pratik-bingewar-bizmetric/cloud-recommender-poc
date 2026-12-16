@@ -218,7 +218,7 @@ export const FinOpsCommandCenterView: React.FC<FinOpsCommandCenterViewProps> = (
   const [error, setError] = useState<string | null>(null);
   const [lastUpdatedAt, setLastUpdatedAt] = useState<number | null>(null);
   const [refreshError, setRefreshError] = useState<string | null>(null);
-  const inFlightRef = useRef<boolean>(false);
+  const reqGenRef = useRef<number>(0);
   const simResultRef = useRef<ScenarioSimulationResult | null>(null);
 
   const showToast = useCallback((msg: string) => {
@@ -237,10 +237,10 @@ export const FinOpsCommandCenterView: React.FC<FinOpsCommandCenterViewProps> = (
   const effectiveWorkspaceId = matchedConnection?.workspace_id || requestedScopeId;
   const workspaceEnvironment = environmentLabel(connectionView?.environment ?? matchedConnection?.environment);
 
-  // Fetch active module data
+  // Fetch active module data (latest-wins generation guard prevents stale workspace data)
   const loadModuleData = useCallback(async (background = false) => {
-    if (inFlightRef.current || !effectiveConnectionId) return; // never overlap requests
-    inFlightRef.current = true;
+    if (!effectiveConnectionId) return;
+    const gen = ++reqGenRef.current;
     if (!background) {
       setIsLoading(true);
       setError(null);
@@ -260,67 +260,85 @@ export const FinOpsCommandCenterView: React.FC<FinOpsCommandCenterViewProps> = (
           resId,
           resType
         );
+        if (gen !== reqGenRef.current) return;
         setOverviewData(d);
       } else if (activeModule === "cost") {
         const d = await getFinOpsCostExplorer(effectiveConnectionId, wsId, resId, resType);
+        if (gen !== reqGenRef.current) return;
         setCostData(d);
       } else if (activeModule === "allocation") {
         const d = await getFinOpsCostAllocation(effectiveConnectionId, wsId, resId, resType);
+        if (gen !== reqGenRef.current) return;
         setAllocData(d);
       } else if (activeModule === "compute") {
         const d = await getFinOpsComputeWarehouses(effectiveConnectionId, wsId, resId, resType);
+        if (gen !== reqGenRef.current) return;
         setComputeData(d);
       } else if (activeModule === "ai") {
         const d = await getFinOpsAiEconomics(effectiveConnectionId, wsId, resId, resType);
+        if (gen !== reqGenRef.current) return;
         setAiData(d);
       } else if (activeModule === "data") {
         const d = await getFinOpsDataStorage(effectiveConnectionId, wsId, resId, resType);
+        if (gen !== reqGenRef.current) return;
         setStorageData(d);
       } else if (activeModule === "network") {
         const d = await getFinOpsNetworkCloud(effectiveConnectionId, wsId, resId, resType);
+        if (gen !== reqGenRef.current) return;
         setNetworkData(d);
       } else if (activeModule === "recommend") {
         const d = await getFinOpsOptimizationAdvisor(effectiveConnectionId, wsId, resId, resType);
+        if (gen !== reqGenRef.current) return;
         setAdvisorData(d);
       } else if (activeModule === "forecast") {
         const d = await getFinOpsForecastBudgets(effectiveConnectionId, wsId, resId, resType);
+        if (gen !== reqGenRef.current) return;
         setForecastData(d);
         if (d.default_scenario && !simResultRef.current) setSimResult(d.default_scenario);
       } else if (activeModule === "anomaly") {
         const d = await getFinOpsAnomalyDetection(effectiveConnectionId, wsId, resId, resType);
+        if (gen !== reqGenRef.current) return;
         setAnomalyData(d);
       } else if (activeModule === "governance") {
         const d = await getFinOpsGovernancePolicies(effectiveConnectionId, wsId, resId, resType);
+        if (gen !== reqGenRef.current) return;
         setGovData(d);
       } else if (activeModule === "chargeback") {
         const d = await getFinOpsShowbackChargeback(effectiveConnectionId, wsId, resId, resType);
+        if (gen !== reqGenRef.current) return;
         setChargebackData(d);
       } else if (activeModule === "workloads") {
         const d = await getFinOpsWorkloadEconomics(effectiveConnectionId, wsId, resId, resType);
+        if (gen !== reqGenRef.current) return;
         setWorkloadData(d);
       } else if (activeModule === "reports") {
         const d = await getFinOpsReportsAudit(effectiveConnectionId, wsId, resId, resType);
+        if (gen !== reqGenRef.current) return;
         setReportsData(d);
       } else if (activeModule === "settings") {
         const d = await getFinOpsSettingsIntegrations(effectiveConnectionId, wsId, resId, resType);
+        if (gen !== reqGenRef.current) return;
         setSettingsData(d);
       }
 
       // Milestone 3H: Ingestion status and summary
       try {
         const [ingStatus, bSummary] = await Promise.all([
-          getFinOpsIngestionStatus(wsId),
+          getFinOpsIngestionStatus(effectiveConnectionId, wsId),
           getFinOpsBillingSummary(effectiveConnectionId, wsId, resId),
         ]);
+        if (gen !== reqGenRef.current) return;
         setIngestionStatus(ingStatus);
         setBillingSummary(bSummary);
       } catch (e) {
         console.warn("Could not fetch ingestion status", e);
       }
+      if (gen !== reqGenRef.current) return;
       setLastUpdatedAt(Date.now());
       setRefreshError(null);
       setError(null);
     } catch (err: unknown) {
+      if (gen !== reqGenRef.current) return;
       const msg = err instanceof Error ? err.message : "Error connecting to backend analytics engine";
       // Keep the last data but flag it stale; only a user-initiated load interrupts with a toast.
       setRefreshError(msg);
@@ -329,8 +347,9 @@ export const FinOpsCommandCenterView: React.FC<FinOpsCommandCenterViewProps> = (
         showToast("Notice: Could not retrieve live metrics. Check backend connection.");
       }
     } finally {
-      inFlightRef.current = false;
-      setIsLoading(false);
+      if (gen === reqGenRef.current) {
+        setIsLoading(false);
+      }
     }
   }, [activeModule, effectiveConnectionId, effectiveWorkspaceId, periodFilter, customStartDate, customEndDate, workspaceEnvironment, activeScope, showToast]);
 
@@ -341,6 +360,8 @@ export const FinOpsCommandCenterView: React.FC<FinOpsCommandCenterViewProps> = (
   // Selected workspace / resource scope changed: drop every previous value immediately so data
   // from another workspace can never be shown as current.
   useEffect(() => {
+    reqGenRef.current += 1;
+    setIsLoading(Boolean(effectiveConnectionId));
     setOverviewData(null);
     setCostData(null);
     setAllocData(null);
@@ -567,6 +588,8 @@ export const FinOpsCommandCenterView: React.FC<FinOpsCommandCenterViewProps> = (
               <option value="14d">Last 14 Days</option>
               <option value="30d">Last 30 Days</option>
               <option value="90d">Last 90 Days</option>
+              <option value="12m">Last 12 Months</option>
+              <option value="all">All Historical Data</option>
               <option value="month">This Month (MTD)</option>
               <option value="last">Last Month</option>
               <option value="quarter">This Quarter (QTD)</option>
@@ -655,22 +678,32 @@ export const FinOpsCommandCenterView: React.FC<FinOpsCommandCenterViewProps> = (
                 <span className="text-xs font-bold text-[#182230]">Databricks System Tables Billing Pipeline</span>
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
                   <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
-                  WH: {ingestionStatus?.warehouse_status || "UNKNOWN"}
+                  WH: {ingestionStatus ? (ingestionStatus.warehouse_status || "UNKNOWN") : "CHECKING"}
                 </span>
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-50 text-blue-700 border border-blue-200">
-                  System Tables: {ingestionStatus?.system_tables_status || "UNKNOWN"}
+                  System Tables: {ingestionStatus ? (ingestionStatus.system_tables_status || "UNKNOWN") : "CHECKING"}
                 </span>
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-50 text-slate-600 border border-slate-200">
-                  Billing rows: {(ingestionStatus?.total_usage_records_ingested ?? 0) > 0 ? "INGESTED" : "NONE INGESTED"}
+                  Billing rows: {!ingestionStatus ? "CHECKING" : (ingestionStatus.total_usage_records_ingested ?? 0) > 0 ? "INGESTED" : "NOT INGESTED"}
                 </span>
               </div>
               <div className="text-[11px] text-[#667085] mt-1 flex items-center gap-3 flex-wrap">
-                <span>Target: <code className="text-[#344054] font-medium">{ingestionStatus?.warehouse_name || "—"} ({ingestionStatus?.warehouse_id || "—"})</code></span>
-                <span>•</span>
-                {(ingestionStatus?.total_usage_records_ingested ?? 0) > 0 ? (
-                  <span>Ingested: <strong className="text-[#182230]">{ingestionStatus?.total_dbu_consumed != null ? ingestionStatus.total_dbu_consumed.toLocaleString() : "NULL"} DBU</strong> across <strong className="text-[#182230]">{ingestionStatus?.total_usage_records_ingested}</strong> usage records</span>
+                {!ingestionStatus ? (
+                  <span>Loading billing pipeline status for workspace <code className="text-[#344054] font-medium">{effectiveWorkspaceId || "—"}</code>...</span>
                 ) : (
-                  <span>No billing data ingested yet: spend figures stay <strong className="text-[#182230]">unavailable</strong> until an approved read-only ingestion runs.</span>
+                  <>
+                    <span>Target: <code className="text-[#344054] font-medium">{ingestionStatus?.warehouse_name || "—"} ({ingestionStatus?.warehouse_id || "—"})</code></span>
+                    <span>•</span>
+                    {(ingestionStatus?.total_usage_records_ingested ?? 0) > 0 ? (
+                      billingSummary?.data_status === "NO_DATA" ? (
+                        <span>Historical records exist (<strong className="text-[#182230]">{ingestionStatus?.total_usage_records_ingested}</strong> rows), but <strong className="text-[#182230]">no usage was recorded in the selected date range</strong>.</span>
+                      ) : (
+                        <span>Ingested: <strong className="text-[#182230]">{ingestionStatus?.total_dbu_consumed != null ? ingestionStatus.total_dbu_consumed.toLocaleString() : "Not available"} DBU</strong> across <strong className="text-[#182230]">{ingestionStatus?.total_usage_records_ingested}</strong> usage records</span>
+                      )
+                    ) : (
+                      <span>Usage records: <strong className="text-[#182230]">0</strong> • DBU: <strong className="text-[#182230]">Not available</strong> • Spend: <strong className="text-[#182230]">Not available</strong> • Currency: <strong className="text-[#182230]">Unknown</strong></span>
+                    )}
+                  </>
                 )}
               </div>
             </div>

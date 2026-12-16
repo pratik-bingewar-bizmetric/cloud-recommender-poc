@@ -397,7 +397,7 @@ async def get_cost(
             },
         )
     service = await _owned_service(connection_id, user, settings, store, transport, manager)
-    subs_domain = await service.subscriptions()
+    subs_domain = await service.list_subscriptions()
     matched_sub = next(
         (s for s in (subs_domain.items or []) if str(s.get("subscription_id", "")).lower() == sub.lower()),
         None,

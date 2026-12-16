@@ -1151,9 +1151,11 @@ export async function getFinOpsCanonicalKpi(
 // ============================================================================
 
 export async function getFinOpsIngestionStatus(
-  connectionId = "databricks-azure-dev"
+  connectionId = "databricks-azure-dev",
+  workspaceId?: string
 ): Promise<import("@/types").BillingIngestionStatusResponse> {
   const params = new URLSearchParams({ connection_id: connectionId });
+  if (workspaceId) params.set("workspace_id", workspaceId);
   const res = await appFetch(`${API_BASE_URL}/finops/ingestion/status?${params.toString()}`, {
     method: "GET",
     headers: { "Content-Type": "application/json" },

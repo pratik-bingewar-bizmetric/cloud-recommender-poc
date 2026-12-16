@@ -45,6 +45,7 @@ interface ConnectCloudViewProps {
     connection: CloudConnection,
     validation?: ConnectionValidationResponse
   ) => void;
+  onDatabricksSelected?: (workspace: DatabricksConnection) => void;
   onContinueToDemo?: () => void;
   onCancel?: () => void;
   currentActiveConnectionId?: string;
@@ -63,6 +64,7 @@ function cardStatus(conn: CloudConnection): ResourceStatus {
 
 export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
   onConnectionSelected,
+  onDatabricksSelected,
   onCancel,
   currentActiveConnectionId = "",
 }) => {
@@ -382,11 +384,27 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
         setEditTestStatus(res.details || `Validated AWS STS identity (${res.latency_ms}ms).`);
         return;
       }
+      const normalizedAzureMethod =
+        editModalConnection.provider === "azure" && editModalConnection.auth_method === "azure_cli_session"
+          ? "azure_cli"
+          : editModalConnection.auth_method;
       const res = await validateConnection({
         connection_id: editModalConnection.id,
         provider: editModalConnection.provider,
         scope_id: editModalConnection.scope_id,
-      });
+        ...(editModalConnection.provider === "azure"
+          ? {
+              auth_method: normalizedAzureMethod,
+              azure_tenant_id: editModalConnection.tenant_or_org_id || undefined,
+              ...(normalizedAzureMethod === "service_principal" && editAzureClientId
+                ? { azure_client_id: editAzureClientId }
+                : {}),
+              ...(normalizedAzureMethod === "service_principal" && editNewSecret
+                ? { azure_client_secret: editNewSecret }
+                : {}),
+            }
+          : {}),
+      } as Parameters<typeof validateConnection>[0]);
       if (!res.success) {
         setEditModalError(res.details || "Connection validation failed.");
         return;
@@ -454,7 +472,11 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
           return;
         }
 
-        if (editModalConnection.provider === "azure" && editNewSecret) {
+        const normalizedAzureMethod =
+          editModalConnection.auth_method === "azure_cli_session"
+            ? "azure_cli"
+            : editModalConnection.auth_method;
+        if (editModalConnection.provider === "azure" && normalizedAzureMethod === "service_principal" && editNewSecret) {
           const base = process.env.NEXT_PUBLIC_API_BASE_URL || "";
           const csrfM = document.cookie.match(/(?:^|; )finops_csrf=([^;]*)/);
           const resp = await fetch(
@@ -481,8 +503,13 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
         } else {
           await updateConnection(editModalConnection.id, {
             name: editModalConnection.name,
-            ...(editAzureClientId ? { azure_client_id: editAzureClientId } : {}),
-            ...(editNewSecret ? { azure_client_secret: editNewSecret } : {}),
+            auth_method: normalizedAzureMethod,
+            ...(normalizedAzureMethod === "service_principal" && editAzureClientId
+              ? { azure_client_id: editAzureClientId }
+              : {}),
+            ...(normalizedAzureMethod === "service_principal" && editNewSecret
+              ? { azure_client_secret: editNewSecret }
+              : {}),
           });
         }
         setEditNewSecret("");
@@ -1125,6 +1152,16 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
                       <RefreshCw className={`w-3.5 h-3.5 text-blue-600 ${isRefreshing ? "animate-spin" : ""}`} />
                       <span>{isRefreshing ? "Refreshing..." : "Refresh Discovery"}</span>
                     </button>
+                    {onDatabricksSelected && ws.connection_id !== "databricks-azure-prod" && (
+                      <button
+                        type="button"
+                        data-testid={`open-dbx-finops-${ws.connection_id}`}
+                        onClick={() => onDatabricksSelected(ws)}
+                        className="ml-auto min-h-[36px] px-3 py-1.5 rounded-lg bg-navy-950 hover:bg-navy-900 text-white text-xs font-bold flex items-center gap-1 transition shadow-2xs"
+                      >
+                        <span>Open FinOps &rarr;</span>
+                      </button>
+                    )}
                   </div>
                 </div>
               );
@@ -1307,8 +1344,8 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
                     ) : editModalConnection.provider === "azure" ? (
                       <>
                         <option value="service_principal">Service Principal (OAuth2)</option>
-                        <option value="azure_cli_session">Azure CLI Credentials (Dev)</option>
-                        <option value="Managed Identity">Azure Managed Identity</option>
+                        <option value="azure_cli">Azure CLI — Local Development Only</option>
+                        <option value="managed_identity">Azure Managed Identity</option>
                       </>
                     ) : (
                       <>
@@ -1448,6 +1485,13 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
                     />
                   </div>
                   {editModalConnection.ownership === "owned" && (
+                    editModalConnection.auth_method === "azure_cli" || editModalConnection.auth_method === "azure_cli_session" ? (
+                      <div className="p-3 rounded-lg bg-blue-50 border border-blue-200 text-blue-900 text-[11px] leading-relaxed">
+                        <strong>Azure CLI — Local Development Only:</strong> Authenticates via the local host{" "}
+                        <code className="font-mono">AzureCliCredential</code> session. Disabled in production.
+                        Any previously saved encrypted Service Principal credentials remain preserved.
+                      </div>
+                    ) : (
                     <>
                       <div>
                         <label className="block font-semibold text-navy-900 mb-1">
@@ -1474,6 +1518,7 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
                         />
                       </div>
                     </>
+                    )
                   )}
                 </div>
               )}

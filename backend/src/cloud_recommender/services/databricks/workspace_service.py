@@ -378,8 +378,16 @@ class DatabricksWorkspaceService:
 
         return registry
 
+    @staticmethod
+    def _excluded_workspace_ids() -> set[str]:
+        from cloud_recommender.core.config import get_settings
+
+        raw = (get_settings().databricks_excluded_workspace_ids or "").strip()
+        return {part.strip() for part in raw.split(",") if part.strip()}
+
     def list_connections(self) -> list[DatabricksConnectionResponse]:
         """List all configured Databricks workspace connections."""
+        excluded = self._excluded_workspace_ids()
         return [
             DatabricksConnectionResponse(
                 **{
@@ -389,6 +397,7 @@ class DatabricksWorkspaceService:
                 }
             )
             for data in self._workspaces.values()
+            if data.get("workspace_id") not in excluded
         ]
 
     def get_connection(self, connection_id: str) -> DatabricksConnectionResponse | None:
@@ -406,11 +415,13 @@ class DatabricksWorkspaceService:
 
     def _resolve_raw_connection(self, identifier: str) -> dict[str, Any] | None:
         """Resolve mutable connection dict by connection_id or workspace_id."""
+        excluded = self._excluded_workspace_ids()
         if identifier in self._workspaces:
-            return self._workspaces[identifier]
+            entry = self._workspaces[identifier]
+            return None if entry.get("workspace_id") in excluded else entry
         for candidate in self._workspaces.values():
             if candidate["workspace_id"] == identifier:
-                return candidate
+                return None if candidate.get("workspace_id") in excluded else candidate
         return None
 
     def list_warehouses(self, connection_id: str) -> list[SqlWarehouseStatus]:

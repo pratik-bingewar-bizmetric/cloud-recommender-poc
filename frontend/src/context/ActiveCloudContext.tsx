@@ -197,6 +197,17 @@ export const ActiveCloudContextProvider: React.FC<{ children: ReactNode }> = ({
       savedId = null;
     }
     if (!savedId) {
+      try {
+        const raw = sessionStorage.getItem("finops_active_scope");
+        if (raw) {
+          const savedScope = JSON.parse(raw) as CloudScope;
+          if (savedScope && (savedScope.workspace_id || savedScope.provider)) {
+            setActiveCloudScope((prev) => ({ ...prev, ...savedScope }));
+          }
+        }
+      } catch {
+        // Ignore malformed sessionStorage scope
+      }
       setRestoreChecked(true);
       return;
     }
