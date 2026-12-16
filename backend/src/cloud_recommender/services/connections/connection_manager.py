@@ -753,7 +753,7 @@ class ConnectionManager:
                         account_id=record.scope_id,
                         default_region=record.credential_tenant_id or cfg.get("region") or "eu-north-1",
                         auth_method=record.auth_method,
-                        profile_name=cfg.get("profile_name"),
+                        profile_name=cfg.get("profile_name") or cfg.get("aws_profile"),
                         role_arn=sec_dict.get("role_arn") or cfg.get("role_arn"),
                         external_id=sec_dict.get("external_id") or cfg.get("external_id"),
                         access_key_id=sec_dict.get("access_key_id") or cfg.get("access_key_id"),

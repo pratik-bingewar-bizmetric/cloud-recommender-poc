@@ -155,26 +155,46 @@ class DatabricksWorkspaceService:
             "ciphertext": ciphertext,
             "kid": kid,
             "owner_key": owner_key,
+            "aad_connection_id": connection_id,
             "save_preference": save_preference,
         }
         return ciphertext, kid
+
+    def _decrypt_pat(
+        self,
+        connection_id: str,
+        *,
+        caller_owner_key: str | None = None,
+    ) -> str | None:
+        """Decrypt a stored Databricks PAT using its exact AAD (connection_id, owner_key).
+
+        Enforces tenant/user ownership whenever ``caller_owner_key`` or ``self._owner_key``
+        is set. Background workers with no caller context (both ``None``) decrypt using the
+        stored ``owner_key`` and ``aad_connection_id`` from ``integration_config["connection_id"]``
+        with fallback to ``row.id``.
+        """
+        cred = self._pat_credentials.get(connection_id)
+        if not cred:
+            return None
+        effective_caller = caller_owner_key if caller_owner_key is not None else self._owner_key
+        stored_owner = cred.get("owner_key")
+        if effective_caller and stored_owner != effective_caller:
+            return None
+        if not stored_owner:
+            return None
+        aad_connection_id = str(cred.get("aad_connection_id") or connection_id)
+        return self._get_vault_store().decrypt_secret(
+            cred["ciphertext"],
+            cred["kid"],
+            aad_connection_id,
+            stored_owner,
+        )
 
     def _resolve_auth_args(self, conn: dict[str, Any]) -> tuple[str | None, str | None]:
         """Return (auth_type, decrypted_pat) for a connection. Never falls back to CLI for PAT."""
         auth_method = str(conn.get("auth_method") or "").strip().lower()
         if auth_method == "pat":
-            cred = self._pat_credentials.get(conn["connection_id"])
-            if not cred:
-                return "pat", None
-            if self._owner_key and cred.get("owner_key") != self._owner_key:
-                return "pat", None
-            plaintext = self._get_vault_store().decrypt_secret(
-                cred["ciphertext"],
-                cred["kid"],
-                conn["connection_id"],
-                cred["owner_key"],
-            )
-            return "pat", plaintext
+            return "pat", self._decrypt_pat(conn["connection_id"])
         return None, None
 
     def _effective_auth_method_label(
@@ -1663,6 +1683,7 @@ class DatabricksWorkspaceService:
                 rows = (await session.execute(stmt)).scalars().all()
                 for row in rows:
                     cfg = dict(row.integration_config or {})
+                    aad_connection_id = str(cfg.get("connection_id") or row.id)
                     cid = str(cfg.get("connection_id") or row.credential_client_id or row.id)
                     wid = str(row.scope_id)
                     existing = self._resolve_raw_connection(cid) or self._resolve_raw_connection(wid)
@@ -1673,11 +1694,13 @@ class DatabricksWorkspaceService:
                         else DatabricksCloud.AWS
                     )
                     entry_cid = existing["connection_id"] if existing else cid
+                    stored_owner_key = f"{row.owner_tid}:{row.owner_oid}"
                     if row.secret_ciphertext and row.secret_kid:
                         self._pat_credentials[entry_cid] = {
                             "ciphertext": row.secret_ciphertext,
                             "kid": row.secret_kid,
-                            "owner_key": f"{owner_tid}:{owner_oid}",
+                            "owner_key": stored_owner_key,
+                            "aad_connection_id": aad_connection_id,
                             "save_preference": "persistent",
                         }
                     if existing:
@@ -1800,15 +1823,10 @@ class DatabricksWorkspaceService:
                 token_val = req.pat_token.get_secret_value().strip()
             elif req.connection_id:
                 existing = self._resolve_raw_connection(req.connection_id)
-                if existing and existing["connection_id"] in self._pat_credentials:
-                    cred = self._pat_credentials[existing["connection_id"]]
-                    if cred["owner_key"] == owner_key:
-                        token_val = self._get_vault_store().decrypt_secret(
-                            cred["ciphertext"],
-                            cred["kid"],
-                            existing["connection_id"],
-                            cred["owner_key"],
-                        )
+                if existing:
+                    token_val = self._decrypt_pat(
+                        existing["connection_id"], caller_owner_key=owner_key
+                    )
 
         success, details, username = await asyncio.to_thread(
             self.auth_service.test_connection,
@@ -1886,7 +1904,10 @@ class DatabricksWorkspaceService:
             raw_tok = req.pat_token.get_secret_value().strip() if req.pat_token else ""
             if raw_tok:
                 ciphertext, kid = self._encrypt_pat(cid, owner_key, raw_tok, req.save_preference)
-            elif cid in self._pat_credentials:
+            elif (
+                cid in self._pat_credentials
+                and self._pat_credentials[cid].get("owner_key") == owner_key
+            ):
                 ciphertext = self._pat_credentials[cid]["ciphertext"]
                 kid = self._pat_credentials[cid]["kid"]
             else:
@@ -1958,7 +1979,10 @@ class DatabricksWorkspaceService:
             raw_tok = req.pat_token.get_secret_value().strip() if req.pat_token else ""
             if raw_tok:
                 ciphertext, kid = self._encrypt_pat(cid, owner_key, raw_tok, req.save_preference)
-            elif cid in self._pat_credentials:
+            elif (
+                cid in self._pat_credentials
+                and self._pat_credentials[cid].get("owner_key") == owner_key
+            ):
                 ciphertext = self._pat_credentials[cid]["ciphertext"]
                 kid = self._pat_credentials[cid]["kid"]
             else:

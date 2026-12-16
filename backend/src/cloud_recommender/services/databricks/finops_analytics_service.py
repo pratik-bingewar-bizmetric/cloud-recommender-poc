@@ -37,6 +37,7 @@ from cloud_recommender.schemas.finops import (
     CostDriverItem,
     CostExplorerItem,
     CostExplorerResponse,
+    DataFreshnessInfo,
     DataStorageResponse,
     DecisionItem,
     ExecutiveOverviewResponse,
@@ -75,6 +76,10 @@ from cloud_recommender.services.databricks.billing_sql import (
     CostBasis,
     MatchStatus,
     matches_resource,
+)
+from cloud_recommender.services.databricks.financial_calculations import (
+    aggregate_billing_rows,
+    compute_data_freshness,
 )
 from cloud_recommender.services.databricks.workspace_service import DatabricksWorkspaceService
 
@@ -185,32 +190,52 @@ class FinOpsAnalyticsService:
             allowed.add(conn.connection_id)
         return allowed
 
-    def validate_scope(self, workspace_id: Any = None) -> list[str]:
+    def validate_scope(
+        self, workspace_id: Any = None, connection_id: str | None = None
+    ) -> list[str]:
         """Enforce server-side workspace authorization. Rejects unconfigured or mismatched scopes.
 
         Supports single workspace ID, comma-separated workspace IDs, or list of workspace IDs.
+        When ``workspace_id`` is omitted, resolves the workspace from ``connection_id`` if known.
         Returns the parsed list of authorized workspace IDs.
         """
+        conn_wid: str | None = None
+        if isinstance(connection_id, str) and connection_id.strip():
+            conn = self.workspace_service.get_connection(connection_id.strip())
+            if conn and conn.workspace_id:
+                conn_wid = conn.workspace_id
+
+        default_scope = [conn_wid] if conn_wid else ["642006393507276"]
+
         if workspace_id is None:
-            return ["642006393507276"]
+            return default_scope
         if isinstance(workspace_id, str):
             wid_str = workspace_id.strip()
             if not wid_str:
-                return ["642006393507276"]
+                return default_scope
             items = [w.strip() for w in wid_str.split(",") if w.strip()]
         elif isinstance(workspace_id, (list, tuple, set)):
             items = [str(w).strip() for w in workspace_id if str(w).strip()]
         else:
-            return ["642006393507276"]
+            return default_scope
 
         if not items:
-            return ["642006393507276"]
+            return default_scope
 
         allowed = self._get_authorized_workspaces()
         for wid in items:
             if wid not in allowed:
                 raise ValueError(
                     f"Scope validation failed: Workspace '{wid}' is not authorized or does not match target environment."
+                )
+        if conn_wid and "all" not in items:
+            resolved_items = set()
+            for wid in items:
+                c = self.workspace_service.get_connection(wid)
+                resolved_items.add(c.workspace_id if c else wid)
+            if conn_wid not in resolved_items and len(resolved_items) == 1:
+                raise ValueError(
+                    f"Scope validation failed: Workspace '{next(iter(resolved_items))}' does not match connection '{connection_id}'."
                 )
         return items
 
@@ -426,14 +451,16 @@ class FinOpsAnalyticsService:
         resource_id: str | None = None,
         resource_type: str | None = None,
         connection_id: str = "databricks-azure-dev",
+        period: str = "month",
     ) -> CanonicalKpiResponse:
         """Fetch a specific certified canonical KPI metric with exact lineage, formula, and caveats."""
-        self.validate_scope(workspace_id)
+        self.validate_scope(workspace_id, connection_id=connection_id)
         metric_key = metric_id.lower().strip()
 
         # Check Executive Overview KPIs first
         overview = self.get_executive_overview(
             connection_id=connection_id,
+            period=period,
             workspace_id=workspace_id,
             resource_id=resource_id,
             resource_type=resource_type,
@@ -548,18 +575,22 @@ class FinOpsAnalyticsService:
         code = currency or state.code
         return format_money(value, code, decimals) if code else "-"
 
-    def _scope_workspace_ids(self, workspace_id: Any) -> set[str]:
+    def _scope_workspace_ids(
+        self, workspace_id: Any, connection_id: str | None = None
+    ) -> set[str]:
         """Resolve validated scope entries (workspace or connection ids) to workspace ids."""
         ids: set[str] = set()
-        for wid in self.validate_scope(workspace_id):
+        for wid in self.validate_scope(workspace_id, connection_id=connection_id):
             if wid == "all":
                 return set()
             conn = self.workspace_service.get_connection(wid)
             ids.add(conn.workspace_id if conn else wid)
         return ids
 
-    def _primary_workspace(self, workspace_id: Any) -> str:
-        ids = sorted(self._scope_workspace_ids(workspace_id))
+    def _primary_workspace(
+        self, workspace_id: Any, connection_id: str | None = None
+    ) -> str:
+        ids = sorted(self._scope_workspace_ids(workspace_id, connection_id=connection_id))
         return ids[0] if ids else "642006393507276"
 
     def _mk_kpi(
@@ -700,9 +731,11 @@ class FinOpsAnalyticsService:
         workspace_id: Any,
         filter_type: str | None = None,
         resource_id: str | None = None,
+        *,
+        connection_id: str | None = None,
     ) -> list[BillingUsageRecord]:
         """Ingested system.billing.usage rows in scope. Empty until an approved ingestion ran."""
-        scope = self._scope_workspace_ids(workspace_id)
+        scope = self._scope_workspace_ids(workspace_id, connection_id=connection_id)
         rows = [
             r
             for r in self.billing_service._usage_store.values()
@@ -825,6 +858,38 @@ class FinOpsAnalyticsService:
         return float(rec.effective_cost) if rec.effective_cost is not None else 0.0
 
     @staticmethod
+    def _normalize_period(
+        period: Any = "month",
+        start_date: Any = None,
+        end_date: Any = None,
+    ) -> str:
+        """Normalize period/date parameters, safely unwrapping FastAPI Query defaults."""
+        s_date = start_date.strip() if isinstance(start_date, str) and start_date.strip() else None
+        e_date = end_date.strip() if isinstance(end_date, str) and end_date.strip() else None
+        if s_date and e_date:
+            return f"{s_date}:{e_date}"
+        if isinstance(period, str) and period.strip():
+            return period.strip()
+        return "month"
+
+    @staticmethod
+    def _build_freshness_info(rows: list[BillingUsageRecord]) -> DataFreshnessInfo:
+        meta = compute_data_freshness(rows)
+        return DataFreshnessInfo(
+            earliest_usage_date=meta.earliest_usage_date,
+            latest_usage_date=meta.latest_usage_date,
+            latest_ingested_at=meta.latest_ingested_at,
+            checkpoint_refreshed_at=meta.checkpoint_refreshed_at,
+            staleness_hours=meta.staleness_hours,
+            freshness_status=meta.freshness_status,
+            record_count=meta.record_count,
+        )
+
+    def _sum_cost_or_none(self, rows: list[BillingUsageRecord]) -> float | None:
+        agg = aggregate_billing_rows(rows, owner_fn=self._owner_of)
+        return round(float(agg.total_cost), 2) if agg.total_cost is not None else None
+
+    @staticmethod
     def _sum_cost(rows: list[BillingUsageRecord]) -> float:
         total = sum((r.effective_cost for r in rows if r.effective_cost is not None), Decimal("0"))
         return round(float(total), 2)
@@ -864,7 +929,7 @@ class FinOpsAnalyticsService:
     def _filter_rows_by_period(
         self,
         rows: list[BillingUsageRecord],
-        period: str,
+        period: Any = "month",
     ) -> tuple[str, str, str, list[BillingUsageRecord], list[BillingUsageRecord]]:
         """Filter usage rows strictly by the requested period without silent historical fallback.
 
@@ -873,7 +938,7 @@ class FinOpsAnalyticsService:
         latest_date = max(r.usage_date for r in rows)
         earliest_date = min(r.usage_date for r in rows)
         today = datetime.now(UTC).date()
-        p = (period or "month").strip()
+        p = self._normalize_period(period)
         prev_start: str | None = None
         prev_end: str | None = None
 
@@ -1199,11 +1264,19 @@ class FinOpsAnalyticsService:
         workspace_id: str | None = None,
         resource_id: str | None = None,
         resource_type: str | None = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> ExecutiveOverviewResponse:
         """Executive KPIs from ingested billing rows; BLOCKED when none exist."""
-        ws = self._primary_workspace(workspace_id)
+        resolved_period = self._normalize_period(period, start_date, end_date)
+        ws = self._primary_workspace(workspace_id, connection_id=connection_id)
         filter_type, is_unknown = self._resolve_resource_filter(resource_id, resource_type)
-        rows = [] if is_unknown else self._billing_rows(workspace_id, filter_type, resource_id)
+        rows = (
+            []
+            if is_unknown
+            else self._billing_rows(workspace_id, filter_type, resource_id, connection_id=connection_id)
+        )
+        freshness = self._build_freshness_info(rows)
         decisions = [] if is_unknown else self._get_decisions(resource_id, resource_type)
         common: dict[str, Any] = {
             "workspace_id": ws,
@@ -1214,10 +1287,11 @@ class FinOpsAnalyticsService:
         blocked = KpiStatus.NO_DATA if is_unknown else KpiStatus.BLOCKED_PENDING_APPROVAL
         grouped = self._inventory(connection_id)
         global_filters: dict[str, Any] = {
-            "period": period,
+            "period": resolved_period,
             "environment": environment or "Development",
             "currency": self._scope_currency().code,
             "workspace_id": ws,
+            "connection_id": connection_id,
             "resource_id": resource_id,
             "resource_type": resource_type,
             "live_inventory": {
@@ -1299,10 +1373,12 @@ class FinOpsAnalyticsService:
                 decisions_requiring_attention=decisions,
                 global_filters=global_filters,
                 provenance=provenance,
+                data_freshness=freshness,
+                applied_filters=global_filters,
             )
 
         start_str, end_str, latest_date, period_rows, prev_rows = self._filter_rows_by_period(
-            rows, period
+            rows, resolved_period
         )
         global_filters["period_start"] = start_str
         global_filters["period_end"] = end_str
@@ -1358,27 +1434,32 @@ class FinOpsAnalyticsService:
                 decisions_requiring_attention=decisions,
                 global_filters=global_filters,
                 provenance=provenance,
+                data_freshness=freshness,
+                applied_filters=global_filters,
             )
 
-        total = self._sum_cost(period_rows)
+        agg = aggregate_billing_rows(period_rows, owner_fn=self._owner_of)
+        total = round(float(agg.total_cost), 2) if agg.total_cost is not None else 0.0
+        total_or_none = self._sum_cost_or_none(period_rows)
         ai_rows = [r for r in period_rows if self._is_ai(r)]
+        ai_total_or_none = self._sum_cost_or_none(ai_rows) if ai_rows else 0.0
         change = None
-        if prev_rows:
-            prev_total = self._sum_cost(prev_rows)
+        if prev_rows and total_or_none is not None:
+            prev_total = self._sum_cost_or_none(prev_rows)
             if prev_total:
-                change = round((total - prev_total) / prev_total * 100, 1)
+                change = round((total_or_none - prev_total) / prev_total * 100, 1)
         kpis = {
             "total_spend": self._mk_kpi(
                 "total_spend",
                 "USD",
-                KpiStatus.CALCULATED,
-                value=total,
+                KpiStatus.CALCULATED if total_or_none is not None else KpiStatus.UNAVAILABLE,
+                value=total_or_none,
                 source="system.billing.usage x list prices",
                 aggregation="SUM",
                 formula=f"sum(usage_quantity * list_price) for {start_str}..{end_str}",
                 caveats=caveat,
                 record_count=len(period_rows),
-                coverage=self._coverage(period_rows),
+                coverage=agg.pricing_coverage_ratio,
                 change_percentage=change,
                 **period_kwargs,
                 **common,
@@ -1386,22 +1467,22 @@ class FinOpsAnalyticsService:
             "databricks_spend": self._mk_kpi(
                 "databricks_spend",
                 "USD",
-                KpiStatus.CALCULATED,
-                value=total,
+                KpiStatus.CALCULATED if total_or_none is not None else KpiStatus.UNAVAILABLE,
+                value=total_or_none,
                 source="system.billing.usage x list prices",
                 aggregation="SUM",
                 formula=f"sum(usage_quantity * list_price) for {start_str}..{end_str}",
                 caveats=caveat,
                 record_count=len(period_rows),
-                coverage=self._coverage(period_rows),
+                coverage=agg.pricing_coverage_ratio,
                 **period_kwargs,
                 **common,
             ),
             "ai_spend": self._mk_kpi(
                 "ai_spend",
                 "USD",
-                KpiStatus.CALCULATED,
-                value=self._sum_cost(ai_rows),
+                KpiStatus.CALCULATED if ai_total_or_none is not None else KpiStatus.UNAVAILABLE,
+                value=ai_total_or_none,
                 source="system.billing.usage x list prices",
                 aggregation="SUM",
                 formula="sum(cost) WHERE billing_origin_product is AI/model serving",
@@ -1486,6 +1567,8 @@ class FinOpsAnalyticsService:
             decisions_requiring_attention=decisions,
             global_filters=global_filters,
             provenance=provenance,
+            data_freshness=freshness,
+            applied_filters=global_filters,
         )
 
     # ------------------------------------------------------------------
@@ -1499,13 +1582,29 @@ class FinOpsAnalyticsService:
         workspace_id: str | None = None,
         resource_id: str | None = None,
         resource_type: str | None = None,
+        period: str = "month",
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> CostExplorerResponse:
-        ws = self._primary_workspace(workspace_id)
+        resolved_period = self._normalize_period(period, start_date, end_date)
+        ws = self._primary_workspace(workspace_id, connection_id=connection_id)
         filter_type, is_unknown = self._resolve_resource_filter(resource_id, resource_type)
-        rows = [] if is_unknown else self._billing_rows(workspace_id, filter_type, resource_id)
+        rows = (
+            []
+            if is_unknown
+            else self._billing_rows(workspace_id, filter_type, resource_id, connection_id=connection_id)
+        )
+        freshness = self._build_freshness_info(rows)
         prov = {"ledger": self._billing_provenance(rows, connection_id)}
         common: dict[str, Any] = {
             "workspace_id": ws,
+            "resource_id": resource_id,
+            "resource_type": resource_type,
+        }
+        applied_filters: dict[str, Any] = {
+            "period": resolved_period,
+            "workspace_id": ws,
+            "connection_id": connection_id,
             "resource_id": resource_id,
             "resource_type": resource_type,
         }
@@ -1536,18 +1635,67 @@ class FinOpsAnalyticsService:
                 cost_by_product_family=[],
                 billing_ledger=[],
                 provenance=prov,
+                data_freshness=freshness,
+                applied_filters=applied_filters,
             )
 
-        total = self._sum_cost(rows)
-        dbu = self._sum_dbu(rows)
-        unalloc = self._sum_cost([r for r in rows if not self._owner_of(r)])
+        start_str, end_str, latest_date, period_rows, _ = self._filter_rows_by_period(
+            rows, resolved_period
+        )
+        applied_filters["period_start"] = start_str
+        applied_filters["period_end"] = end_str
+        applied_filters["latest_available_date"] = latest_date
+        period_kwargs: dict[str, Any] = {"period_start": start_str, "period_end": end_str}
+
+        if not period_rows:
+            empty_msg: dict[str, Any] = {
+                "source": "system.billing.usage",
+                "caveats": f"No usage recorded between {start_str} and {end_str}. Latest available usage date: {latest_date}.",
+                **period_kwargs,
+                **common,
+            }
+            kpis = {
+                "gross_consumption": self._mk_kpi("gross_consumption", "USD", KpiStatus.NO_DATA, **empty_msg),
+                "effective_rate": self._mk_kpi("effective_rate", "USD/DBU", KpiStatus.NO_DATA, **empty_msg),
+                "unallocated_spend": self._mk_kpi("unallocated_spend", "USD", KpiStatus.NO_DATA, **empty_msg),
+                "credits_discounts": self._mk_kpi(
+                    "credits_discounts",
+                    "USD",
+                    KpiStatus.UNAVAILABLE,
+                    source="Azure invoice / contract data",
+                    caveats="Discounts and credits are not exposed by system.billing.usage.",
+                    **common,
+                ),
+            }
+            return CostExplorerResponse(
+                kpis=kpis,
+                daily_trend=[],
+                cost_by_product_family=[],
+                billing_ledger=[],
+                provenance=prov,
+                data_freshness=freshness,
+                applied_filters=applied_filters,
+            )
+
+        agg = aggregate_billing_rows(period_rows, owner_fn=self._owner_of)
+        total_or_none = round(float(agg.total_cost), 2) if agg.total_cost is not None else None
+        total = total_or_none or 0.0
+        eff_rate = (
+            round(float(agg.effective_dbu_rate), 4)
+            if agg.effective_dbu_rate is not None
+            else None
+        )
+        unalloc_or_none = (
+            round(float(agg.unallocated_cost), 2) if agg.unallocated_cost is not None else None
+        )
         by_family: dict[str, float] = {}
-        grouped: dict[tuple[str, str, str, str], list[float]] = {}
-        for r in rows:
+        grouped: dict[tuple[str, str, str, str, str], list[float]] = {}
+        for r in period_rows:
             by_family[self._product_of(r)] = by_family.get(self._product_of(r), 0.0) + self._cost(r)
             owner = self._owner_of(r) or "unallocated"
+            unit = (r.usage_unit or "DBU").upper()
             g = grouped.setdefault(
-                (r.usage_date, self._product_of(r), r.sku_name, owner), [0.0, 0.0]
+                (r.usage_date, self._product_of(r), r.sku_name, owner, unit), [0.0, 0.0]
             )
             g[0] += float(r.usage_quantity)
             g[1] += self._cost(r)
@@ -1558,48 +1706,51 @@ class FinOpsAnalyticsService:
                 sku=sku,
                 workspace=f"adb-{ws}",
                 usage_qty=round(q, 4),
-                unit="DBU",
+                unit=unit,
                 list_cost=round(c, 2),
                 effective_cost=round(c, 2),
                 owner_tag=owner,
                 allocation_status="Unallocated" if owner == "unallocated" else "Allocated",
             )
-            for (d, prod, sku, owner), (q, c) in sorted(grouped.items(), reverse=True)[:500]
+            for (d, prod, sku, owner, unit), (q, c) in sorted(grouped.items(), reverse=True)[:500]
         ]
-        caveat = "List-price basis; excludes discounts and Azure infrastructure."
+        caveat = f"List-price basis for {start_str} to {end_str}; excludes discounts and cloud infrastructure."
         kpis = {
             "gross_consumption": self._mk_kpi(
                 "gross_consumption",
                 "USD",
-                KpiStatus.CALCULATED,
-                value=total,
+                KpiStatus.CALCULATED if total_or_none is not None else KpiStatus.UNAVAILABLE,
+                value=total_or_none,
                 source="system.billing.usage x list prices",
                 aggregation="SUM",
                 formula="sum(usage_quantity * list_price)",
                 caveats=caveat,
-                record_count=len(rows),
-                coverage=self._coverage(rows),
+                record_count=len(period_rows),
+                coverage=agg.pricing_coverage_ratio,
+                **period_kwargs,
                 **common,
             ),
             "effective_rate": self._mk_kpi(
                 "effective_rate",
                 "USD/DBU",
-                KpiStatus.CALCULATED,
-                value=round(total / dbu, 4) if dbu else None,
+                KpiStatus.CALCULATED if eff_rate is not None else KpiStatus.UNAVAILABLE,
+                value=eff_rate,
                 source="system.billing.usage x list prices",
-                formula="total cost / total DBU",
+                formula="dbu_cost / total_dbu",
                 caveats=caveat,
-                record_count=len(rows),
+                record_count=len(period_rows),
+                **period_kwargs,
                 **common,
             ),
             "unallocated_spend": self._mk_kpi(
                 "unallocated_spend",
                 "USD",
-                KpiStatus.CALCULATED,
-                value=unalloc,
+                KpiStatus.CALCULATED if unalloc_or_none is not None else KpiStatus.UNAVAILABLE,
+                value=unalloc_or_none,
                 source="system.billing.usage custom_tags",
                 formula="sum(cost) WHERE no owner tag",
-                record_count=len(rows),
+                record_count=len(period_rows),
+                **period_kwargs,
                 **common,
             ),
             "credits_discounts": self._mk_kpi(
@@ -1615,7 +1766,7 @@ class FinOpsAnalyticsService:
             kpis=kpis,
             daily_trend=[
                 {"date": self._label_date(d), "cost": c, "dbu": q}
-                for d, (c, q) in self._daily_totals(rows).items()
+                for d, (c, q) in self._daily_totals(period_rows).items()
             ],
             cost_by_product_family=[
                 {"product": p, "cost": round(c, 2), "share": round(c / total, 4) if total else 0.0}
@@ -1623,6 +1774,8 @@ class FinOpsAnalyticsService:
             ],
             billing_ledger=ledger,
             provenance=prov,
+            data_freshness=freshness,
+            applied_filters=applied_filters,
         )
 
     def export_cost_ledger_csv(
@@ -1631,6 +1784,9 @@ class FinOpsAnalyticsService:
         workspace_id: str | None = None,
         resource_id: str | None = None,
         resource_type: str | None = None,
+        period: str = "month",
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> str:
         """CSV of the real ledger (header only when no billing rows are ingested)."""
         data = self.get_cost_explorer(
@@ -1638,6 +1794,9 @@ class FinOpsAnalyticsService:
             workspace_id=workspace_id,
             resource_id=resource_id,
             resource_type=resource_type,
+            period=period,
+            start_date=start_date,
+            end_date=end_date,
         )
         # Source currency comes from the priced rows read by get_cost_explorer above.
         csv_state = self._scope_currency()
@@ -1703,10 +1862,35 @@ class FinOpsAnalyticsService:
         workspace_id: str | None = None,
         resource_id: str | None = None,
         resource_type: str | None = None,
+        period: str = "month",
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> CostAllocationResponse:
-        ws = self._primary_workspace(workspace_id)
+        resolved_period = self._normalize_period(period, start_date, end_date)
+        ws = self._primary_workspace(workspace_id, connection_id=connection_id)
         filter_type, is_unknown = self._resolve_resource_filter(resource_id, resource_type)
-        rows = [] if is_unknown else self._billing_rows(workspace_id, filter_type, resource_id)
+        rows = (
+            []
+            if is_unknown
+            else self._billing_rows(workspace_id, filter_type, resource_id, connection_id=connection_id)
+        )
+        freshness = self._build_freshness_info(rows)
+        if rows:
+            start_str, end_str, latest_date, rows, _ = self._filter_rows_by_period(
+                rows, resolved_period
+            )
+        else:
+            start_str, end_str, latest_date = None, None, None
+        applied_filters: dict[str, Any] = {
+            "period": resolved_period,
+            "period_start": start_str,
+            "period_end": end_str,
+            "latest_available_date": latest_date,
+            "workspace_id": ws,
+            "connection_id": connection_id,
+            "resource_id": resource_id,
+            "resource_type": resource_type,
+        }
         prov = {"allocation": self._billing_provenance(rows, connection_id)}
         common: dict[str, Any] = {
             "workspace_id": ws,
@@ -1764,16 +1948,20 @@ class FinOpsAnalyticsService:
                 allocation_completeness={},
                 rulebook=rulebook,
                 provenance=prov,
+                data_freshness=freshness,
+                applied_filters=applied_filters,
             )
         alloc = self._allocation(rows)
-        total = self._sum_cost(rows)
-        unalloc = round(alloc.get("Unallocated", {}).get("total", 0.0), 2)
-        allocated = round(total - unalloc, 2)
+        agg = aggregate_billing_rows(rows, owner_fn=self._owner_of)
+        total_or_none = round(float(agg.total_cost), 2) if agg.total_cost is not None else None
+        total = total_or_none or 0.0
+        unalloc = round(float(agg.unallocated_cost), 2) if agg.unallocated_cost is not None else None
+        allocated = round(float(agg.allocated_cost), 2) if agg.allocated_cost is not None else None
         kpis = {
             "allocated_spend": self._mk_kpi(
                 "allocated_spend",
                 "USD",
-                KpiStatus.CALCULATED,
+                KpiStatus.CALCULATED if allocated is not None else KpiStatus.UNAVAILABLE,
                 value=allocated,
                 source="system.billing.usage custom_tags",
                 record_count=len(rows),
@@ -1782,7 +1970,7 @@ class FinOpsAnalyticsService:
             "unallocated_spend": self._mk_kpi(
                 "unallocated_spend",
                 "USD",
-                KpiStatus.CALCULATED,
+                KpiStatus.CALCULATED if unalloc is not None else KpiStatus.UNAVAILABLE,
                 value=unalloc,
                 source="system.billing.usage custom_tags",
                 record_count=len(rows),
@@ -1825,6 +2013,8 @@ class FinOpsAnalyticsService:
             },
             rulebook=rulebook,
             provenance=prov,
+            data_freshness=freshness,
+            applied_filters=applied_filters,
         )
 
     @_unknown_scope_guard
@@ -2119,12 +2309,23 @@ class FinOpsAnalyticsService:
         workspace_id: str | None = None,
         resource_id: str | None = None,
         resource_type: str | None = None,
+        period: str = "month",
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> AiEconomicsResponse:
-        ws = self._primary_workspace(workspace_id)
+        resolved_period = self._normalize_period(period, start_date, end_date)
+        ws = self._primary_workspace(workspace_id, connection_id=connection_id)
         grouped = self._inventory(connection_id)
         filter_type, is_unknown = self._resolve_resource_filter(resource_id, resource_type)
         common: dict[str, Any] = {
             "workspace_id": ws,
+            "resource_id": resource_id,
+            "resource_type": resource_type,
+        }
+        applied_filters: dict[str, Any] = {
+            "period": resolved_period,
+            "workspace_id": ws,
+            "connection_id": connection_id,
             "resource_id": resource_id,
             "resource_type": resource_type,
         }
@@ -2139,7 +2340,16 @@ class FinOpsAnalyticsService:
             "endpoints": self._inventory_provenance(connection_id, ("serving_endpoint",)),
             "usage": usage_prov,
         }
-        rows = [] if is_unknown else self._billing_rows(workspace_id, "serving", None)
+        raw_serving_rows = (
+            []
+            if is_unknown
+            else self._billing_rows(workspace_id, "serving", None, connection_id=connection_id)
+        )
+        rows = (
+            self._filter_rows_by_period(raw_serving_rows, resolved_period)[3]
+            if raw_serving_rows
+            else []
+        )
         endpoints: list[ModelServingEndpointItem] = []
         if not is_unknown and filter_type in (None, "serving"):
             for e in grouped.get("serving_endpoint", []):
@@ -2166,14 +2376,28 @@ class FinOpsAnalyticsService:
                         action="Usage telemetry unavailable",
                     )
                 )
-        ai_rows = [
-            r
-            for r in (
-                self._billing_rows(workspace_id, filter_type, resource_id) if not is_unknown else []
+        raw_all_rows = (
+            self._billing_rows(workspace_id, filter_type, resource_id, connection_id=connection_id)
+            if not is_unknown
+            else []
+        )
+        freshness = self._build_freshness_info(raw_all_rows)
+        if raw_all_rows:
+            s_str, e_str, l_date, scoped_rows, _ = self._filter_rows_by_period(
+                raw_all_rows, resolved_period
             )
-            if self._is_ai(r)
-        ]
-        ai_status = KpiStatus.CALCULATED if ai_rows else KpiStatus.BLOCKED_PENDING_APPROVAL
+            applied_filters["period_start"] = s_str
+            applied_filters["period_end"] = e_str
+            applied_filters["latest_available_date"] = l_date
+        else:
+            scoped_rows = []
+        ai_rows = [r for r in scoped_rows if self._is_ai(r)]
+        ai_total = self._sum_cost_or_none(ai_rows) if ai_rows else None
+        ai_status = (
+            KpiStatus.CALCULATED
+            if ai_total is not None
+            else (KpiStatus.NO_DATA if raw_all_rows else KpiStatus.BLOCKED_PENDING_APPROVAL)
+        )
 
         def blocked(mid: str, unit: str, currency: str | None = None) -> KpiMetric:
             return self._mk_kpi(
@@ -2208,7 +2432,7 @@ class FinOpsAnalyticsService:
                 "ai_spend",
                 "USD",
                 ai_status,
-                value=self._sum_cost(ai_rows) if ai_rows else None,
+                value=ai_total,
                 source="system.billing.usage x list prices",
                 record_count=len(ai_rows),
                 caveats="DBU compute cost only; token-priced external models are not included.",
@@ -2238,6 +2462,8 @@ class FinOpsAnalyticsService:
             training=training,
             unit_economics=[],
             provenance=prov,
+            data_freshness=freshness,
+            applied_filters=applied_filters,
         )
 
     # ------------------------------------------------------------------

@@ -1,6 +1,7 @@
 """SQLAlchemy 2.0 asynchronous database engine and session factory."""
 
 import asyncio
+import re
 import ssl
 from collections.abc import AsyncGenerator
 from typing import Any
@@ -78,15 +79,150 @@ def get_session_factory() -> async_sessionmaker[AsyncSession]:
 
 async def get_db_session() -> AsyncGenerator[AsyncSession, None]:
     """FastAPI dependency yielding an async database session."""
+    settings = get_settings()
     session_factory = get_session_factory()
     async with session_factory() as session:
         try:
+            if getattr(settings, "db_enforce_runtime_role", False):
+                await enforce_runtime_role(session)
             yield session
         except BaseException:
             await session.rollback()
             raise
         finally:
             await session.close()
+
+
+async def get_runtime_db_session() -> AsyncGenerator[AsyncSession, None]:
+    """FastAPI dependency yielding an async session running under ``finops_app_runtime``."""
+    session_factory = get_session_factory()
+    async with session_factory() as session:
+        try:
+            await enforce_runtime_role(session)
+            yield session
+        except BaseException:
+            await session.rollback()
+            raise
+        finally:
+            await session.close()
+
+
+async def enforce_runtime_role(session: AsyncSession) -> None:
+    """Switch the current transaction to the non-BYPASSRLS ``finops_app_runtime`` role.
+
+    Uses ``SET LOCAL ROLE`` so the role switch is scoped strictly to the current
+    transaction and resets automatically when the connection returns to the pool.
+    """
+    bind = session.get_bind()
+    dialect_name = getattr(getattr(bind, "dialect", None), "name", "")
+    if dialect_name == "postgresql":
+        await session.execute(text("SET LOCAL ROLE finops_app_runtime"))
+
+
+async def validate_runtime_db_identity(
+    session: AsyncSession,
+    app_env: str | None = None,
+) -> dict[str, Any]:
+    """Verify the active database identity does not hold superuser or BYPASSRLS privileges.
+
+    In ``staging`` or ``production``, raises ``RuntimeError`` (fail closed) if
+    ``current_user`` has ``rolsuper`` or ``rolbypassrls``. Never logs credentials or DSNs.
+    """
+    env_name = (app_env or get_settings().app_env).strip().lower()
+    bind = session.get_bind()
+    dialect_name = getattr(getattr(bind, "dialect", None), "name", "")
+    if dialect_name != "postgresql":
+        return {
+            "dialect": dialect_name,
+            "app_env": env_name,
+            "session_user": None,
+            "current_user": None,
+            "rolsuper": False,
+            "rolbypassrls": False,
+            "validated": True,
+        }
+
+    row = (
+        await session.execute(
+            text(
+                """
+                SELECT
+                    session_user::text AS session_user,
+                    current_user::text AS current_user,
+                    r.rolsuper AS rolsuper,
+                    r.rolbypassrls AS rolbypassrls
+                FROM pg_roles r
+                WHERE r.rolname = current_user
+                """
+            )
+        )
+    ).mappings().first()
+
+    if row is None:
+        raise RuntimeError("Unable to resolve current PostgreSQL runtime role.")
+
+    info = {
+        "dialect": "postgresql",
+        "app_env": env_name,
+        "session_user": str(row["session_user"]),
+        "current_user": str(row["current_user"]),
+        "rolsuper": bool(row["rolsuper"]),
+        "rolbypassrls": bool(row["rolbypassrls"]),
+    }
+
+    if info["rolsuper"] or info["rolbypassrls"]:
+        logger.warning(
+            "unsafe_runtime_database_identity",
+            app_env=env_name,
+            current_user=info["current_user"],
+            rolsuper=info["rolsuper"],
+            rolbypassrls=info["rolbypassrls"],
+        )
+        if env_name in ("staging", "production"):
+            raise RuntimeError(
+                f"Unsafe database runtime role '{info['current_user']}' in {env_name}: "
+                "rolsuper and rolbypassrls must both be FALSE."
+            )
+    else:
+        logger.info(
+            "validated_runtime_database_identity",
+            app_env=env_name,
+            current_user=info["current_user"],
+            session_user=info["session_user"],
+        )
+
+    info["validated"] = not (info["rolsuper"] or info["rolbypassrls"])
+    return info
+
+
+_SAFE_TENANT_ID_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,128}$")
+
+
+async def set_tenant_context(
+    session: AsyncSession,
+    tenant_id: str,
+    *,
+    require_context: bool = False,
+) -> None:
+    """Set transaction-local PostgreSQL RLS tenant context (pooled-connection safe).
+
+    Uses ``SET LOCAL`` (via ``set_config(..., is_local => true)``) so the setting
+    never leaks across pooled connections after commit/rollback.
+    """
+    clean = (tenant_id or "").strip()
+    if not _SAFE_TENANT_ID_RE.match(clean):
+        raise ValueError(f"Invalid tenant_id for RLS context: {tenant_id!r}")
+    bind = session.get_bind()
+    dialect_name = getattr(getattr(bind, "dialect", None), "name", "")
+    if dialect_name == "postgresql":
+        await session.execute(
+            text("SELECT set_config('app.current_tenant_id', :tid, true)"),
+            {"tid": clean},
+        )
+        if require_context:
+            await session.execute(
+                text("SELECT set_config('app.require_tenant_context', 'on', true)")
+            )
 
 
 async def check_db_health(timeout_seconds: float = 2.0) -> dict[str, Any]:

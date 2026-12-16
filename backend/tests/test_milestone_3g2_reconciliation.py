@@ -45,7 +45,7 @@ def test_ledger_24_records_exact_sum(service: FinOpsAnalyticsService) -> None:
 def test_dbu_component_breakdown_exact_reconciliation(service: FinOpsAnalyticsService) -> None:
     """Each billing product's DBU contribution reconciles to the independent total."""
     exp = baseline_expectations()
-    ledger = service.get_cost_explorer().billing_ledger
+    ledger = service.get_cost_explorer(period="all").billing_ledger
     for product, expected_dbu in exp["by_product_dbu"].items():
         got = sum(i.usage_qty for i in ledger if i.product == product and i.unit == "DBU")
         assert got == expected_dbu, product
@@ -55,7 +55,7 @@ def test_dbu_component_breakdown_exact_reconciliation(service: FinOpsAnalyticsSe
 def test_effective_rate_blended_quotient(service: FinOpsAnalyticsService) -> None:
     """Blended rate is strictly spend / DBU of the ingested rows."""
     exp = baseline_expectations()
-    overview = service.get_executive_overview()
+    overview = service.get_executive_overview(period="all")
     spend = overview.kpis["databricks_spend"]
     dbu = overview.kpis["dbu_consumption"]
     assert dbu.value == exp["total_dbu"]
@@ -72,7 +72,7 @@ def test_effective_rate_blended_quotient(service: FinOpsAnalyticsService) -> Non
 def test_ai_spend_lineage_and_reconciliation(service: FinOpsAnalyticsService) -> None:
     """AI spend equals the Model Serving rows, is part of (not added to) total spend, and cites its source."""
     exp = baseline_expectations()
-    overview = service.get_executive_overview()
+    overview = service.get_executive_overview(period="all")
     ai_kpi = overview.kpis["ai_spend"]
     assert ai_kpi.value == pytest.approx(exp["by_product"]["MODEL_SERVING"])
     assert ai_kpi.value <= overview.kpis["total_spend"].value
@@ -120,6 +120,7 @@ def test_authoritative_cluster_id_accepted(service: FinOpsAnalyticsService) -> N
         workspace_id="642006393507276",
         resource_id="1102-081455-7t3bqp3v",
         resource_type="cluster",
+        period="all",
     )
     assert overview.kpis["total_spend"].value == pytest.approx(
         exp["by_resource"]["1102-081455-7t3bqp3v"]
@@ -195,7 +196,10 @@ def test_app_inventory_unattributed_pool_isolation(service: FinOpsAnalyticsServi
         assert cat == "app"
 
     attributed = service.get_executive_overview(
-        workspace_id="642006393507276", resource_id="cement-demand-forecasting", resource_type="app"
+        workspace_id="642006393507276",
+        resource_id="cement-demand-forecasting",
+        resource_type="app",
+        period="all",
     )
     assert attributed.kpis["total_spend"].value == pytest.approx(
         exp["by_resource"]["cement-demand-forecasting"]

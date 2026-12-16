@@ -233,7 +233,9 @@ def test_unavailable_is_dash_with_reason_and_zero_is_a_real_value() -> None:
     assert spend.reason and "approved read-only SQL" in spend.reason
 
     with_rows = make_analytics_service(with_billing=True)
-    wh = with_rows.get_executive_overview(resource_id="05ed10a52697a344", resource_type="warehouse")
+    wh = with_rows.get_executive_overview(
+        resource_id="05ed10a52697a344", resource_type="warehouse", period="all"
+    )
     ai = wh.kpis["ai_spend"]
     assert ai.value == 0.0 and ai.formatted_value == "$0.00" and ai.reason is None  # measured zero
 
@@ -274,7 +276,7 @@ def test_actual_figures_appear_only_when_billing_rows_exist() -> None:
     assert none.get_forecast_budgets().kpis["actual_mtd"].value is None
     some = make_analytics_service(with_billing=False)
     add_synthetic_history(some.billing_service, days=3)
-    assert some.get_cost_explorer().kpis["gross_consumption"].value == pytest.approx(330.0)
+    assert some.get_cost_explorer(period="all").kpis["gross_consumption"].value == pytest.approx(330.0)
     assert some.get_forecast_budgets().kpis["forecast_month_end"].value is None  # < 14 days
 
 

@@ -38,13 +38,13 @@ def test_ai_gateway_token_cost_discrepancy_and_traceability(
     service: FinOpsAnalyticsService,
 ) -> None:
     """Token-priced AI Gateway spend is NOT derivable from billing rows; it must not be invented."""
-    overview = service.get_executive_overview()
+    overview = service.get_executive_overview(period="all")
     ai_kpi = overview.kpis["ai_spend"]
     assert "token-priced external models are not included" in (
-        service.get_ai_economics().kpis["ai_spend"].caveats or ""
+        service.get_ai_economics(period="all").kpis["ai_spend"].caveats or ""
     )
     assert ai_kpi.status == KpiStatus.CALCULATED
-    tokens = service.get_ai_economics().kpis
+    tokens = service.get_ai_economics(period="all").kpis
     assert tokens["input_tokens"].value is None
     assert tokens["cost_per_1k_tokens"].value is None
 
@@ -72,7 +72,7 @@ def test_forecast_calculation_formula_and_presentation(service: FinOpsAnalyticsS
 
 def test_ai_spend_composition_exact_invariants(service: FinOpsAnalyticsService) -> None:
     """Composition shares sum to 1 and amounts sum to total; AI is one family inside the total."""
-    overview = service.get_executive_overview()
+    overview = service.get_executive_overview(period="all")
     total = overview.kpis["total_spend"].value
     amounts = [c["amount"] for c in overview.spend_composition]
     assert sum(amounts) == pytest.approx(total)

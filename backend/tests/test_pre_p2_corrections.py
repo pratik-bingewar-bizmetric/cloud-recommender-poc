@@ -174,7 +174,7 @@ def test_d5_existing_warehouse_cluster_serving_app_filters_still_work() -> None:
 def test_d5_rows_with_only_newly_supported_keys_get_a_resource_driver() -> None:
     svc = _priced_service()
     svc.ingest_records([_rec("p", 9, usage_metadata={"instance_pool_id": "pool-1"})])
-    overview = _analytics(svc).get_executive_overview()
+    overview = _analytics(svc).get_executive_overview(period="all")
     assert any(d.driver == "pool: pool-1" for d in overview.top_cost_drivers)
 
 
@@ -193,11 +193,11 @@ def test_format_money_keeps_the_real_currency() -> None:
 def test_usd_scope_keeps_dollar_formatting_and_usd_currency() -> None:
     svc = _priced_service()
     svc.ingest_records([_rec("u", 10)])
-    ov = _analytics(svc).get_executive_overview()
+    ov = _analytics(svc).get_executive_overview(period="all")
     spend = ov.kpis["total_spend"]
     assert spend.currency == "USD" and spend.unit == "USD"
     assert spend.formatted_value.startswith("$") and spend.status == KpiStatus.CALCULATED
-    rate = _analytics(svc).get_cost_explorer().kpis["effective_rate"]
+    rate = _analytics(svc).get_cost_explorer(period="all").kpis["effective_rate"]
     assert rate.currency == "USD" and rate.formatted_value.startswith("$")
     assert rate.formatted_value.endswith("/ DBU")
 
@@ -207,12 +207,12 @@ def test_usd_scope_keeps_dollar_formatting_and_usd_currency() -> None:
 
 def test_eur_scope_is_labelled_eur_everywhere_and_never_as_dollars() -> None:
     analytics = _analytics(_service_in("EUR"))
-    ov = analytics.get_executive_overview()
+    ov = analytics.get_executive_overview(period="all")
     spend = ov.kpis["total_spend"]
     assert spend.currency == "EUR" and spend.unit == "EUR"
     assert spend.value == pytest.approx(30.0) and spend.formatted_value == "30.00 EUR"
 
-    ce = analytics.get_cost_explorer()
+    ce = analytics.get_cost_explorer(period="all")
     assert ce.kpis["effective_rate"].unit == "EUR/DBU"
     assert ce.kpis["effective_rate"].formatted_value == "2.0000 EUR / DBU"
     assert ce.kpis["gross_consumption"].currency == "EUR"
@@ -222,14 +222,14 @@ def test_eur_scope_is_labelled_eur_everywhere_and_never_as_dollars() -> None:
 
 
 def test_eur_csv_export_is_headed_with_the_real_currency_and_has_no_dollar_signs() -> None:
-    csv_text = _analytics(_service_in("EUR")).export_cost_ledger_csv()
+    csv_text = _analytics(_service_in("EUR")).export_cost_ledger_csv(period="all")
     header, *body = csv_text.strip().splitlines()
     assert "List Cost (EUR)" in header and "Effective Cost (EUR)" in header and "USD" not in header
     assert body and all("$" not in line for line in body)
 
 
 def test_eur_drivers_and_anomaly_text_use_eur() -> None:
-    drivers = _analytics(_service_in("EUR")).get_executive_overview().top_cost_drivers
+    drivers = _analytics(_service_in("EUR")).get_executive_overview(period="all").top_cost_drivers
     assert drivers and all(d.formatted_spend.endswith(" EUR") for d in drivers)
 
 
@@ -240,7 +240,7 @@ def test_rate_card_rows_show_their_own_currency() -> None:
 
 
 def test_non_money_kpis_carry_no_currency() -> None:
-    ov = _analytics(_service_in("EUR")).get_executive_overview()
+    ov = _analytics(_service_in("EUR")).get_executive_overview(period="all")
     assert ov.kpis["dbu_consumption"].currency is None
 
 
@@ -248,7 +248,7 @@ def test_non_money_kpis_carry_no_currency() -> None:
 
 
 def test_mixed_currency_kpis_are_unavailable_and_explained_never_summed() -> None:
-    ov = _analytics(_mixed_service()).get_executive_overview()
+    ov = _analytics(_mixed_service()).get_executive_overview(period="all")
     for key in ("total_spend", "databricks_spend", "ai_spend"):
         kpi = ov.kpis[key]
         assert kpi.value is None and kpi.status == KpiStatus.UNAVAILABLE
@@ -259,7 +259,7 @@ def test_mixed_currency_kpis_are_unavailable_and_explained_never_summed() -> Non
 
 
 def test_mixed_currency_csv_has_no_amounts_and_says_why() -> None:
-    csv_text = _analytics(_mixed_service()).export_cost_ledger_csv()
+    csv_text = _analytics(_mixed_service()).export_cost_ledger_csv(period="all")
     header, *body = csv_text.strip().splitlines()
     assert "mixed currencies" in header and "$" not in csv_text
     assert body
@@ -269,7 +269,7 @@ def test_mixed_currency_csv_has_no_amounts_and_says_why() -> None:
 
 
 def test_mixed_currency_cost_drivers_never_render_a_misleading_total() -> None:
-    drivers = _analytics(_mixed_service()).get_executive_overview().top_cost_drivers
+    drivers = _analytics(_mixed_service()).get_executive_overview(period="all").top_cost_drivers
     assert drivers
     assert all("$" not in d.formatted_spend for d in drivers)
 
@@ -322,8 +322,8 @@ def test_currency_state_does_not_leak_between_requests() -> None:
     usd_svc = _priced_service()
     usd_svc.ingest_records([_rec("u", 10)])
     usd = _analytics(usd_svc)
-    assert eur.get_executive_overview().kpis["total_spend"].currency == "EUR"
-    assert usd.get_executive_overview().kpis["total_spend"].currency == "USD"
-    assert eur.get_executive_overview().kpis["total_spend"].currency == "EUR"
+    assert eur.get_executive_overview(period="all").kpis["total_spend"].currency == "EUR"
+    assert usd.get_executive_overview(period="all").kpis["total_spend"].currency == "USD"
+    assert eur.get_executive_overview(period="all").kpis["total_spend"].currency == "EUR"
     empty = make_analytics_service(with_billing=False, with_inventory=False)
-    assert empty.get_executive_overview().kpis["total_spend"].currency is None
+    assert empty.get_executive_overview(period="all").kpis["total_spend"].currency is None

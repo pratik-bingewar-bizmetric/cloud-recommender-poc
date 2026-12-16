@@ -227,7 +227,7 @@ def test_allocation_keeps_untagged_spend_unallocated_and_never_distributes_it() 
             ),
         ]
     )
-    alloc = svc.get_cost_allocation()
+    alloc = svc.get_cost_allocation(period="all")
     buckets = {b["business_unit"]: b["spend"] for b in alloc.spend_by_bu}
     assert buckets == {"Growth": 220.0, "Unallocated": 110.0}
     assert alloc.kpis["allocated_spend"].value == 220.0
@@ -244,7 +244,7 @@ def test_allocation_keeps_untagged_spend_unallocated_and_never_distributes_it() 
     assert all(s.shared_allocation is None for s in sb.statements)  # nothing spread artificially
     assert sb.kpis["statement_readiness"].value == pytest.approx(66.7, abs=0.05)
 
-    assert svc.get_cost_explorer().kpis["unallocated_spend"].value == 110.0
+    assert svc.get_cost_explorer(period="all").kpis["unallocated_spend"].value == 110.0
 
 
 def test_retractions_reduce_spend_and_are_not_dropped() -> None:
@@ -267,8 +267,8 @@ def test_retractions_reduce_spend_and_are_not_dropped() -> None:
             for rid, q, rt in (("o", 100.0, "original"), ("x", -40.0, "retraction"))
         ]
     )
-    assert svc.get_executive_overview().kpis["dbu_consumption"].value == 60.0
-    assert svc.get_executive_overview().kpis["total_spend"].value == pytest.approx(132.0)
+    assert svc.get_executive_overview(period="all").kpis["dbu_consumption"].value == 60.0
+    assert svc.get_executive_overview(period="all").kpis["total_spend"].value == pytest.approx(132.0)
 
 
 # ---------------------------------------------------------------------------

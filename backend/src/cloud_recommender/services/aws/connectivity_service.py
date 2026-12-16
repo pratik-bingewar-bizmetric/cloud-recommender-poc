@@ -894,7 +894,7 @@ class AwsConnectivityService:
         # Resolve credentials (never silently fall back to developer/ambient credentials)
         creds: AwsCredentials
         role_base_creds: AwsCredentials | None = None
-        if auth_method == "profile":
+        if auth_method in ("profile", "aws_profile"):
             if is_prod:
                 raise AwsAuthenticationError(
                     "Local AWS CLI profile authentication is disabled in production.",
