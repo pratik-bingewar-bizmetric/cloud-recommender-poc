@@ -124,6 +124,63 @@ export async function deleteConnection(connectionId: string): Promise<void> {
   await handleResponse<unknown>(res);
 }
 
+/** Generate a tenant-bound unique ExternalId for AWS Cross-Account AssumeRole onboarding. */
+export async function generateAwsExternalId(): Promise<{
+  external_id: string;
+  platform_principal_arn: string | null;
+  tenant_id: string;
+  generated_at: string;
+}> {
+  const res = await appFetch(`${API_BASE_URL}/connections/aws/external-id`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+  });
+  return handleResponse(res);
+}
+
+/** Atomically validate and rotate stored credentials for a connection. */
+export async function rotateConnectionCredentials(
+  connectionId: string,
+  payload: Record<string, unknown>
+): Promise<Record<string, unknown>> {
+  const res = await appFetch(
+    `${API_BASE_URL}/connections/${encodeURIComponent(connectionId)}/rotate`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }
+  );
+  return handleResponse(res);
+}
+
+/** Disable a connection and pause background ingestion. */
+export async function disableConnection(connectionId: string): Promise<Record<string, unknown>> {
+  const res = await appFetch(
+    `${API_BASE_URL}/connections/${encodeURIComponent(connectionId)}/disable`,
+    { method: "POST", headers: { "Content-Type": "application/json" } }
+  );
+  return handleResponse(res);
+}
+
+/** Re-enable a previously disabled connection. */
+export async function enableConnection(connectionId: string): Promise<Record<string, unknown>> {
+  const res = await appFetch(
+    `${API_BASE_URL}/connections/${encodeURIComponent(connectionId)}/enable`,
+    { method: "POST", headers: { "Content-Type": "application/json" } }
+  );
+  return handleResponse(res);
+}
+
+/** Archive a connection while preserving historical records. */
+export async function archiveConnection(connectionId: string): Promise<Record<string, unknown>> {
+  const res = await appFetch(
+    `${API_BASE_URL}/connections/${encodeURIComponent(connectionId)}/archive`,
+    { method: "POST", headers: { "Content-Type": "application/json" } }
+  );
+  return handleResponse(res);
+}
+
 export async function checkBackendHealth(): Promise<{ status: string }> {
   const rootUrl = API_BASE_URL.replace(/\/api\/v1\/?$/, "");
   const res = await appFetch(`${rootUrl}/health`);
@@ -2306,4 +2363,229 @@ export async function syncAwsAiBilling(body: {
   });
   return handleResponse(res);
 }
+
+// ── Phase 05.8-G: Customer Configurable Refresh & Universal Sync API ─────────
+
+export type RefreshTriggerType =
+  | "SCHEDULED"
+  | "MANUAL_PAGE"
+  | "MANUAL_TAB"
+  | "LOGIN"
+  | "INITIAL_BACKFILL"
+  | "RETRY"
+  | "RECONCILIATION";
+
+export type RefreshMode = "ACTIVE_SESSION_ONLY" | "CONTINUOUS";
+
+export type RefreshUiState =
+  | "ACTIVE"
+  | "REFRESHING"
+  | "PAUSED_INACTIVE"
+  | "PAUSED_MANUALLY"
+  | "CATCHING_UP"
+  | "FAILED"
+  | "PERMISSION_BLOCKED";
+
+export interface CustomerRefreshSettings {
+  tenant_id: string;
+  auto_refresh_enabled: boolean;
+  default_interval_seconds: number;
+  cost_billing_interval_seconds: number;
+  token_telemetry_interval_seconds: number;
+  dbu_interval_seconds: number;
+  inventory_interval_seconds: number;
+  metrics_interval_seconds: number;
+  optimization_interval_seconds: number;
+  refresh_on_login: boolean;
+  refresh_mode: RefreshMode;
+  heartbeat_interval_seconds: number;
+  presence_timeout_seconds: number;
+  hidden_grace_seconds: number;
+  provider_overrides_json: Record<string, Record<string, number>>;
+  connection_overrides_json: Record<string, Record<string, number>>;
+  paused_until: string | null;
+  data_publication_version: number;
+  updated_at: string;
+  effective_intervals: Record<string, number>;
+  active_sessions_count: number;
+  refresh_state: RefreshUiState;
+  next_scheduled_refresh_at: string | null;
+}
+
+export interface CustomerRefreshSettingsUpdate {
+  auto_refresh_enabled?: boolean;
+  default_interval_seconds?: number;
+  cost_billing_interval_seconds?: number;
+  token_telemetry_interval_seconds?: number;
+  dbu_interval_seconds?: number;
+  inventory_interval_seconds?: number;
+  metrics_interval_seconds?: number;
+  optimization_interval_seconds?: number;
+  refresh_on_login?: boolean;
+  refresh_mode?: RefreshMode;
+  provider_overrides_json?: Record<string, Record<string, number>>;
+  connection_overrides_json?: Record<string, Record<string, number>>;
+}
+
+export interface RefreshTriggerPayload {
+  provider?: string | null;
+  connection_id?: string | null;
+  workspace_id?: string | null;
+  data_sources: string[];
+  trigger_type: RefreshTriggerType;
+  scope_key?: string;
+  /** persisted_data: reload stored/derived data only (viewer+); provider_ingestion: enqueue
+   * eligible provider work (FinOpsAnalyst/Admin). Defaults server-side to persisted_data. */
+  refresh_kind?: "persisted_data" | "provider_ingestion";
+}
+
+export interface RefreshTriggerResponse {
+  history_ids: string[];
+  coalesced: boolean;
+  status: string;
+  data_publication_version: number;
+  message: string;
+  triggered_at: string;
+  refresh_kind?: "persisted_data" | "provider_ingestion";
+  enqueued_job_ids?: string[];
+  approval_required_sources?: string[];
+  not_provider_sources?: string[];
+}
+
+export interface RefreshHistoryItem {
+  id: string;
+  tenant_id: string;
+  provider: string;
+  connection_id: string;
+  data_source: string;
+  trigger_type: string;
+  scheduled_at: string | null;
+  started_at: string | null;
+  completed_at: string | null;
+  duration_ms: number | null;
+  records_fetched: number;
+  records_inserted: number;
+  records_updated: number;
+  duplicates_excluded: number;
+  status: string;
+  retry_count: number;
+  error_detail: string | null;
+}
+
+export interface DataPublicationVersionResponse {
+  tenant_id: string;
+  data_publication_version: number;
+  auto_refresh_enabled: boolean;
+  refresh_mode: RefreshMode;
+  refresh_state: RefreshUiState;
+  active_sessions_count: number;
+  paused_until: string | null;
+  updated_at: string;
+  next_scheduled_refresh_at: string | null;
+}
+
+export interface PresenceHeartbeatResponse {
+  tenant_id: string;
+  session_id: string;
+  active_sessions_count: number;
+  refresh_state: RefreshUiState;
+  expires_at: string;
+  login_catchup_triggered: boolean;
+  data_publication_version: number;
+  next_scheduled_refresh_at: string | null;
+}
+
+export async function getRefreshSettings(): Promise<CustomerRefreshSettings> {
+  const res = await appFetch(`${API_BASE_URL}/refresh/settings`);
+  return handleResponse(res);
+}
+
+export async function updateRefreshSettings(
+  body: CustomerRefreshSettingsUpdate,
+): Promise<CustomerRefreshSettings> {
+  const res = await appFetch(`${API_BASE_URL}/refresh/settings`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  return handleResponse(res);
+}
+
+export async function resetRefreshSettings(): Promise<CustomerRefreshSettings> {
+  const res = await appFetch(`${API_BASE_URL}/refresh/settings/reset`, {
+    method: "POST",
+  });
+  return handleResponse(res);
+}
+
+export async function pauseRefresh(pauseMinutes = 60): Promise<CustomerRefreshSettings> {
+  const res = await appFetch(`${API_BASE_URL}/refresh/pause?pause_minutes=${pauseMinutes}`, {
+    method: "POST",
+  });
+  return handleResponse(res);
+}
+
+export async function resumeRefresh(): Promise<CustomerRefreshSettings> {
+  const res = await appFetch(`${API_BASE_URL}/refresh/resume`, {
+    method: "POST",
+  });
+  return handleResponse(res);
+}
+
+export async function triggerScopedRefresh(
+  body: RefreshTriggerPayload,
+): Promise<RefreshTriggerResponse> {
+  const res = await appFetch(`${API_BASE_URL}/refresh/trigger`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  return handleResponse(res);
+}
+
+export async function getRefreshHistory(params?: {
+  provider?: string;
+  connection_id?: string;
+  data_source?: string;
+  status?: string;
+  limit?: number;
+}): Promise<RefreshHistoryItem[]> {
+  const qs = new URLSearchParams();
+  if (params?.provider) qs.append("provider", params.provider);
+  if (params?.connection_id) qs.append("connection_id", params.connection_id);
+  if (params?.data_source) qs.append("data_source", params.data_source);
+  if (params?.status) qs.append("status", params.status);
+  if (params?.limit) qs.append("limit", String(params.limit));
+  const query = qs.toString();
+  const res = await appFetch(`${API_BASE_URL}/refresh/history${query ? `?${query}` : ""}`);
+  return handleResponse(res);
+}
+
+export async function getPublicationVersion(): Promise<DataPublicationVersionResponse> {
+  const res = await appFetch(`${API_BASE_URL}/refresh/version`);
+  return handleResponse(res);
+}
+
+export async function sendPresenceHeartbeat(
+  sessionId: string,
+  visibilityState: "visible" | "hidden" | "closing" = "visible",
+): Promise<PresenceHeartbeatResponse> {
+  const res = await appFetch(`${API_BASE_URL}/refresh/presence/heartbeat`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ session_id: sessionId, visibility_state: visibilityState }),
+    keepalive: visibilityState === "closing",
+  });
+  return handleResponse(res);
+}
+
+export async function sendPresenceLogout(sessionId: string): Promise<void> {
+  const res = await appFetch(`${API_BASE_URL}/refresh/presence/logout`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ session_id: sessionId }),
+  });
+  await handleResponse(res);
+}
+
 

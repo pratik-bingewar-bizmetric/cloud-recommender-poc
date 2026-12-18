@@ -57,7 +57,6 @@ import {
   LayoutDashboard,
   Lock,
   Plus,
-  RefreshCw,
   Settings,
   ShieldAlert,
   Sparkles,
@@ -66,6 +65,8 @@ import {
 } from "lucide-react";
 import { CloudScope } from "@/types/navigation";
 import { KpiDetailDrawer } from "@/components/shared/KpiDetailDrawer";
+import { RefreshButton } from "@/components/shared/RefreshControls";
+import { useRefreshManager } from "@/lib/refreshCoordinator";
 import { ResourceDetailDrawer } from "@/components/shared/ResourceDetailDrawer";
 import { AnomalyDetailDrawer } from "@/components/shared/AnomalyDetailDrawer";
 import { ConnectionStatusIndicator } from "@/components/shared/ConnectionStatusIndicator";
@@ -415,6 +416,16 @@ export const FinOpsCommandCenterView: React.FC<FinOpsCommandCenterViewProps> = (
     void loadScreenData();
   }, [loadScreenData]);
 
+  const finopsRefresh = useRefreshManager({
+    scopeKey: `finops:${activeScreen}`,
+    provider: "databricks",
+    connectionId: effectiveConnectionId || null,
+    workspaceId: effectiveWorkspaceId || null,
+    dataSources: ["cost_billing", "token_telemetry", "dbu_usage", "optimization_evaluation"],
+    triggerType: "MANUAL_PAGE",
+    onRefresh: () => loadScreenData(true),
+  });
+
   // Controlled live refresh (paused while tab is hidden)
   useEffect(() => {
     const tick = () => {
@@ -745,14 +756,16 @@ export const FinOpsCommandCenterView: React.FC<FinOpsCommandCenterViewProps> = (
               {activeScope.workspace_ids?.length || 1} Workspaces
             </span>
           )}
-          <button
-            type="button"
-            onClick={() => void loadScreenData()}
-            className="ml-auto inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-[#e5eaf1] bg-white hover:bg-slate-50 font-medium text-slate-600 transition text-xs"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? "animate-spin" : ""}`} />
-            <span>Refresh</span>
-          </button>
+          <RefreshButton
+            onClick={finopsRefresh.refreshNow}
+            isRefreshing={isLoading || finopsRefresh.isRefreshing}
+            lastUpdatedAt={finopsRefresh.lastUpdatedAt}
+            nextScheduledAt={finopsRefresh.nextScheduledAt}
+            autoRefreshEnabled={finopsRefresh.autoRefreshEnabled}
+            error={finopsRefresh.error}
+            testId="finops-refresh-btn"
+            className="ml-auto"
+          />
         </div>
 
         {/* Live Databricks Financial Ingestion & Warehouse Gate Banner */}

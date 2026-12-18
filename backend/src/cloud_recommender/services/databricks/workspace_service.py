@@ -398,11 +398,10 @@ class DatabricksWorkspaceService:
 
         return registry
 
-    @staticmethod
-    def _excluded_workspace_ids() -> set[str]:
-        from cloud_recommender.core.config import get_settings
-
-        raw = (get_settings().databricks_excluded_workspace_ids or "").strip()
+    def _excluded_workspace_ids(self) -> set[str]:
+        # Use the injected settings: reading the process-global settings here made the exclusion
+        # list ignore the configuration this service was built with.
+        raw = (self.settings.databricks_excluded_workspace_ids or "").strip()
         return {part.strip() for part in raw.split(",") if part.strip()}
 
     def list_connections(self) -> list[DatabricksConnectionResponse]:

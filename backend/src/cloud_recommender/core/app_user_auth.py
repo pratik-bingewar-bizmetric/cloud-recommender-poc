@@ -14,6 +14,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from cloud_recommender.core.config import Settings
+from cloud_recommender.core.definer_paths import definer_function_available
 from cloud_recommender.db.models import AppUserModel, AppUserSessionModel
 
 logger = structlog.get_logger(__name__)
@@ -164,9 +165,58 @@ async def authenticate_user(
         expires_at=expires_at,
     )
     user.last_login_at = now
+    if _is_postgres(db):
+        # app_user_sessions is tenant-RLS protected (0033): the new row is written under the
+        # authenticated user's organization, which is also its owner_key prefix (WITH CHECK).
+        from cloud_recommender.db.session import set_tenant_context
+
+        await set_tenant_context(db, owner_key.split(":", 1)[0])
     db.add(sess)
     await db.commit()
     return raw_token, csrf_token, user, expires_at
+
+
+def _is_postgres(db: AsyncSession) -> bool:
+    bind = db.get_bind()
+    return getattr(getattr(bind, "dialect", None), "name", "") == "postgresql"
+
+
+async def _lookup_active_session(db: AsyncSession, tok_hash: str) -> AppUserSessionModel | None:
+    """Pre-authentication session lookup by token hash.
+
+    On PostgreSQL the tenant is not known yet, so the RLS-protected table is read only through the
+    narrow SECURITY DEFINER function ``finops_app_session_lookup`` (0033), which returns the
+    minimal columns of one active, unrevoked, unexpired session for that exact hash.
+    """
+    if await definer_function_available(db, "finops_app_session_lookup(text)"):
+        from sqlalchemy import text
+
+        row = (
+            await db.execute(
+                text(
+                    "SELECT session_id, user_id, username, owner_key, csrf_token, remember_me, "
+                    "expires_at FROM finops_app_session_lookup(:h)"
+                ),
+                {"h": tok_hash},
+            )
+        ).first()
+        if row is None:
+            return None
+        import uuid as _uuid
+
+        return AppUserSessionModel(
+            id=_uuid.UUID(row[0]),
+            session_token_hash=tok_hash,
+            user_id=_uuid.UUID(row[1]),
+            username=row[2],
+            owner_key=row[3],
+            csrf_token=row[4],
+            remember_me=bool(row[5]),
+            expires_at=row[6],
+            revoked_at=None,
+        )
+    stmt = select(AppUserSessionModel).where(AppUserSessionModel.session_token_hash == tok_hash)
+    return (await db.execute(stmt)).scalar_one_or_none()
 
 
 async def validate_session_cookie(
@@ -177,8 +227,7 @@ async def validate_session_cookie(
         return None
     await ensure_auth_tables(db)
     tok_hash = _hash_session_token(raw_token)
-    stmt = select(AppUserSessionModel).where(AppUserSessionModel.session_token_hash == tok_hash)
-    sess = (await db.execute(stmt)).scalar_one_or_none()
+    sess = await _lookup_active_session(db, tok_hash)
     if sess is None or sess.revoked_at is not None:
         return None
     exp = sess.expires_at
@@ -190,6 +239,10 @@ async def validate_session_cookie(
     u_stmt = select(AppUserModel).where(AppUserModel.id == sess.user_id)
     user = (await db.execute(u_stmt)).scalar_one_or_none()
     if user is None or not user.is_active:
+        return None
+    # Organization membership is re-checked on every request: a session minted for another
+    # organization (e.g. before the user was moved) is not valid for the user's current one.
+    if sess.owner_key.split(":", 1)[0] != (user.organization or "").lower():
         return None
     return user, sess
 

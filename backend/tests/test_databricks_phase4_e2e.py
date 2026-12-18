@@ -39,9 +39,30 @@ TEST_CLIENT_ID = "11111111-1111-1111-1111-111111111111"
 TEST_SECRET = "ValidSecretValue_1234567890abcdef"
 
 
+PHASE4_ORG = "phase4-org"
+
+
 @pytest.fixture(autouse=True)
-def reset_session_store() -> None:
+def reset_session_store(monkeypatch: pytest.MonkeyPatch):
+    """Phase 05.8-H.2: SP sessions carry a provisioned organization, and deployment Databricks
+    workspaces are visible only to the organization they are explicitly bound to."""
+    import json
+
+    from cloud_recommender.core.config import get_settings
+
     get_app_session_store().clear()
+    monkeypatch.setenv(
+        "ORGANIZATION_CONNECTION_TENANTS_JSON",
+        json.dumps(
+            dict.fromkeys(
+                ("databricks-azure-dev", "databricks-azure-prod", "databricks-finops-dev"),
+                PHASE4_ORG,
+            )
+        ),
+    )
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
 
 
 @pytest.fixture
@@ -54,6 +75,7 @@ def auth_headers() -> dict[str, str]:
         client_id=TEST_CLIENT_ID,
         connection_id="conn-sp-01",
         roles=["Reader"],
+        organization=PHASE4_ORG,
     )
     return {"Authorization": f"Bearer {raw_token}"}
 

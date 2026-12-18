@@ -49,6 +49,19 @@ class StoredConnection:
     created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime = field(default_factory=lambda: datetime.now(UTC))
     last_validated_at: datetime | None = None
+    credential_expires_at: datetime | None = None
+    external_id: str | None = None
+    role_arn: str | None = None
+    selected_scopes: list[str] | None = None
+    selected_regions: list[str] | None = None
+    credential_version: int = 1
+    credential_rotation_at: datetime | None = None
+    last_successful_sync_at: datetime | None = None
+    authentication_status: str | None = None
+    capability_status: dict[str, Any] | None = None
+    failure_category: str | None = None
+    disabled_at: datetime | None = None
+    archived_at: datetime | None = None
 
 
 class ConnectionRepository(Protocol):
@@ -78,6 +91,19 @@ def _to_record(row: CloudConnectionModel) -> StoredConnection:
         created_at=row.created_at,
         updated_at=row.updated_at,
         last_validated_at=row.last_validated_at,
+        credential_expires_at=getattr(row, "credential_expires_at", None),
+        external_id=getattr(row, "external_id", None),
+        role_arn=getattr(row, "role_arn", None),
+        selected_scopes=getattr(row, "selected_scopes", None),
+        selected_regions=getattr(row, "selected_regions", None),
+        credential_version=int(getattr(row, "credential_version", 1) or 1),
+        credential_rotation_at=getattr(row, "credential_rotation_at", None),
+        last_successful_sync_at=getattr(row, "last_successful_sync_at", None),
+        authentication_status=getattr(row, "authentication_status", None),
+        capability_status=getattr(row, "capability_status", None),
+        failure_category=getattr(row, "failure_category", None),
+        disabled_at=getattr(row, "disabled_at", None),
+        archived_at=getattr(row, "archived_at", None),
     )
 
 
@@ -123,6 +149,19 @@ class SqlConnectionRepository:
             last_validation=record.last_validation,
             status=record.status,
             last_validated_at=record.last_validated_at,
+            credential_expires_at=record.credential_expires_at,
+            external_id=record.external_id,
+            role_arn=record.role_arn,
+            selected_scopes=record.selected_scopes,
+            selected_regions=record.selected_regions,
+            credential_version=record.credential_version,
+            credential_rotation_at=record.credential_rotation_at,
+            last_successful_sync_at=record.last_successful_sync_at,
+            authentication_status=record.authentication_status,
+            capability_status=record.capability_status,
+            failure_category=record.failure_category,
+            disabled_at=record.disabled_at,
+            archived_at=record.archived_at,
         )
         self._session.add(row)
         try:
@@ -181,6 +220,19 @@ class SqlConnectionRepository:
             "last_validation",
             "status",
             "last_validated_at",
+            "credential_expires_at",
+            "external_id",
+            "role_arn",
+            "selected_scopes",
+            "selected_regions",
+            "credential_version",
+            "credential_rotation_at",
+            "last_successful_sync_at",
+            "authentication_status",
+            "capability_status",
+            "failure_category",
+            "disabled_at",
+            "archived_at",
         ):
             setattr(row, attr, getattr(record, attr))
         try:

@@ -1,0 +1,715 @@
+{
+  "action": "verify",
+  "plan_sha256": "9ce7713563d62fff8f0f4435e31a89f159fb333a8fa661a86d3a8091d54e517f",
+  "target": "h2_owner_test_65c8c9@localhost:5432/finops_h2_migr_d8e48ee3",
+  "state": "applied",
+  "expected_state": "applied",
+  "table_totals_match_plan": true,
+  "table_total_differences": [],
+  "moved_rows_sums_match_plan": true,
+  "move_states": [
+    {
+      "table": "billing_price_records",
+      "tenant": "bizmetric",
+      "rows": 680,
+      "state": "done",
+      "at_src": 0,
+      "at_dst": 680,
+      "present": 680
+    },
+    {
+      "table": "billing_usage_records",
+      "tenant": "bizmetric",
+      "rows": 80475,
+      "state": "done",
+      "at_src": 0,
+      "at_dst": 80475,
+      "present": 80475
+    },
+    {
+      "table": "databricks_ai_invocation_records",
+      "tenant": "bizmetric",
+      "rows": 7,
+      "state": "done",
+      "at_src": 0,
+      "at_dst": 7,
+      "present": 7
+    },
+    {
+      "table": "databricks_complexity_assessments",
+      "tenant": "bizmetric",
+      "rows": 9,
+      "state": "done",
+      "at_src": 0,
+      "at_dst": 9,
+      "present": 9
+    },
+    {
+      "table": "databricks_compute_snapshots",
+      "tenant": "bizmetric",
+      "rows": 21,
+      "state": "done",
+      "at_src": 0,
+      "at_dst": 21,
+      "present": 21
+    },
+    {
+      "table": "databricks_compute_utilization",
+      "tenant": "bizmetric",
+      "rows": 9,
+      "state": "done",
+      "at_src": 0,
+      "at_dst": 9,
+      "present": 9
+    },
+    {
+      "table": "databricks_ingestion_checkpoints",
+      "tenant": "bizmetric",
+      "rows": 3,
+      "state": "done",
+      "at_src": 0,
+      "at_dst": 3,
+      "present": 3
+    },
+    {
+      "table": "databricks_job_runs",
+      "tenant": "bizmetric",
+      "rows": 52,
+      "state": "done",
+      "at_src": 0,
+      "at_dst": 52,
+      "present": 52
+    },
+    {
+      "table": "databricks_job_snapshots",
+      "tenant": "bizmetric",
+      "rows": 10,
+      "state": "done",
+      "at_src": 0,
+      "at_dst": 10,
+      "present": 10
+    },
+    {
+      "table": "databricks_job_tasks",
+      "tenant": "bizmetric",
+      "rows": 20,
+      "state": "done",
+      "at_src": 0,
+      "at_dst": 20,
+      "present": 20
+    },
+    {
+      "table": "databricks_optimization_recommendations",
+      "tenant": "bizmetric",
+      "rows": 18,
+      "state": "done",
+      "at_src": 0,
+      "at_dst": 18,
+      "present": 18
+    },
+    {
+      "table": "databricks_optimization_runs",
+      "tenant": "bizmetric",
+      "rows": 2,
+      "state": "done",
+      "at_src": 0,
+      "at_dst": 2,
+      "present": 2
+    },
+    {
+      "table": "databricks_source_findings",
+      "tenant": "bizmetric",
+      "rows": 7,
+      "state": "done",
+      "at_src": 0,
+      "at_dst": 7,
+      "present": 7
+    },
+    {
+      "table": "databricks_source_records",
+      "tenant": "bizmetric",
+      "rows": 21,
+      "state": "done",
+      "at_src": 0,
+      "at_dst": 21,
+      "present": 21
+    },
+    {
+      "table": "finops_daily_cost_rollups",
+      "tenant": "bizmetric",
+      "rows": 3832,
+      "state": "done",
+      "at_src": 0,
+      "at_dst": 3832,
+      "present": 3832
+    }
+  ],
+  "per_tenant": {
+    "billing_price_records": {
+      "bizmetric": {
+        "row_count": 680,
+        "sums": {
+          "price_default": "391.849600000000000000",
+          "price_promotional": null,
+          "price_effective_list": "363.278600000000000000"
+        }
+      }
+    },
+    "billing_usage_records": {
+      "bizmetric": {
+        "row_count": 80475,
+        "sums": {
+          "usage_quantity": "47808.100630282659155283",
+          "effective_cost": "11118.475077081734984428",
+          "record_version": "80475"
+        }
+      }
+    },
+    "databricks_ai_invocation_records": {
+      "bizmetric": {
+        "row_count": 7,
+        "sums": {
+          "prompt_tokens": "3697",
+          "completion_tokens": "2048",
+          "total_tokens": "5745",
+          "latency_ms": "5077"
+        }
+      }
+    },
+    "databricks_complexity_assessments": {
+      "bizmetric": {
+        "row_count": 9,
+        "sums": {
+          "total_score": "512",
+          "max_possible_score": "900",
+          "evidence_completeness": "5.45"
+        }
+      }
+    },
+    "databricks_compute_snapshots": {
+      "bizmetric": {
+        "row_count": 21,
+        "sums": {
+          "fixed_worker_count": "45",
+          "autoscale_min_workers": "1",
+          "autoscale_max_workers": "1",
+          "auto_termination_minutes": "10"
+        }
+      }
+    },
+    "databricks_compute_utilization": {
+      "bizmetric": {
+        "row_count": 9,
+        "sums": {}
+      }
+    },
+    "databricks_cost_attributions": {},
+    "databricks_dbu_usage_records": {},
+    "databricks_ingestion_checkpoints": {
+      "bizmetric": {
+        "row_count": 3,
+        "sums": {
+          "records_count": "50"
+        }
+      }
+    },
+    "databricks_job_runs": {
+      "bizmetric": {
+        "row_count": 52,
+        "sums": {
+          "run_duration_seconds": "3683.52",
+          "execution_duration_seconds": "290",
+          "setup_duration_seconds": "30",
+          "cleanup_duration_seconds": "1",
+          "task_count": "128",
+          "tasks_succeeded": "46",
+          "tasks_failed": "32"
+        }
+      }
+    },
+    "databricks_job_snapshots": {
+      "bizmetric": {
+        "row_count": 10,
+        "sums": {
+          "max_concurrent_runs": "19",
+          "timeout_seconds": "0",
+          "task_count": "20",
+          "dag_depth": "20",
+          "observation_window_runs": "100"
+        }
+      }
+    },
+    "databricks_job_tasks": {
+      "bizmetric": {
+        "row_count": 20,
+        "sums": {
+          "new_cluster_num_workers": "45",
+          "timeout_seconds": "0",
+          "max_retries": null
+        }
+      }
+    },
+    "databricks_optimization_recommendations": {
+      "bizmetric": {
+        "row_count": 18,
+        "sums": {
+          "confidence_score": "16.34",
+          "estimated_monthly_savings_usd": null
+        }
+      }
+    },
+    "databricks_optimization_runs": {
+      "bizmetric": {
+        "row_count": 2,
+        "sums": {
+          "recommendation_count": "36",
+          "standalone_samples_excluded": "2"
+        }
+      }
+    },
+    "databricks_source_findings": {
+      "bizmetric": {
+        "row_count": 7,
+        "sums": {}
+      }
+    },
+    "databricks_source_records": {
+      "bizmetric": {
+        "row_count": 21,
+        "sums": {
+          "source_size_bytes": "36778",
+          "finding_count": "7"
+        }
+      }
+    },
+    "finops_alert_events": {},
+    "finops_daily_cost_rollups": {
+      "bizmetric": {
+        "row_count": 3832,
+        "sums": {
+          "total_usage_quantity": "47808.100630282659155283",
+          "total_effective_cost": "11118.475077081734984428",
+          "row_count": "80475"
+        }
+      }
+    },
+    "finops_ingestion_batches": {},
+    "finops_ingestion_jobs": {
+      "t-wrk-140006e6": {
+        "row_count": 2,
+        "sums": {
+          "requested_generation": "2",
+          "claimed_generation": "1",
+          "attempts": "1",
+          "max_attempts": "10",
+          "budget_limit_units": "200",
+          "budget_used_units": "0"
+        }
+      },
+      "t-wrk-232c0660": {
+        "row_count": 2,
+        "sums": {
+          "requested_generation": "2",
+          "claimed_generation": "1",
+          "attempts": "1",
+          "max_attempts": "10",
+          "budget_limit_units": "200",
+          "budget_used_units": "0"
+        }
+      },
+      "t-wrk-36638528": {
+        "row_count": 2,
+        "sums": {
+          "requested_generation": "2",
+          "claimed_generation": "1",
+          "attempts": "1",
+          "max_attempts": "10",
+          "budget_limit_units": "200",
+          "budget_used_units": "0"
+        }
+      },
+      "t-wrk-4e4e8f44": {
+        "row_count": 2,
+        "sums": {
+          "requested_generation": "2",
+          "claimed_generation": "1",
+          "attempts": "1",
+          "max_attempts": "10",
+          "budget_limit_units": "200",
+          "budget_used_units": "0"
+        }
+      },
+      "t-wrk-86b0695f": {
+        "row_count": 2,
+        "sums": {
+          "requested_generation": "2",
+          "claimed_generation": "1",
+          "attempts": "1",
+          "max_attempts": "10",
+          "budget_limit_units": "200",
+          "budget_used_units": "0"
+        }
+      },
+      "t-wrk-9f47b257": {
+        "row_count": 2,
+        "sums": {
+          "requested_generation": "2",
+          "claimed_generation": "1",
+          "attempts": "1",
+          "max_attempts": "10",
+          "budget_limit_units": "200",
+          "budget_used_units": "0"
+        }
+      },
+      "t-wrk-c0c3e8af": {
+        "row_count": 2,
+        "sums": {
+          "requested_generation": "2",
+          "claimed_generation": "1",
+          "attempts": "1",
+          "max_attempts": "10",
+          "budget_limit_units": "200",
+          "budget_used_units": "0"
+        }
+      },
+      "test-worker-refresh-11d1ef45": {
+        "row_count": 1,
+        "sums": {
+          "requested_generation": "1",
+          "claimed_generation": "1",
+          "attempts": "1",
+          "max_attempts": "5",
+          "budget_limit_units": "100",
+          "budget_used_units": "0"
+        }
+      },
+      "test-worker-refresh-4c7325ba": {
+        "row_count": 1,
+        "sums": {
+          "requested_generation": "1",
+          "claimed_generation": "0",
+          "attempts": "0",
+          "max_attempts": "5",
+          "budget_limit_units": "100",
+          "budget_used_units": "0"
+        }
+      }
+    },
+    "finops_refresh_history": {
+      "bizmetric": {
+        "row_count": 5,
+        "sums": {
+          "duration_ms": "60",
+          "records_fetched": "0",
+          "records_inserted": "0",
+          "records_updated": "0",
+          "duplicates_excluded": "0",
+          "retry_count": "0"
+        }
+      },
+      "t-wrk-2ff25762": {
+        "row_count": 4,
+        "sums": {
+          "duration_ms": "36",
+          "records_fetched": "0",
+          "records_inserted": "0",
+          "records_updated": "0",
+          "duplicates_excluded": "0",
+          "retry_count": "0"
+        }
+      },
+      "t-wrk-44e0661a": {
+        "row_count": 4,
+        "sums": {
+          "duration_ms": "38",
+          "records_fetched": "0",
+          "records_inserted": "0",
+          "records_updated": "0",
+          "duplicates_excluded": "0",
+          "retry_count": "0"
+        }
+      },
+      "t-wrk-4d9079e6": {
+        "row_count": 4,
+        "sums": {
+          "duration_ms": "36",
+          "records_fetched": "0",
+          "records_inserted": "0",
+          "records_updated": "0",
+          "duplicates_excluded": "0",
+          "retry_count": "0"
+        }
+      },
+      "t-wrk-5b5a12a7": {
+        "row_count": 4,
+        "sums": {
+          "duration_ms": "36",
+          "records_fetched": "0",
+          "records_inserted": "0",
+          "records_updated": "0",
+          "duplicates_excluded": "0",
+          "retry_count": "0"
+        }
+      },
+      "t-wrk-78281605": {
+        "row_count": 4,
+        "sums": {
+          "duration_ms": "36",
+          "records_fetched": "0",
+          "records_inserted": "0",
+          "records_updated": "0",
+          "duplicates_excluded": "0",
+          "retry_count": "0"
+        }
+      },
+      "t-wrk-7b37b411": {
+        "row_count": 4,
+        "sums": {
+          "duration_ms": "36",
+          "records_fetched": "0",
+          "records_inserted": "0",
+          "records_updated": "0",
+          "duplicates_excluded": "0",
+          "retry_count": "0"
+        }
+      },
+      "t-wrk-8d46ac25": {
+        "row_count": 4,
+        "sums": {
+          "duration_ms": "37",
+          "records_fetched": "0",
+          "records_inserted": "0",
+          "records_updated": "0",
+          "duplicates_excluded": "0",
+          "retry_count": "0"
+        }
+      },
+      "t-wrk-94604b66": {
+        "row_count": 4,
+        "sums": {
+          "duration_ms": "36",
+          "records_fetched": "0",
+          "records_inserted": "0",
+          "records_updated": "0",
+          "duplicates_excluded": "0",
+          "retry_count": "0"
+        }
+      },
+      "t-wrk-9467b6a4": {
+        "row_count": 4,
+        "sums": {
+          "duration_ms": "36",
+          "records_fetched": "0",
+          "records_inserted": "0",
+          "records_updated": "0",
+          "duplicates_excluded": "0",
+          "retry_count": "0"
+        }
+      },
+      "t-wrk-94d60895": {
+        "row_count": 4,
+        "sums": {
+          "duration_ms": "36",
+          "records_fetched": "0",
+          "records_inserted": "0",
+          "records_updated": "0",
+          "duplicates_excluded": "0",
+          "retry_count": "0"
+        }
+      },
+      "t-wrk-e19eef64": {
+        "row_count": 4,
+        "sums": {
+          "duration_ms": "37",
+          "records_fetched": "0",
+          "records_inserted": "0",
+          "records_updated": "0",
+          "duplicates_excluded": "0",
+          "retry_count": "0"
+        }
+      },
+      "t-wrk-fbc598e8": {
+        "row_count": 4,
+        "sums": {
+          "duration_ms": "36",
+          "records_fetched": "0",
+          "records_inserted": "0",
+          "records_updated": "0",
+          "duplicates_excluded": "0",
+          "retry_count": "0"
+        }
+      },
+      "test-worker-refresh-11d1ef45": {
+        "row_count": 1,
+        "sums": {
+          "duration_ms": "0",
+          "records_fetched": "0",
+          "records_inserted": "0",
+          "records_updated": "0",
+          "duplicates_excluded": "0",
+          "retry_count": "0"
+        }
+      }
+    },
+    "finops_resource_history": {},
+    "workload_owner_mappings": {},
+    "workload_permission_findings": {}
+  },
+  "financial_report": {
+    "billing_usage_records": {
+      "detail": [
+        {
+          "tenant_id": "bizmetric",
+          "cloud": "aws",
+          "currency": "USD",
+          "source_rows": 29499,
+          "cost_full_precision": "3562.223985747594981640",
+          "cost_display": "3562.22"
+        },
+        {
+          "tenant_id": "bizmetric",
+          "cloud": "aws",
+          "currency": null,
+          "source_rows": 4008,
+          "cost_full_precision": null,
+          "cost_display": null
+        },
+        {
+          "tenant_id": "bizmetric",
+          "cloud": "azure",
+          "currency": "USD",
+          "source_rows": 45663,
+          "cost_full_precision": "7556.251091334140002788",
+          "cost_display": "7556.25"
+        },
+        {
+          "tenant_id": "bizmetric",
+          "cloud": "azure",
+          "currency": null,
+          "source_rows": 1305,
+          "cost_full_precision": null,
+          "cost_display": null
+        }
+      ],
+      "by_cloud_currency": {
+        "aws|None": {
+          "source_rows": 4008,
+          "cost_full_precision": "0",
+          "cost_display": "0.00"
+        },
+        "aws|USD": {
+          "source_rows": 29499,
+          "cost_full_precision": "3562.223985747594981640",
+          "cost_display": "3562.22"
+        },
+        "azure|None": {
+          "source_rows": 1305,
+          "cost_full_precision": "0",
+          "cost_display": "0.00"
+        },
+        "azure|USD": {
+          "source_rows": 45663,
+          "cost_full_precision": "7556.251091334140002788",
+          "cost_display": "7556.25"
+        }
+      },
+      "by_tenant_currency": {
+        "bizmetric|None": {
+          "source_rows": 5313,
+          "cost_full_precision": "0",
+          "cost_display": "0.00"
+        },
+        "bizmetric|USD": {
+          "source_rows": 75162,
+          "cost_full_precision": "11118.475077081734984428",
+          "cost_display": "11118.48"
+        }
+      },
+      "combined": {
+        "source_rows": 80475,
+        "cost_full_precision": "11118.475077081734984428",
+        "cost_display": "11118.48"
+      }
+    },
+    "finops_daily_cost_rollups": {
+      "detail": [
+        {
+          "tenant_id": "bizmetric",
+          "cloud": "aws",
+          "currency": "USD",
+          "source_rows": 29499,
+          "cost_full_precision": "3562.223985747594981640",
+          "cost_display": "3562.22",
+          "rollup_rows": 1361
+        },
+        {
+          "tenant_id": "bizmetric",
+          "cloud": "aws",
+          "currency": null,
+          "source_rows": 4008,
+          "cost_full_precision": null,
+          "cost_display": null,
+          "rollup_rows": 98
+        },
+        {
+          "tenant_id": "bizmetric",
+          "cloud": "azure",
+          "currency": "USD",
+          "source_rows": 45663,
+          "cost_full_precision": "7556.251091334140002788",
+          "cost_display": "7556.25",
+          "rollup_rows": 2322
+        },
+        {
+          "tenant_id": "bizmetric",
+          "cloud": "azure",
+          "currency": null,
+          "source_rows": 1305,
+          "cost_full_precision": null,
+          "cost_display": null,
+          "rollup_rows": 51
+        }
+      ],
+      "by_cloud_currency": {
+        "aws|None": {
+          "source_rows": 4008,
+          "cost_full_precision": "0",
+          "cost_display": "0.00"
+        },
+        "aws|USD": {
+          "source_rows": 29499,
+          "cost_full_precision": "3562.223985747594981640",
+          "cost_display": "3562.22"
+        },
+        "azure|None": {
+          "source_rows": 1305,
+          "cost_full_precision": "0",
+          "cost_display": "0.00"
+        },
+        "azure|USD": {
+          "source_rows": 45663,
+          "cost_full_precision": "7556.251091334140002788",
+          "cost_display": "7556.25"
+        }
+      },
+      "by_tenant_currency": {
+        "bizmetric|None": {
+          "source_rows": 5313,
+          "cost_full_precision": "0",
+          "cost_display": "0.00"
+        },
+        "bizmetric|USD": {
+          "source_rows": 75162,
+          "cost_full_precision": "11118.475077081734984428",
+          "cost_display": "11118.48"
+        }
+      },
+      "combined": {
+        "source_rows": 80475,
+        "cost_full_precision": "11118.475077081734984428",
+        "cost_display": "11118.48"
+      }
+    }
+  },
+  "result": "PASS"
+}

@@ -80,6 +80,29 @@ def is_local_origin(origin: str) -> bool:
     return bool(_LOCAL_ORIGIN_PATTERN.match(origin.strip()))
 
 
+# backend/src/cloud_recommender/core/config.py -> parents[4] is the repository root.
+_REPO_ROOT = Path(__file__).resolve().parents[4]
+
+
+def resolve_env_files(
+    repo_root: Path = _REPO_ROOT, environ: Mapping[str, str] | None = None
+) -> tuple[str, ...]:
+    """Absolute ``.env`` files to load, independent of the launch directory (repo root or backend/).
+
+    Deterministic config isolation (Phase 05.8-H.2): the files are resolved to absolute paths so the
+    repository-root and ``backend/`` working directories load the SAME configuration, and the lookup
+    is disabled entirely under ``APP_ENV=testing`` so automated tests never ingest a developer's real
+    ``.env`` (which carries CORS origins and cloud secrets). Priority is unchanged (later overrides
+    earlier): repo-root ``.env`` then ``backend/.env``. Deployment behaviour is preserved: a non-test
+    runtime still loads the documented files, now regardless of the directory it was started from.
+    """
+    env = os.environ if environ is None else environ
+    if env.get("APP_ENV", "").strip().lower() == "testing":
+        return ()
+    candidates = (repo_root / ".env", repo_root / "backend" / ".env")
+    return tuple(str(p) for p in candidates if p.is_file())
+
+
 class Settings(BaseSettings):
     """Central application settings validated at runtime."""
 
@@ -188,6 +211,26 @@ class Settings(BaseSettings):
         description=(
             "Application roles granted to the development identity (none by default; add "
             "FinOpsAdmin locally to exercise restricted operations)."
+        ),
+    )
+    # Phase 05.8-H.2 (D1/D2): explicit provisioning, deny by default. Parsed and validated in
+    # core/machine_identity.py and services/connections/authorization.py.
+    service_principal_login_identities_json: str | None = Field(
+        default=None,
+        description=(
+            "JSON array of explicitly provisioned machine identities allowed to obtain an "
+            "application session via POST /auth/connect: "
+            '[{"tenant_id": "<guid>", "client_id": "<guid>", "organization": "<org>", '
+            '"roles": ["FinOpsAnalyst"]}]. Unlisted service principals are rejected; a successful '
+            "cloud authentication never grants application roles by itself."
+        ),
+    )
+    organization_connection_tenants_json: str | None = Field(
+        default=None,
+        description=(
+            "JSON object binding deployment-registered (configuration-defined) connection ids, "
+            'such as Databricks workspaces, to their owning organization: {"databricks-azure-dev": '
+            '"bizmetric"}. Unbound deployment connections are not visible to any real user.'
         ),
     )
 
@@ -629,6 +672,50 @@ class Settings(BaseSettings):
         default=False,
         description="Allow the explicit, local-development-only Azure CLI authentication method.",
     )
+    aws_platform_principal_arn: str | None = Field(
+        default=None,
+        description="Deployment-level AWS IAM principal ARN used by the platform for STS AssumeRole.",
+    )
+    aws_bootstrap_access_key_id: SecretStr | None = Field(
+        default=None,
+        description="Optional explicit local-dev IAM bootstrap Access Key ID used only to call STS AssumeRole.",
+    )
+    aws_bootstrap_secret_access_key: SecretStr | None = Field(
+        default=None,
+        description="Optional explicit local-dev IAM bootstrap Secret Access Key used only to call STS AssumeRole.",
+    )
+    aws_default_region: str = Field(
+        default="eu-north-1",
+        description="Default AWS region for STS and regional discovery when not specified per connection.",
+    )
+    aws_assume_role_duration_seconds: int = Field(
+        default=3600,
+        ge=900,
+        le=43200,
+        description="STS AssumeRole temporary session duration in seconds.",
+    )
+    db_enforce_runtime_role: bool | None = Field(
+        default=None,
+        description=(
+            "Run every application DB connection as the restricted NOLOGIN finops_app_runtime role "
+            "(SET ROLE on connect) and verify role + tenant context on every transaction. "
+            "Unset = enforced in staging/production, off in development/testing. The login identity "
+            "must be a dedicated restricted LOGIN role that is a member of the runtime role."
+        ),
+    )
+    db_runtime_role: str = Field(
+        default="finops_app_runtime",
+        pattern=r"^[a-z_][a-z0-9_]{0,62}$",
+        description="Restricted NOLOGIN role that owns no data and is subject to forced RLS.",
+    )
+    migration_database_url: SecretStr | None = Field(
+        default=None,
+        description="Administrator DSN used ONLY by Alembic migrations; never by API or worker.",
+    )
+    finops_worker_concurrency: int = Field(default=4, ge=1, le=32)
+    finops_refresh_tokens_seconds: int = Field(default=300, ge=60, le=86400)
+    finops_refresh_inventory_seconds: int = Field(default=3600, ge=300, le=86400)
+    finops_refresh_pricing_seconds: int = Field(default=86400, ge=3600, le=604800)
     fabric_api_base_url: str = Field(
         default="https://api.fabric.microsoft.com",
         description="Microsoft Fabric REST API base URL used for workspace/lakehouse/capacity checks.",
@@ -845,6 +932,20 @@ class Settings(BaseSettings):
             )
         return self
 
+    @property
+    def runtime_role_enforced(self) -> bool:
+        """Restricted runtime DB role is mandatory in staging/production unless explicitly set."""
+        if self.db_enforce_runtime_role is not None:
+            if not self.db_enforce_runtime_role and (self.app_env or "").lower() in (
+                "staging",
+                "production",
+            ):
+                raise InsecureConfigurationError(
+                    "DB_ENFORCE_RUNTIME_ROLE=false is not allowed in staging/production."
+                )
+            return self.db_enforce_runtime_role
+        return (self.app_env or "").lower() in ("staging", "production")
+
     def validate_for_serving(self) -> None:
         """Enforce the web-server security requirements (called when the API app is built).
 
@@ -926,7 +1027,10 @@ class Settings(BaseSettings):
             )
 
     model_config = SettingsConfigDict(
-        env_file=(".env", "backend/.env"),
+        # Absolute, cwd-independent, and empty under APP_ENV=testing (see resolve_env_files): both
+        # the repository root and backend/ resolve the same config, and tests never read a
+        # developer's .env. Resolved once at import; APP_ENV is set before this module is imported.
+        env_file=resolve_env_files(),
         env_file_encoding="utf-8",
         case_sensitive=False,
         extra="ignore",
@@ -968,34 +1072,21 @@ def has_valid_sp_credentials(*values: str | None) -> bool:
     return bool(values) and all(is_valid_credential_value(val) for val in values)
 
 
-# backend/src/cloud_recommender/core/config.py -> parents[4] is the repository root.
-_REPO_ROOT = Path(__file__).resolve().parents[4]
-
-
-def default_env_files(
-    repo_root: Path = _REPO_ROOT, environ: Mapping[str, str] | None = None
-) -> tuple[str, ...]:
-    """Absolute ``.env`` files the application should load, independent of the launch directory.
-
-    The documented launchers start the API from ``backend/`` (``startup.bat``) while the project's
-    ``.env`` lives in the repository root, so cwd-relative lookup silently skipped it. Priority is
-    the same as before (later files override earlier ones): repo-root ``.env``, then
-    ``backend/.env``. Returns ``()`` when ``APP_ENV=testing`` so automated tests never read a
-    developer's real ``.env``; callers then fall back to the class default.
-    """
-    env = os.environ if environ is None else environ
-    if env.get("APP_ENV", "").strip().lower() == "testing":
-        return ()
-    candidates = (repo_root / ".env", repo_root / "backend" / ".env")
-    return tuple(str(p) for p in candidates if p.is_file())
+# Backwards-compatible alias: the resolver now lives above the Settings class (resolve_env_files).
+default_env_files = resolve_env_files
 
 
 @lru_cache
 def get_settings() -> Settings:
-    """Return cached application settings singleton."""
-    files = default_env_files()
+    """Return cached application settings singleton.
+
+    Passes the absolute env files explicitly (``()`` under testing) so the singleton is identical
+    whether the process was launched from the repository root or ``backend/``, and never reads a
+    developer ``.env`` in tests. ``_env_file=None`` disables dotenv for the empty (testing) case.
+    """
+    files = default_env_files()  # module-level name so tests may monkeypatch it
     # `_env_file` is a pydantic-settings init option that the type stubs do not declare.
-    return Settings(_env_file=files) if files else Settings()  # type: ignore[call-arg]
+    return Settings(_env_file=files or None)  # type: ignore[call-arg]
 
 
 def get_operational_settings() -> Settings:

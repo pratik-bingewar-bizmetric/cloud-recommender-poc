@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import pytest
 from httpx import ASGITransport, AsyncClient
 
@@ -115,5 +116,9 @@ async def test_aws_bootstrap_status_endpoint() -> None:
         assert res.status_code == 200
         body = res.json()
         assert "role_mode_configured" in body
-        assert body["generated_external_id"].startswith("bizmetric-finops-")
+        # 05.8-D authoritative HMAC External ID: bizmetric-<tenant>-<connection>-v<gen>-<digest>
+        assert re.fullmatch(
+            r"bizmetric-[A-Za-z0-9_-]{1,16}-[A-Za-z0-9_-]{1,12}-v\d+-[0-9a-f]{16,}",
+            body["generated_external_id"],
+        ), body["generated_external_id"]
         assert body["cli_profile_allowed"] is True

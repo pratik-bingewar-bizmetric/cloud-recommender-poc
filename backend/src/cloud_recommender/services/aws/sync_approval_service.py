@@ -54,7 +54,7 @@ class AwsSyncPreviewRequest(BaseModel):
     """Parameters for computing a synchronization request budget preview."""
 
     connection_id: str = Field(default="default")
-    account_id: str = Field(default="435305479688")
+    account_id: str = Field(default="", description="Target 12-digit AWS account ID")
     regions: list[str] = Field(default_factory=lambda: ["eu-north-1", "us-east-1"])
     services: list[str] = Field(default_factory=lambda: ["cost_explorer", "cloudwatch", "pricing"])
     start_date: str = Field(..., description="YYYY-MM-DD")

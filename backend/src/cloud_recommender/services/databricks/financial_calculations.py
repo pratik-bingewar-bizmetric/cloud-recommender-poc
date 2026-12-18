@@ -3,6 +3,9 @@
 Centralizes:
 - Effective SKU pricing resolution (promotional -> effective_list -> default, FREE_TIER vs NO_PRICE)
 - Strict Decimal aggregation without silent zero substitution for unavailable/mixed-currency data
+- Canonical Rounding Policy (Phase 05.8-F): All internal sums and rollups preserve full
+  Numeric(38, 18) Decimal precision. Display rounding (2 decimal places, ROUND_HALF_UP) is
+  applied ONLY at final presentation per metric; never sum pre-rounded display subtotals.
 - Unit-separated DBU / GB / DSU aggregation and effective USD/DBU rate calculation
 - Persisted data freshness metadata calculation
 - Cross-screen financial reconciliation helpers

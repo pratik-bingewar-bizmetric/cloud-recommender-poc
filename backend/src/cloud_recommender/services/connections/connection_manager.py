@@ -1274,8 +1274,10 @@ class ConnectionManager:
             )
             return to_aws_connection_response(session_record)
 
-        secret_store = VaultBackedSecretStore(self._settings)
-        ciphertext, kid = secret_store.encrypt_secret(secret_payload, connection_id, owner_key)
+        # Enforce the production Key Vault fail-closed policy, but encrypt with the manager's own
+        # cipher: decrypt_aws_secret/_decrypt read with self._cipher(), so both sides must share it.
+        VaultBackedSecretStore(self._settings)
+        ciphertext, kid = self._cipher().encrypt(secret_payload, connection_id, owner_key)
         record = StoredConnection(
             id=connection_id,
             owner_key=owner_key,
@@ -1558,6 +1560,191 @@ class ConnectionManager:
             return self._view(updated)
 
         raise _err(422, "RENEWAL_NOT_SUPPORTED", f"In-place renewal is not supported for {record.provider}.")
+
+    # ----------------------------------------------------------------- Phase 05.8-D lifecycle
+
+    async def rotate_credentials(
+        self,
+        owner_key: str,
+        connection_id: str,
+        payload: dict[str, Any],
+    ) -> dict[str, Any]:
+        """Atomically validate and rotate credentials, preserving existing working secrets on failure."""
+        record = await self._owned(owner_key, connection_id)
+        now_utc = datetime.now(UTC)
+
+        if record.provider == "azure":
+            from cloud_recommender.services.azure_live.autonomous_auth import (
+                get_autonomous_azure_auth,
+            )
+            from cloud_recommender.services.azure_live.credentials import AzureCredentialError
+
+            t_id = str(payload.get("azure_tenant_id") or record.credential_tenant_id or "").strip()
+            c_id = str(payload.get("azure_client_id") or record.credential_client_id or "").strip()
+            c_sec = str(payload.get("azure_client_secret") or "").strip()
+            cert_pem = str(payload.get("azure_certificate_pem") or "").strip()
+            method = str(payload.get("auth_method") or record.auth_method or "service_principal").strip().lower()
+            secret_material = c_sec or cert_pem
+            if not (t_id and c_id and secret_material):
+                raise _err(
+                    422,
+                    "MISSING_CREDENTIALS",
+                    "Azure credential rotation requires Tenant ID, Client ID, and Client Secret or Certificate.",
+                )
+            try:
+                tok_info = get_autonomous_azure_auth().get_access_token(
+                    tenant_id=owner_key,
+                    connection_id=record.id,
+                    auth_method=method,
+                    app_env=self._settings.app_env,
+                    azure_tenant_id=t_id,
+                    client_id=c_id,
+                    client_secret=c_sec or None,
+                    certificate_pem=cert_pem.encode("utf-8") if cert_pem else None,
+                    credential_version=(record.credential_version or 1) + 1,
+                )
+            except AzureCredentialError as exc:
+                raise _err(400, "ROTATION_VALIDATION_FAILED", exc.message) from None
+
+            ciphertext, kid = self._cipher().encrypt(secret_material, record.id, owner_key)
+            record.auth_method = method
+            record.credential_tenant_id = t_id
+            record.credential_client_id = c_id
+            record.secret_ciphertext = ciphertext
+            record.secret_kid = kid
+            record.credential_version = (record.credential_version or 1) + 1
+            record.credential_rotation_at = now_utc
+            record.credential_expires_at = payload.get("credential_expires_at")
+            record.status = "connected"
+            record.authentication_status = "CONNECTED"
+            record.failure_category = None
+            record.last_validated_at = now_utc
+            get_autonomous_azure_auth().invalidate_connection(owner_key, record.id)
+            updated = await self._repo.update(record)
+            return {
+                "connection_id": updated.id,
+                "status": "CONNECTED",
+                "authentication_status": "CONNECTED",
+                "credential_version": updated.credential_version,
+                "credential_expires_at": updated.credential_expires_at,
+                "message": "Azure credentials rotated and validated successfully.",
+                "details": {"token_expires_at": tok_info["token_expires_at"].isoformat()},
+            }
+
+        if record.provider == "aws":
+            from cloud_recommender.services.aws.auth_service import AwsAuthenticationError
+            from cloud_recommender.services.aws.autonomous_auth import get_autonomous_aws_auth
+
+            method = str(payload.get("auth_method") or record.auth_method or "cross_account_role").strip().lower()
+            role_arn = str(payload.get("aws_role_arn") or record.role_arn or "").strip() or None
+            ext_id = str(payload.get("aws_external_id") or record.external_id or "").strip() or None
+            ak = str(payload.get("aws_access_key_id") or "").strip() or None
+            sk = str(payload.get("aws_secret_access_key") or "").strip() or None
+            st = str(payload.get("aws_session_token") or "").strip() or None
+            region = record.credential_tenant_id or (record.integration_config or {}).get("region") or "eu-north-1"
+
+            try:
+                sess_info = get_autonomous_aws_auth().resolve_session(
+                    tenant_id=owner_key,
+                    connection_id=record.id,
+                    auth_method=method,
+                    app_env=self._settings.app_env,
+                    region_name=region,
+                    expected_account_id=record.scope_id,
+                    role_arn=role_arn,
+                    external_id=ext_id,
+                    access_key_id=ak,
+                    secret_access_key=sk,
+                    session_token=st,
+                    credential_version=(record.credential_version or 1) + 1,
+                )
+            except AwsAuthenticationError as exc:
+                raise _err(400, exc.error_code or "ROTATION_VALIDATION_FAILED", str(exc)) from None
+
+            sec_blob = json.dumps(
+                {
+                    k: v
+                    for k, v in {
+                        "role_arn": role_arn,
+                        "external_id": ext_id,
+                        "access_key_id": ak,
+                        "secret_access_key": sk,
+                        "session_token": st,
+                    }.items()
+                    if v is not None
+                }
+            )
+            ciphertext, kid = self._cipher().encrypt(sec_blob, record.id, owner_key)
+            record.auth_method = method
+            record.role_arn = role_arn
+            record.external_id = ext_id
+            record.secret_ciphertext = ciphertext
+            record.secret_kid = kid
+            record.credential_version = (record.credential_version or 1) + 1
+            record.credential_rotation_at = now_utc
+            record.credential_expires_at = sess_info.get("expires_at")
+            record.status = "connected"
+            record.authentication_status = "CONNECTED"
+            record.failure_category = None
+            record.last_validated_at = now_utc
+            get_autonomous_aws_auth().invalidate_connection(owner_key, record.id)
+            updated = await self._repo.update(record)
+            return {
+                "connection_id": updated.id,
+                "status": "CONNECTED",
+                "authentication_status": "CONNECTED",
+                "credential_version": updated.credential_version,
+                "credential_expires_at": updated.credential_expires_at,
+                "message": "AWS credentials rotated and verified via STS.",
+                "details": {"account_id": sess_info["account_id"], "renewable": sess_info["renewable"]},
+            }
+
+        raise _err(422, "ROTATION_NOT_SUPPORTED", f"Rotation is not supported for {record.provider}.")
+
+    async def set_connection_enabled(
+        self, owner_key: str, connection_id: str, *, enabled: bool
+    ) -> dict[str, Any]:
+        """Disable or re-enable a connection without deleting historical data."""
+        record = await self._owned(owner_key, connection_id)
+        now_utc = datetime.now(UTC)
+        if enabled:
+            record.disabled_at = None
+            record.status = "connected"
+            record.authentication_status = "CONNECTED"
+            msg = "Connection re-enabled."
+        else:
+            record.disabled_at = now_utc
+            record.status = "disabled"
+            record.authentication_status = "DISABLED"
+            msg = "Connection disabled; scheduled background ingestion paused."
+        updated = await self._repo.update(record)
+        return {
+            "connection_id": updated.id,
+            "status": "CONNECTED" if enabled else "DISABLED",
+            "authentication_status": "CONNECTED" if enabled else "DISABLED",
+            "credential_version": updated.credential_version,
+            "disabled_at": updated.disabled_at,
+            "message": msg,
+        }
+
+    async def archive_connection(self, owner_key: str, connection_id: str) -> dict[str, Any]:
+        """Archive a connection while preserving historical billing and audit lineage."""
+        record = await self._owned(owner_key, connection_id)
+        now_utc = datetime.now(UTC)
+        record.archived_at = now_utc
+        record.disabled_at = record.disabled_at or now_utc
+        record.status = "disabled"
+        record.authentication_status = "DISABLED"
+        updated = await self._repo.update(record)
+        return {
+            "connection_id": updated.id,
+            "status": "DISABLED",
+            "authentication_status": "DISABLED",
+            "credential_version": updated.credential_version,
+            "disabled_at": updated.disabled_at,
+            "archived_at": updated.archived_at,
+            "message": "Connection archived with historical records preserved.",
+        }
 
 
 def is_persistent_connection_id(value: str) -> bool:

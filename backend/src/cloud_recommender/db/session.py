@@ -1,19 +1,21 @@
 """SQLAlchemy 2.0 asynchronous database engine and session factory."""
 
 import asyncio
+import contextvars
 import re
 import ssl
 from collections.abc import AsyncGenerator
 from typing import Any
 
 import structlog
-from sqlalchemy import text
+from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
     async_sessionmaker,
     create_async_engine,
 )
+from sqlalchemy.orm import Session
 
 from cloud_recommender.core.config import get_settings
 
@@ -23,6 +25,48 @@ logger = structlog.get_logger(__name__)
 # Engine is NOT created on module import.
 _engine: AsyncEngine | None = None
 _session_factory: async_sessionmaker[AsyncSession] | None = None
+
+# Request/task-scoped RLS tenant, bound by authentication (copied into child tasks automatically).
+_rls_tenant: contextvars.ContextVar[str | None] = contextvars.ContextVar("rls_tenant", default=None)
+_RLS_TENANT_INFO_KEY = "rls_tenant_id"
+
+
+def bind_rls_tenant(tenant_id: str | None) -> contextvars.Token[str | None]:
+    """Bind the RLS tenant for the current request/task. Invalid values bind nothing (fail closed)."""
+    clean = (tenant_id or "").strip()
+    return _rls_tenant.set(clean if clean and _SAFE_TENANT_ID_RE.match(clean) else None)
+
+
+def current_rls_tenant() -> str | None:
+    return _rls_tenant.get()
+
+
+class RlsSession(Session):
+    """Session class whose every transaction re-applies tenant context and verifies the runtime role."""
+
+
+def _rls_after_begin(session: Session, _transaction: Any, connection: Any) -> None:
+    """Runs at the start of EVERY transaction (incl. after commit/rollback and on pooled reuse).
+
+    ``set_config(..., true)`` is transaction-local, so context never leaks between pooled uses; it
+    is re-applied here from the session (explicit ``set_tenant_context``) or the bound request tenant.
+    With enforcement on, the effective role is verified and the transaction fails closed otherwise.
+    """
+    if connection.dialect.name != "postgresql":
+        return
+    tenant = session.info.get(_RLS_TENANT_INFO_KEY) or _rls_tenant.get() or ""
+    row = connection.execute(
+        text("SELECT current_user::text, set_config('app.current_tenant_id', :tid, true)"),
+        {"tid": tenant},
+    ).first()
+    expected = session.info.get("rls_expected_role")
+    if expected and (row is None or row[0] != expected):
+        raise RuntimeError(
+            f"Database transaction is not running as the restricted runtime role '{expected}'."
+        )
+
+
+event.listen(RlsSession, "after_begin", _rls_after_begin)
 
 
 def get_engine() -> AsyncEngine:
@@ -61,11 +105,29 @@ def get_engine() -> AsyncEngine:
             pool_recycle=settings.db_pool_recycle,
             connect_args=connect_args if connect_args else {},
         )
+        session_info: dict[str, Any] = {}
+        if getattr(settings, "runtime_role_enforced", False):
+            runtime_role = getattr(settings, "db_runtime_role", "finops_app_runtime")
+
+            def _set_runtime_role(dbapi_conn: Any, _record: Any) -> None:
+                # Session-level role for the connection's whole life: survives commit/rollback and
+                # pool reuse. The login identity is itself unprivileged (validated at startup).
+                # Committed immediately: the driver opens an implicit transaction, and a rolled-back
+                # SET ROLE would silently revert to the login identity.
+                cur = dbapi_conn.cursor()
+                cur.execute(f'SET SESSION ROLE "{runtime_role}"')
+                cur.close()
+                dbapi_conn.commit()
+
+            event.listen(_engine.sync_engine, "connect", _set_runtime_role)
+            session_info["rls_expected_role"] = runtime_role
         _session_factory = async_sessionmaker(
             bind=_engine,
             class_=AsyncSession,
+            sync_session_class=RlsSession,
             expire_on_commit=False,
             autoflush=False,
+            info=session_info,
         )
     return _engine
 
@@ -79,11 +141,16 @@ def get_session_factory() -> async_sessionmaker[AsyncSession]:
 
 async def get_db_session() -> AsyncGenerator[AsyncSession, None]:
     """FastAPI dependency yielding an async database session."""
-    settings = get_settings()
     session_factory = get_session_factory()
     async with session_factory() as session:
         try:
-            if getattr(settings, "db_enforce_runtime_role", False):
+            # Restricted role is applied per connection at the engine level when enforced and
+            # verified at every transaction begin; SET LOCAL ROLE here is defence in depth.
+            settings = get_settings()
+            enforced = getattr(settings, "runtime_role_enforced", None)
+            if enforced is None:
+                enforced = bool(getattr(settings, "db_enforce_runtime_role", False))
+            if enforced:
                 await enforce_runtime_role(session)
             yield session
         except BaseException:
@@ -122,77 +189,112 @@ async def enforce_runtime_role(session: AsyncSession) -> None:
 async def validate_runtime_db_identity(
     session: AsyncSession,
     app_env: str | None = None,
+    *,
+    runtime_role: str | None = None,
+    enforce: bool | None = None,
 ) -> dict[str, Any]:
-    """Verify the active database identity does not hold superuser or BYPASSRLS privileges.
+    """Verify the LOGIN identity (``session_user``) and effective role are restricted.
 
-    In ``staging`` or ``production``, raises ``RuntimeError`` (fail closed) if
-    ``current_user`` has ``rolsuper`` or ``rolbypassrls``. Never logs credentials or DSNs.
+    Fails (``RuntimeError``) when enforcement applies and any of these hold:
+    the login role or any role it can reach through membership is SUPERUSER, BYPASSRLS or
+    CREATEROLE, or a member of pg_write_all_data/pg_read_all_data/pg_execute_server_program;
+    the login is not a member of the runtime role; the runtime role can log in or is privileged;
+    or ``current_user`` is not the runtime role. Never logs credentials or DSNs.
     """
-    env_name = (app_env or get_settings().app_env).strip().lower()
+    settings = get_settings()
+    env_name = (app_env or settings.app_env).strip().lower()
+    if enforce is not None:
+        must_enforce = enforce
+    else:
+        must_enforce = env_name in ("staging", "production") or settings.runtime_role_enforced
+    role = runtime_role or settings.db_runtime_role
     bind = session.get_bind()
     dialect_name = getattr(getattr(bind, "dialect", None), "name", "")
     if dialect_name != "postgresql":
-        return {
-            "dialect": dialect_name,
-            "app_env": env_name,
-            "session_user": None,
-            "current_user": None,
-            "rolsuper": False,
-            "rolbypassrls": False,
-            "validated": True,
-        }
+        return {"dialect": dialect_name, "app_env": env_name, "validated": True}
 
     row = (
         await session.execute(
             text(
                 """
+                WITH RECURSIVE reach(oid) AS (
+                    SELECT r.oid FROM pg_roles r WHERE r.rolname = session_user
+                    UNION
+                    SELECT m.roleid FROM pg_auth_members m JOIN reach ON m.member = reach.oid
+                )
                 SELECT
                     session_user::text AS session_user,
                     current_user::text AS current_user,
-                    r.rolsuper AS rolsuper,
-                    r.rolbypassrls AS rolbypassrls
-                FROM pg_roles r
-                WHERE r.rolname = current_user
+                    bool_or(r.rolsuper) AS any_super,
+                    bool_or(r.rolbypassrls) AS any_bypassrls,
+                    bool_or(r.rolcreaterole) AS any_createrole,
+                    bool_or(r.rolname IN ('pg_write_all_data', 'pg_read_all_data',
+                                          'pg_execute_server_program')) AS any_dangerous_builtin,
+                    bool_or(r.rolname = :role) AS member_of_runtime,
+                    (SELECT rr.rolcanlogin OR rr.rolsuper OR rr.rolbypassrls
+                       FROM pg_roles rr WHERE rr.rolname = :role) AS runtime_role_unsafe
+                FROM reach JOIN pg_roles r ON r.oid = reach.oid
                 """
-            )
+            ),
+            {"role": role},
         )
     ).mappings().first()
-
     if row is None:
-        raise RuntimeError("Unable to resolve current PostgreSQL runtime role.")
+        raise RuntimeError("Unable to resolve the PostgreSQL runtime identity.")
+
+    problems: list[str] = []
+    if row["any_super"]:
+        problems.append(
+            "login identity is or can reach a SUPERUSER role "
+            "(rolsuper and rolbypassrls must both be FALSE)"
+        )
+    if row["any_bypassrls"]:
+        problems.append(
+            "login identity is or can reach a BYPASSRLS role "
+            "(rolsuper and rolbypassrls must both be FALSE)"
+        )
+    if row["any_createrole"]:
+        problems.append("login identity is or can reach a CREATEROLE role")
+    if row["any_dangerous_builtin"]:
+        problems.append("login identity is a member of a pg_*_all_data/server-program role")
+    if not row["member_of_runtime"]:
+        problems.append(f"login identity is not a member of runtime role '{role}'")
+    if row["runtime_role_unsafe"] is None:
+        problems.append(f"runtime role '{role}' does not exist")
+    elif row["runtime_role_unsafe"]:
+        problems.append(f"runtime role '{role}' must be NOLOGIN, NOSUPERUSER, NOBYPASSRLS")
+    if must_enforce and row["current_user"] != role:
+        problems.append(f"effective role is '{row['current_user']}', expected '{role}'")
 
     info = {
         "dialect": "postgresql",
         "app_env": env_name,
         "session_user": str(row["session_user"]),
         "current_user": str(row["current_user"]),
-        "rolsuper": bool(row["rolsuper"]),
-        "rolbypassrls": bool(row["rolbypassrls"]),
+        "rolsuper": bool(row["any_super"]),
+        "rolbypassrls": bool(row["any_bypassrls"]),
+        "enforced": must_enforce,
+        "problems": problems,
+        "validated": not problems,
     }
-
-    if info["rolsuper"] or info["rolbypassrls"]:
-        logger.warning(
-            "unsafe_runtime_database_identity",
-            app_env=env_name,
-            current_user=info["current_user"],
-            rolsuper=info["rolsuper"],
-            rolbypassrls=info["rolbypassrls"],
-        )
-        if env_name in ("staging", "production"):
-            raise RuntimeError(
-                f"Unsafe database runtime role '{info['current_user']}' in {env_name}: "
-                "rolsuper and rolbypassrls must both be FALSE."
-            )
+    if problems:
+        logger.warning("unsafe_runtime_database_identity", app_env=env_name, problems=problems)
+        if must_enforce:
+            raise RuntimeError("Unsafe database runtime identity: " + "; ".join(problems))
     else:
-        logger.info(
-            "validated_runtime_database_identity",
-            app_env=env_name,
-            current_user=info["current_user"],
-            session_user=info["session_user"],
-        )
-
-    info["validated"] = not (info["rolsuper"] or info["rolbypassrls"])
+        logger.info("validated_runtime_database_identity", app_env=env_name,
+                    session_user=info["session_user"], current_user=info["current_user"])
     return info
+
+
+async def list_schedulable_tenant_ids(session: AsyncSession) -> list[str]:
+    """Tenant ids eligible for scheduling, via the narrow SECURITY DEFINER directory function.
+
+    Returns identifiers only (no financial data) so the restricted worker can iterate tenants
+    and then set per-tenant RLS context for all real work.
+    """
+    rows = (await session.execute(text("SELECT tenant_id FROM finops_schedulable_tenants()"))).all()
+    return [str(r[0]) for r in rows if r[0]]
 
 
 _SAFE_TENANT_ID_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,128}$")
@@ -212,6 +314,8 @@ async def set_tenant_context(
     clean = (tenant_id or "").strip()
     if not _SAFE_TENANT_ID_RE.match(clean):
         raise ValueError(f"Invalid tenant_id for RLS context: {tenant_id!r}")
+    # Remember it so the after_begin hook re-applies it to every later transaction of this session.
+    session.info[_RLS_TENANT_INFO_KEY] = clean
     bind = session.get_bind()
     dialect_name = getattr(getattr(bind, "dialect", None), "name", "")
     if dialect_name == "postgresql":

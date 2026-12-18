@@ -696,6 +696,15 @@ async def test_worker_daemon_concurrency_fencing_login_coalesce_and_retention(
     )
 
     try:
+        # G.1: ACTIVE_SESSION_ONLY (default) gates execution on a live customer lease; seed one.
+        from cloud_recommender.services.refresh_orchestrator import RefreshOrchestratorService
+
+        async with sf() as s:
+            await RefreshOrchestratorService().record_heartbeat(
+                s, tenant_id=tenant_id, user_id="u-wrk", session_id="tab-wrk", now=t0
+            )
+            await s.commit()
+
         # 1. Enqueue 2 jobs & test per-tenant concurrency limit = 1
         async with sf() as s:
             await q.enqueue_or_coalesce(

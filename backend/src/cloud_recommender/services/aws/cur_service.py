@@ -23,7 +23,7 @@ from cloud_recommender.services.aws.sigv4 import sign_aws_request
 
 logger = structlog.get_logger(__name__)
 
-KNOWN_COST_BUCKET = "finops-cost-reports-435305479688"
+KNOWN_COST_BUCKET_PREFIX = "finops-cost-reports-"
 
 
 class AwsCurService:
@@ -43,12 +43,13 @@ class AwsCurService:
         self,
         client: httpx.AsyncClient,
         creds: AwsCredentials,
-        target_bucket: str = KNOWN_COST_BUCKET,
+        target_bucket: str | None = None,
     ) -> AwsCurReadiness:
         """Inspect S3 destination bucket and report export readiness."""
+        bucket_name = (target_bucket or f"{KNOWN_COST_BUCKET_PREFIX}{creds.account_id}").strip()
         readiness = AwsCurReadiness(
             account_id=creds.account_id,
-            destination_bucket=target_bucket,
+            destination_bucket=bucket_name,
             status="NOT_CONFIGURED",
             bulk_ingestion_status="DEFERRED",
         )
@@ -56,7 +57,7 @@ class AwsCurService:
         # 1. Probe bucket location and accessibility
         try:
             # Query S3 GetBucketLocation
-            loc_url = f"https://{target_bucket}.s3.amazonaws.com/?location"
+            loc_url = f"https://{bucket_name}.s3.amazonaws.com/?location"
             signed_headers = sign_aws_request(
                 method="GET",
                 url=loc_url,
@@ -76,11 +77,11 @@ class AwsCurService:
                 loc = m.group(1).strip() if m and m.group(1).strip() else "us-east-1"
                 readiness.bucket_region = loc
                 readiness.notes.append(
-                    f"Destination bucket '{target_bucket}' exists and is accessible in region '{readiness.bucket_region}'."
+                    f"Destination bucket '{bucket_name}' exists and is accessible in region '{readiness.bucket_region}'."
                 )
 
                 # Check if objects exist (ListObjectsV2 with max-keys=20 for prefix-aware inspection)
-                list_url = f"https://{target_bucket}.s3.{readiness.bucket_region}.amazonaws.com/?list-type=2&max-keys=20"
+                list_url = f"https://{bucket_name}.s3.{readiness.bucket_region}.amazonaws.com/?list-type=2&max-keys=20"
                 signed_list_headers = sign_aws_request(
                     method="GET",
                     url=list_url,

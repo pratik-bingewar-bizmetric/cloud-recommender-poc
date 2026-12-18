@@ -46,11 +46,42 @@ def get_error_detail(response) -> dict[str, Any]:
     return body
 
 
+ORGANIZATION = "contoso-finops"
+
+
 @pytest.fixture(autouse=True)
 def reset_stores() -> None:
     store = get_app_session_store()
     store.clear()
     azure_session_store.clear()
+
+
+@pytest.fixture(autouse=True)
+def provisioned_machine_identity(monkeypatch: pytest.MonkeyPatch):
+    """Phase 05.8-H.2 (D1): /auth/connect only accepts explicitly provisioned identities.
+
+    FinOpsAdmin is requested on purpose: machine identities may never hold it, so it is dropped.
+    """
+    import json
+
+    from cloud_recommender.core.config import get_settings
+
+    monkeypatch.setenv(
+        "SERVICE_PRINCIPAL_LOGIN_IDENTITIES_JSON",
+        json.dumps(
+            [
+                {
+                    "tenant_id": TENANT_ID,
+                    "client_id": CLIENT_ID,
+                    "organization": ORGANIZATION,
+                    "roles": ["FinOpsAnalyst", "FinOpsAdmin"],
+                }
+            ]
+        ),
+    )
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
 
 
 @pytest.fixture
@@ -179,7 +210,10 @@ async def test_auth_connect_success(client):
         assert data["session_token"].startswith("finops_sess_")
         assert data["account_name"] == "Azure Enterprise Production"
         assert data["subscription_name"] == "Core Enterprise"
-        assert data["roles"] == ["FinOpsAdmin"]
+        # D1: roles come only from the provisioning record; FinOpsAdmin is never granted to a
+        # machine identity, and the app tenant is the provisioned organization.
+        assert data["roles"] == ["FinOpsAnalyst"]
+        assert data["organization"] == ORGANIZATION
         assert data["permissions"]["reader"] is True
         assert data["permissions"]["cost_management_reader"] is True
 
@@ -364,6 +398,7 @@ def test_multi_tenant_owner_isolation(client):
         subscription_name="Sub A",
         client_id="11111111-1111-1111-1111-111111111111",
         connection_id="conn-tenant-a",
+        organization="org-a",
     )
     raw_token_b, session_b = store.create_session(
         account_name="Tenant B Account",
@@ -372,11 +407,12 @@ def test_multi_tenant_owner_isolation(client):
         subscription_name="Sub B",
         client_id="22222222-2222-2222-2222-222222222222",
         connection_id="conn-tenant-b",
+        organization="org-b",
     )
 
     fake_token = AzureToken(value="mock-token", expires_at=time.time() + 3600)
     # Register conn-tenant-a under owner A
-    owner_a = f"{session_a.tenant_id}:{session_a.account_id}"
+    owner_a = f"{session_a.organization}:{session_a.account_id}"
     azure_session_store.create(
         owner_key=owner_a,
         tenant_id=session_a.tenant_id,
@@ -386,7 +422,7 @@ def test_multi_tenant_owner_isolation(client):
     )
 
     # Register conn-tenant-b under owner B
-    owner_b = f"{session_b.tenant_id}:{session_b.account_id}"
+    owner_b = f"{session_b.organization}:{session_b.account_id}"
     azure_session_store.create(
         owner_key=owner_b,
         tenant_id=session_b.tenant_id,

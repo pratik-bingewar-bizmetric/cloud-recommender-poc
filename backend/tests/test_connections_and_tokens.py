@@ -471,8 +471,12 @@ async def test_token_economics_live_telemetry_with_positive_volume_and_no_double
     assert res.prompt_tokens == 1630
     assert res.completion_tokens == 691
 
-    # Cost calculation: 1630 * $2.50 / 1M = $0.004075; 691 * $10.00 / 1M = $0.00691; Total = $0.0110
-    assert res.estimated_cost_usd == Decimal("0.0110")
+    # 05.8-H.1 pricing policy: platform metrics carry no model identity and no verified price source is
+    # configured (default provider), so cost is unknown (None), never a hardcoded GPT-4o baseline rate.
+    assert res.estimated_cost_usd is None
+    assert res.prompt_cost_usd is None
+    assert res.completion_cost_usd is None
+    assert "Cost unknown" in res.status_message
 
     # Check breakdowns and records
     assert len(res.trend_points) == 1
@@ -481,8 +485,10 @@ async def test_token_economics_live_telemetry_with_positive_volume_and_no_double
     assert res.trend_points[0].completion_tokens == 691
 
     assert len(res.model_breakdowns) == 1
-    assert res.model_breakdowns[0].model_name == "gpt-4o"
+    assert res.model_breakdowns[0].model_name == "Unattributed Azure OpenAI Model"
     assert res.model_breakdowns[0].total_tokens == 2321
+    assert res.model_breakdowns[0].total_cost_usd is None
+    assert res.model_breakdowns[0].prompt_rate_per_million is None
 
     assert len(res.workload_breakdowns) == 1
     assert res.workload_breakdowns[0].workload_or_group == "rg-telecom"
@@ -491,6 +497,8 @@ async def test_token_economics_live_telemetry_with_positive_volume_and_no_double
     assert len(res.usage_records) == 1
     assert res.usage_records[0].resource_name == "telecom-ai"
     assert res.usage_records[0].total_tokens == 2321
+    assert res.usage_records[0].estimated_cost_usd is None
+    assert res.trend_points[0].estimated_cost_usd is None
 
 
 @pytest.mark.asyncio
@@ -966,11 +974,10 @@ async def test_token_economics_multi_resource_reconciliation_and_child_exclusion
     assert res.completion_tokens == 9375
     assert res.total_tokens == 13513
 
-    # Cost reconciliation:
-    # 4138 * $2.50 / 1M = $0.010345
-    # 9375 * $10.00 / 1M = $0.093750
-    # Total = $0.104095 -> $0.1041
-    assert res.estimated_cost_usd == Decimal("0.1041")
+    # 05.8-H.1 pricing policy: unattributed model + no verified price source -> cost unknown (None).
+    # Deterministic priced reconciliation is covered with an injected versioned catalog in
+    # tests/test_phase_05_8h1_token_pricing.py.
+    assert res.estimated_cost_usd is None
 
     # Workload breakdown assertions
     assert len(res.workload_breakdowns) == 2
@@ -978,18 +985,20 @@ async def test_token_economics_multi_resource_reconciliation_and_child_exclusion
 
     cloud_rec_wb = rec_breakdowns["rg-cloud-recomender"]
     assert cloud_rec_wb.total_tokens == 10816
-    assert cloud_rec_wb.total_cost_usd == Decimal("0.0917")
+    assert cloud_rec_wb.total_cost_usd is None
 
     telecom_wb = rec_breakdowns["rg-telecom-rag-poc"]
     assert telecom_wb.total_tokens == 2697
-    assert telecom_wb.total_cost_usd == Decimal("0.0124")
+    assert telecom_wb.total_cost_usd is None
 
     # Usage records
     assert len(res.usage_records) == 2
     assert (
-        res.usage_records[0].rate_meter_source == "Azure OpenAI Public Tier (GPT-4o Baseline Rate)"
+        res.usage_records[0].rate_meter_source
+        == "Pricing unavailable (unattributed model/deployment)"
     )
-    assert res.prompt_cost_usd + res.completion_cost_usd == res.estimated_cost_usd
+    assert all(r.estimated_cost_usd is None for r in res.usage_records)
+    assert res.prompt_cost_usd is None and res.completion_cost_usd is None
     assert len(res.service_breakdowns) == 1
     assert res.service_breakdowns[0].total_tokens == res.total_tokens
     assert res.service_breakdowns[0].total_cost_usd == res.estimated_cost_usd

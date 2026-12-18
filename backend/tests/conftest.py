@@ -19,6 +19,8 @@ os.environ.setdefault(
 )
 # Explicit opt-in to the local-development identity (never available in production). The role set
 # (the single restricted role) mirrors what legacy suites expect; production/auth suites pass dev_auth_enabled=False explicitly.
+# Hermetic: a developer-local backend/.env must not turn on app auth for legacy suites.
+os.environ.setdefault("APP_AUTH_ENABLED", "false")
 os.environ.setdefault("DEV_AUTH_ENABLED", "true")
 os.environ.setdefault("DEV_AUTH_ROLES", '["FinOpsAdmin"]')
 
@@ -28,6 +30,46 @@ from fastapi import FastAPI
 
 from cloud_recommender.core.config import Settings, get_settings
 from cloud_recommender.main import create_app
+
+# Opt-in flags for @pytest.mark.live tests (05.8-H.1). Default runs never reach real providers or databases.
+LIVE_TEST_FLAGS = {
+    "RUN_LIVE_DATABRICKS_TESTS": "real Databricks workspace via the developer CLI profile (network)",
+    "RUN_LIVE_DB_TESTS": "real PostgreSQL from DATABASE_URL with migrations applied (writes rows)",
+    "RUN_LIVE_PROVIDER_TESTS": "real Azure/AWS provider APIs (network, real identity)",
+}
+
+
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    """Skip ``live`` tests (with a reported reason) unless every flag they name is set to 1."""
+    for item in items:
+        marker = item.get_closest_marker("live")
+        if marker is None:
+            continue
+        flags = marker.args or ("RUN_LIVE_PROVIDER_TESTS",)
+        unknown = [f for f in flags if f not in LIVE_TEST_FLAGS]
+        if unknown:
+            raise pytest.UsageError(f"{item.nodeid}: unknown live flag(s) {unknown}")
+        missing = [f for f in flags if os.environ.get(f) != "1"]
+        if missing:
+            item.add_marker(
+                pytest.mark.skip(
+                    reason="live test; opt in with " + " ".join(f"{f}=1" for f in missing)
+                )
+            )
+
+
+@pytest.fixture(autouse=True)
+def _restore_shared_databricks_workspace_registry():
+    """DatabricksWorkspaceService keeps a process-wide class-level registry that sync_from_db and
+    connection updates mutate; restore it after every test so state never leaks between tests."""
+    import copy
+
+    from cloud_recommender.services.databricks.workspace_service import DatabricksWorkspaceService
+
+    saved = copy.deepcopy(DatabricksWorkspaceService._shared_workspaces)
+    yield
+    DatabricksWorkspaceService._shared_workspaces.clear()
+    DatabricksWorkspaceService._shared_workspaces.update(saved)
 
 
 @pytest.fixture

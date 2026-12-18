@@ -1,0 +1,207 @@
+﻿........................................................................ [  4%]
+........................................................................ [  9%]
+........................................................................ [ 14%]
+..F..................................................................... [ 19%]
+........................................................................ [ 24%]
+........................................................................ [ 29%]
+........................................................................ [ 34%]
+.......................F................................................ [ 38%]
+........................................................................ [ 43%]
+........................................................................ [ 48%]
+......................sssss............................................. [ 53%]
+........................................................................ [ 58%]
+............................s.............s............................. [ 63%]
+........................................................................ [ 68%]
+.........s..............s..s............................................ [ 72%]
+........................................................................ [ 77%]
+.............s.s.s...s...........................................sss.... [ 82%]
+........................................................................ [ 87%]
+........s............................................................... [ 92%]
+........................................................................ [ 97%]
+..........................................                               [100%]
+================================== FAILURES ===================================
+_____________ test_unset_cors_origins_is_not_treated_as_explicit ______________
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x00000252882AC080>
+
+    def test_unset_cors_origins_is_not_treated_as_explicit(monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.delenv("CORS_ORIGINS", raising=False)
+>       assert "cors_origins" not in Settings().model_fields_set
+E       AssertionError: assert 'cors_origins' not in {'allow_demo_fixtures', 'api_host', 'api_port', 'app_auth_enabled', 'app_bootstrap_email', 'app_bootstrap_password', ...}
+E        +  where {'allow_demo_fixtures', 'api_host', 'api_port', 'app_auth_enabled', 'app_bootstrap_email', 'app_bootstrap_password', ...} = Settings(app_name='cloud-recommender-poc', app_env='testing', debug=True, api_host='0.0.0.0', api_port=8001, api_v1_st...fresh_cooldown_seconds=900, max_document_size_mb=25, max_code_archive_size_mb=100, log_level='INFO', log_format='json').model_fields_set
+E        +    where Settings(app_name='cloud-recommender-poc', app_env='testing', debug=True, api_host='0.0.0.0', api_port=8001, api_v1_st...fresh_cooldown_seconds=900, max_document_size_mb=25, max_code_archive_size_mb=100, log_level='INFO', log_format='json') = Settings()
+
+backend\tests\test_cors_origins_env_parsing.py:32: AssertionError
+____ test_production_without_sp_credentials_never_falls_back_to_azure_cli _____
+
+    def test_production_without_sp_credentials_never_falls_back_to_azure_cli() -> None:
+        provider = _cli()
+        svc = DatabricksAuthService(
+            settings=_settings(app_env="production", **PRODUCTION_SECURITY), azure_cli_provider=provider
+        )
+        with patch("cloud_recommender.services.databricks.auth.WorkspaceClient") as ws:
+>           with pytest.raises(DatabricksAuthError, match="refusing silent fallback"):
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           Failed: DID NOT RAISE DatabricksAuthError
+
+backend\tests\test_m2_5_auth_separation.py:96: Failed
+---------------------------- Captured stderr call -----------------------------
+--- Logging error ---
+Traceback (most recent call last):
+  File "C:\Users\pratik.bingewar\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\logging\__init__.py", line 1163, in emit
+    stream.write(msg + self.terminator)
+ValueError: I/O operation on closed file.
+Call stack:
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "C:\Users\pratik.bingewar\OneDrive - bizmetric.com\Desktop\Workspace\cloud-recommender-poc\backend\.venv\Lib\site-packages\pytest\__main__.py", line 9, in <module>
+    raise SystemExit(_console_main())
+  File "C:\Users\pratik.bingewar\OneDrive - bizmetric.com\Desktop\Workspace\cloud-recommender-poc\backend\.venv\Lib\site-packages\_pytest\config\__init__.py", line 253, in _console_main
+    code = _main(prog=_get_prog_name(sys.argv))
+  File "C:\Users\pratik.bingewar\OneDrive - bizmetric.com\Desktop\Workspace\cloud-recommender-poc\backend\.venv\Lib\site-packages\_pytest\config\__init__.py", line 229, in _main
+    ret: ExitCode | int = config.hook.pytest_cmdline_main(config=config)
+  File "C:\Users\pratik.bingewar\OneDrive - bizmetric.com\Desktop\Workspace\cloud-recommender-poc\backend\.venv\Lib\site-packages\pluggy\_hooks.py", line 512, in __call__
+    return self._hookexec(self.name, self._hookimpls.copy(), kwargs, firstresult)
+  File "C:\Users\pratik.bingewar\OneDrive - bizmetric.com\Desktop\Workspace\cloud-recommender-poc\backend\.venv\Lib\site-packages\pluggy\_manager.py", line 120, in _hookexec
+    return self._inner_hookexec(hook_name, methods, kwargs, firstresult)
+  File "C:\Users\pratik.bingewar\OneDrive - bizmetric.com\Desktop\Workspace\cloud-recommender-poc\backend\.venv\Lib\site-packages\pluggy\_callers.py", line 121, in _multicall
+    res = hook_impl.function(*args)
+  File "C:\Users\pratik.bingewar\OneDrive - bizmetric.com\Desktop\Workspace\cloud-recommender-poc\backend\.venv\Lib\site-packages\_pytest\main.py", line 377, in pytest_cmdline_main
+    return wrap_session(config, _main)
+  File "C:\Users\pratik.bingewar\OneDrive - bizmetric.com\Desktop\Workspace\cloud-recommender-poc\backend\.venv\Lib\site-packages\_pytest\main.py", line 330, in wrap_session
+    session.exitstatus = doit(config, session) or 0
+  File "C:\Users\pratik.bingewar\OneDrive - bizmetric.com\Desktop\Workspace\cloud-recommender-poc\backend\.venv\Lib\site-packages\_pytest\main.py", line 384, in _main
+    config.hook.pytest_runtestloop(session=session)
+  File "C:\Users\pratik.bingewar\OneDrive - bizmetric.com\Desktop\Workspace\cloud-recommender-poc\backend\.venv\Lib\site-packages\pluggy\_hooks.py", line 512, in __call__
+    return self._hookexec(self.name, self._hookimpls.copy(), kwargs, firstresult)
+  File "C:\Users\pratik.bingewar\OneDrive - bizmetric.com\Desktop\Workspace\cloud-recommender-poc\backend\.venv\Lib\site-packages\pluggy\_manager.py", line 120, in _hookexec
+    return self._inner_hookexec(hook_name, methods, kwargs, firstresult)
+  File "C:\Users\pratik.bingewar\OneDrive - bizmetric.com\Desktop\Workspace\cloud-recommender-poc\backend\.venv\Lib\site-packages\pluggy\_callers.py", line 121, in _multicall
+    res = hook_impl.function(*args)
+  File "C:\Users\pratik.bingewar\OneDrive - bizmetric.com\Desktop\Workspace\cloud-recommender-poc\backend\.venv\Lib\site-packages\_pytest\main.py", line 408, in pytest_runtestloop
+    item.config.hook.pytest_runtest_protocol(item=item, nextitem=nextitem)
+  File "C:\Users\pratik.bingewar\OneDrive - bizmetric.com\Desktop\Workspace\cloud-recommender-poc\backend\.venv\Lib\site-packages\pluggy\_hooks.py", line 512, in __call__
+    return self._hookexec(self.name, self._hookimpls.copy(), kwargs, firstresult)
+  File "C:\Users\pratik.bingewar\OneDrive - bizmetric.com\Desktop\Workspace\cloud-recommender-poc\backend\.venv\Lib\site-packages\pluggy\_manager.py", line 120, in _hookexec
+    return self._inner_hookexec(hook_name, methods, kwargs, firstresult)
+  File "C:\Users\pratik.bingewar\OneDrive - bizmetric.com\Desktop\Workspace\cloud-recommender-poc\backend\.venv\Lib\site-packages\pluggy\_callers.py", line 121, in _multicall
+    res = hook_impl.function(*args)
+  File "C:\Users\pratik.bingewar\OneDrive - bizmetric.com\Desktop\Workspace\cloud-recommender-poc\backend\.venv\Lib\site-packages\_pytest\runner.py", line 118, in pytest_runtest_protocol
+    runtestprotocol(item, nextitem=nextitem)
+  File "C:\Users\pratik.bingewar\OneDrive - bizmetric.com\Desktop\Workspace\cloud-recommender-poc\backend\.venv\Lib\site-packages\_pytest\runner.py", line 139, in runtestprotocol
+    reports.append(call_and_report(item, "call", log))
+  File "C:\Users\pratik.bingewar\OneDrive - bizmetric.com\Desktop\Workspace\cloud-recommender-poc\backend\.venv\Lib\site-packages\_pytest\runner.py", line 249, in call_and_report
+    call = CallInfo.from_call(
+  File "C:\Users\pratik.bingewar\OneDrive - bizmetric.com\Desktop\Workspace\cloud-recommender-poc\backend\.venv\Lib\site-packages\_pytest\runner.py", line 361, in from_call
+    result: TResult | None = func()
+  File "C:\Users\pratik.bingewar\OneDrive - bizmetric.com\Desktop\Workspace\cloud-recommender-poc\backend\.venv\Lib\site-packages\_pytest\runner.py", line 250, in <lambda>
+    lambda: runtest_hook(item=item, **kwds),
+  File "C:\Users\pratik.bingewar\OneDrive - bizmetric.com\Desktop\Workspace\cloud-recommender-poc\backend\.venv\Lib\site-packages\pluggy\_hooks.py", line 512, in __call__
+    return self._hookexec(self.name, self._hookimpls.copy(), kwargs, firstresult)
+  File "C:\Users\pratik.bingewar\OneDrive - bizmetric.com\Desktop\Workspace\cloud-recommender-poc\backend\.venv\Lib\site-packages\pluggy\_manager.py", line 120, in _hookexec
+    return self._inner_hookexec(hook_name, methods, kwargs, firstresult)
+  File "C:\Users\pratik.bingewar\OneDrive - bizmetric.com\Desktop\Workspace\cloud-recommender-poc\backend\.venv\Lib\site-packages\pluggy\_callers.py", line 121, in _multicall
+    res = hook_impl.function(*args)
+  File "C:\Users\pratik.bingewar\OneDrive - bizmetric.com\Desktop\Workspace\cloud-recommender-poc\backend\.venv\Lib\site-packages\_pytest\runner.py", line 184, in pytest_runtest_call
+    item.runtest()
+  File "C:\Users\pratik.bingewar\OneDrive - bizmetric.com\Desktop\Workspace\cloud-recommender-poc\backend\.venv\Lib\site-packages\_pytest\python.py", line 1707, in runtest
+    self.ihook.pytest_pyfunc_call(pyfuncitem=self)
+  File "C:\Users\pratik.bingewar\OneDrive - bizmetric.com\Desktop\Workspace\cloud-recommender-poc\backend\.venv\Lib\site-packages\pluggy\_hooks.py", line 512, in __call__
+    return self._hookexec(self.name, self._hookimpls.copy(), kwargs, firstresult)
+  File "C:\Users\pratik.bingewar\OneDrive - bizmetric.com\Desktop\Workspace\cloud-recommender-poc\backend\.venv\Lib\site-packages\pluggy\_manager.py", line 120, in _hookexec
+    return self._inner_hookexec(hook_name, methods, kwargs, firstresult)
+  File "C:\Users\pratik.bingewar\OneDrive - bizmetric.com\Desktop\Workspace\cloud-recommender-poc\backend\.venv\Lib\site-packages\pluggy\_callers.py", line 121, in _multicall
+    res = hook_impl.function(*args)
+  File "C:\Users\pratik.bingewar\OneDrive - bizmetric.com\Desktop\Workspace\cloud-recommender-poc\backend\.venv\Lib\site-packages\_pytest\python.py", line 167, in pytest_pyfunc_call
+    result = testfunction(**testargs)
+  File "C:\Users\pratik.bingewar\OneDrive - bizmetric.com\Desktop\Workspace\cloud-recommender-poc\backend\tests\test_m2_5_auth_separation.py", line 97, in test_production_without_sp_credentials_never_falls_back_to_azure_cli
+    svc.create_workspace_client(DEV_HOST, cloud="azure")
+  File "C:\Users\pratik.bingewar\OneDrive - bizmetric.com\Desktop\Workspace\cloud-recommender-poc\backend\src\cloud_recommender\services\databricks\auth.py", line 564, in create_workspace_client
+    logger.info("databricks_auth_using_oauth_m2m_sp", host=host_clean)
+  File "C:\Users\pratik.bingewar\OneDrive - bizmetric.com\Desktop\Workspace\cloud-recommender-poc\backend\.venv\Lib\site-packages\structlog\stdlib.py", line 222, in info
+    return self._proxy_to_logger("info", event, *args, **kw)
+  File "C:\Users\pratik.bingewar\OneDrive - bizmetric.com\Desktop\Workspace\cloud-recommender-poc\backend\.venv\Lib\site-packages\structlog\stdlib.py", line 286, in _proxy_to_logger
+    return super()._proxy_to_logger(method_name, event=event, **event_kw)
+  File "C:\Users\pratik.bingewar\OneDrive - bizmetric.com\Desktop\Workspace\cloud-recommender-poc\backend\.venv\Lib\site-packages\structlog\_base.py", line 224, in _proxy_to_logger
+    return getattr(self._logger, method_name)(*args, **kw)
+Message: {'host': 'https://adb-642006393507276.16.azuredatabricks.net', 'event': 'databricks_auth_using_oauth_m2m_sp', 'logger': 'cloud_recommender.services.databricks.auth', 'level': 'info', 'timestamp': '2026-12-18T09:46:14.273157Z'}
+Arguments: ()
+------------------------------ Captured log call ------------------------------
+INFO     cloud_recommender.services.databricks.auth:auth.py:564 {'host': 'https://adb-642006393507276.16.azuredatabricks.net', 'event': 'databricks_auth_using_oauth_m2m_sp', 'logger': 'cloud_recommender.services.databricks.auth', 'level': 'info', 'timestamp': '2026-12-18T09:46:14.273157Z'}
+============================== warnings summary ===============================
+tests/test_azure_live_connection.py::test_resource_groups_and_inventory_come_from_the_supplied_identity
+  C:\Users\pratik.bingewar\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\re\__init__.py:217: RuntimeWarning: coroutine 'Connection._cancel' was never awaited
+    return _compile(pattern, flags).findall(string)
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+tests/test_databricks_phase4_e2e.py::test_databricks_system_tables_zero_sql_endpoint
+  C:\Users\pratik.bingewar\OneDrive - bizmetric.com\Desktop\Workspace\cloud-recommender-poc\backend\.venv\Lib\site-packages\pydantic_settings\sources\base.py:357: RuntimeWarning: coroutine 'Connection._cancel' was never awaited
+    original
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+tests/test_databricks_phase4_e2e.py::test_databricks_system_tables_zero_sql_endpoint
+  C:\Users\pratik.bingewar\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\email\feedparser.py:88: RuntimeWarning: coroutine 'Connection._cancel' was never awaited
+    for ateof in reversed(self._eofstack):
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+tests/test_phase_05_8b_perf_and_rollups.py: 12 warnings
+tests/test_phase_05_8h2_tenant_migration.py: 2 warnings
+  C:\Users\pratik.bingewar\OneDrive - bizmetric.com\Desktop\Workspace\cloud-recommender-poc\backend\.venv\Lib\site-packages\sqlalchemy\engine\default.py:1192: DeprecationWarning: The default datetime adapter is deprecated as of Python 3.12; see the sqlite3 documentation for suggested replacement recipes
+    cursor.execute(statement, parameters)
+
+tests/test_phase_05_8h2_authorization.py::test_viewer_persisted_refresh_never_enqueues_and_provider_refresh_needs_role
+  C:\Users\pratik.bingewar\OneDrive - bizmetric.com\Desktop\Workspace\cloud-recommender-poc\backend\.venv\Lib\site-packages\fastapi\routing.py:360: StarletteDeprecationWarning: 'HTTP_422_UNPROCESSABLE_ENTITY' is deprecated. Use 'HTTP_422_UNPROCESSABLE_CONTENT' instead.
+    return await dependant.call(**values)
+
+tests/test_phase_c1_aws_connection.py::test_aws_access_keys_discovers_account_id_via_sts
+tests/test_phase_d9_4_2_aws_validation_fix.py::test_aws_validation_separates_sts_auth_from_optional_discovery
+tests/test_phase_d9_4_2_aws_validation_fix.py::test_aws_validation_rejects_mismatched_account_id
+  C:\Users\pratik.bingewar\OneDrive - bizmetric.com\Desktop\Workspace\cloud-recommender-poc\backend\.venv\Lib\site-packages\httpx\_config.py:51: DeprecationWarning: `verify=<str>` is deprecated. Use `verify=ssl.create_default_context(cafile=...)` or `verify=ssl.create_default_context(capath=...)` instead.
+    warnings.warn(message, DeprecationWarning)
+
+tests/test_phase_d9_3_microsoft_sso_and_one_click.py::test_microsoft_sso_token_exchange_encrypted_storage_and_tenant_check
+  C:\Users\pratik.bingewar\OneDrive - bizmetric.com\Desktop\Workspace\cloud-recommender-poc\backend\.venv\Lib\site-packages\jwt\api_jwt.py:149: InsecureKeyLengthWarning: The HMAC key is 13 bytes long, which is below the minimum recommended length of 32 bytes for SHA256. See RFC 7518 Section 3.2.
+    return self._jws.encode(
+
+tests/test_route_authorization_policy.py::test_non_get_operations_follow_the_user_and_restricted_classification
+  C:\Users\pratik.bingewar\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\inspect.py:2808: RuntimeWarning: coroutine 'Connection._cancel' was never awaited
+    @property
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+tests/test_route_authorization_policy.py::test_non_get_operations_follow_the_user_and_restricted_classification
+  C:\Users\pratik.bingewar\OneDrive - bizmetric.com\Desktop\Workspace\cloud-recommender-poc\backend\src\cloud_recommender\api\routes\access_requests.py:128: StarletteDeprecationWarning: 'HTTP_422_UNPROCESSABLE_ENTITY' is deprecated. Use 'HTTP_422_UNPROCESSABLE_CONTENT' instead.
+    request_id=_parse_uuid(request_id),
+
+tests/test_route_authorization_policy.py::test_non_get_operations_follow_the_user_and_restricted_classification
+  C:\Users\pratik.bingewar\OneDrive - bizmetric.com\Desktop\Workspace\cloud-recommender-poc\backend\src\cloud_recommender\api\routes\access_requests.py:252: StarletteDeprecationWarning: 'HTTP_422_UNPROCESSABLE_ENTITY' is deprecated. Use 'HTTP_422_UNPROCESSABLE_CONTENT' instead.
+    request_id=_parse_uuid(request_id),
+
+tests/test_route_authorization_policy.py::test_non_get_operations_follow_the_user_and_restricted_classification
+  C:\Users\pratik.bingewar\OneDrive - bizmetric.com\Desktop\Workspace\cloud-recommender-poc\backend\src\cloud_recommender\api\routes\access_requests.py:286: StarletteDeprecationWarning: 'HTTP_422_UNPROCESSABLE_ENTITY' is deprecated. Use 'HTTP_422_UNPROCESSABLE_CONTENT' instead.
+    request_id=_parse_uuid(request_id),
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+SKIPPED [1] backend\tests\test_p0_postgres_integration.py:115: TEST_POSTGRES_URL not set (no disposable PostgreSQL provided)
+SKIPPED [1] backend\tests\test_p0_postgres_integration.py:139: TEST_POSTGRES_URL not set (no disposable PostgreSQL provided)
+SKIPPED [1] backend\tests\test_p0_postgres_integration.py:157: TEST_POSTGRES_URL not set (no disposable PostgreSQL provided)
+SKIPPED [1] backend\tests\test_p0_postgres_integration.py:177: TEST_POSTGRES_URL not set (no disposable PostgreSQL provided)
+SKIPPED [1] backend\tests\test_p0_postgres_integration.py:198: TEST_POSTGRES_MIGRATE=1 not set
+SKIPPED [1] backend\tests\test_phase_05_8b_connectors_and_vault.py:112: live test; opt in with RUN_LIVE_DATABRICKS_TESTS=1 RUN_LIVE_DB_TESTS=1
+SKIPPED [1] backend\tests\test_phase_05_8c_four_connections.py:77: live test; opt in with RUN_LIVE_PROVIDER_TESTS=1
+SKIPPED [1] backend\tests\test_phase_d2_databricks_auth.py:123: Live Databricks workspace test; opt in with RUN_LIVE_DATABRICKS_TESTS=1 (external network, real identity).
+SKIPPED [1] backend\tests\test_phase_d4_source_intelligence.py:253: live test; opt in with RUN_LIVE_DATABRICKS_TESTS=1 RUN_LIVE_DB_TESTS=1
+SKIPPED [1] backend\tests\test_phase_d5_compute_cost.py:208: live test; opt in with RUN_LIVE_DATABRICKS_TESTS=1 RUN_LIVE_DB_TESTS=1
+SKIPPED [1] backend\tests\test_phase_u4_aws_monitoring_integration.py:65: live test; opt in with RUN_LIVE_PROVIDER_TESTS=1
+SKIPPED [1] backend\tests\test_phase_u4_aws_monitoring_integration.py:102: live test; opt in with RUN_LIVE_PROVIDER_TESTS=1
+SKIPPED [1] backend\tests\test_phase_u4_aws_monitoring_integration.py:144: live test; opt in with RUN_LIVE_PROVIDER_TESTS=1
+SKIPPED [1] backend\tests\test_phase_u4_aws_monitoring_integration.py:236: live test; opt in with RUN_LIVE_PROVIDER_TESTS=1
+SKIPPED [1] backend\tests\test_postgres_integration.py:223: PostgreSQL integration tests skipped: TEST_DATABASE_URL is not set.
+SKIPPED [1] backend\tests\test_postgres_integration.py:258: PostgreSQL integration tests skipped: TEST_DATABASE_URL is not set.
+SKIPPED [1] backend\tests\test_postgres_integration.py:308: PostgreSQL integration tests skipped: TEST_DATABASE_URL is not set.
+SKIPPED [1] backend\tests\test_secret_vault_and_store.py:369: needs an isolated TEST_DATABASE_URL
+2 failed, 1462 passed, 18 skipped, 26 warnings in 485.80s (0:08:05)

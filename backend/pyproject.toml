@@ -24,6 +24,8 @@ dependencies = [
     "argon2-cffi>=23.1.0",
     "azure-identity>=1.19.0",
     "azure-keyvault-secrets>=4.9.0",
+    "boto3>=1.35.0",
+    "botocore>=1.35.0",
 ]
 
 [project.optional-dependencies]
@@ -92,4 +94,10 @@ pythonpath = ["src", "."]
 # run with a traceback of the stuck test. Ceiling only; the slowest test takes a small fraction.
 timeout = 180
 timeout_method = "thread"
+# Live tests reach real providers and/or a real database. They are skipped (reported) unless every
+# opt-in flag passed to the marker is set to "1", e.g. @pytest.mark.live("RUN_LIVE_DATABRICKS_TESTS",
+# "RUN_LIVE_DB_TESTS"). See docs/evidence/05_8h1/live_test_prerequisites.md.
+markers = [
+    "live(*flags): needs real provider/network/database access; runs only when all named env flags are 1",
+]
 

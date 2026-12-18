@@ -6,6 +6,8 @@ from typing import Annotated, Any
 import structlog
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
+from cloud_recommender.api.connection_deps import get_connection_repository
+from cloud_recommender.core.auth import AuthenticatedUser, get_current_user
 from cloud_recommender.core.config import Settings, get_settings
 from cloud_recommender.db.repositories.configuration_repo import (
     ResourceConfigurationRepository,
@@ -20,6 +22,10 @@ from cloud_recommender.schemas.configuration import (
 )
 from cloud_recommender.services.configuration.configuration_service import (
     ConfigurationService,
+)
+from cloud_recommender.services.connections.authorization import (
+    ConnectionPermission,
+    resolve_authorized_connection,
 )
 from cloud_recommender.services.inventory.azure_inventory import AzureInventoryService
 from cloud_recommender.services.inventory.gcp_inventory import GcpInventoryService
@@ -126,9 +132,20 @@ async def get_configuration(
 )
 async def save_configuration(
     payload: ResourceConfigurationCreate,
+    current_user: Annotated[AuthenticatedUser, Depends(get_current_user)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    repo: Annotated[Any, Depends(get_connection_repository)],
     service: ConfigurationService = Depends(get_configuration_service),
 ) -> ResourceConfigurationResponse:
     """Persist a new versioned resource selection scope for a cloud connection."""
+    # H.2 D2: the body's connection is authorized before any record is written.
+    await resolve_authorized_connection(
+        current_user,
+        payload.connection_id,
+        ConnectionPermission.READ,
+        settings=settings,
+        repo=repo,
+    )
     try:
         return await service.save_configuration(
             connection_id=payload.connection_id,

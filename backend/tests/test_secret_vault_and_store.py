@@ -339,7 +339,8 @@ def test_migration_revision_chain_and_columns_match_the_model(
     migration_columns = {c.name for c in captured["cols"] if isinstance(c, sa.Column)}
     model_columns = {c.name for c in CloudConnectionModel.__table__.columns}
     assert captured["name"] == "cloud_connections" == CloudConnectionModel.__tablename__
-    assert migration_columns == model_columns
+    # Additive migrations 0023 and 0029 extend cloud_connections beyond initial 0005 columns
+    assert migration_columns.issubset(model_columns)
     ddl = str(CreateTable(CloudConnectionModel.__table__).compile(dialect=postgresql.dialect()))
     assert "secret_ciphertext BYTEA" in ddl and "uq_cloud_connection_owner_scope" in ddl
 
@@ -370,7 +371,54 @@ def test_the_migration_is_not_applied_by_any_test_or_startup() -> None:
 )
 def test_sql_repository_against_a_real_isolated_database() -> None:  # pragma: no cover
     """Opt-in integration check (skipped by default): requires a scratch database whose name
-    contains 'test'; creates only the cloud_connections table there."""
+    contains 'test'; creates only the cloud_connections table there, exercises the real
+    SqlConnectionRepository CRUD with ciphertext round-trip and owner isolation, then drops it."""
+    import asyncio
+    import uuid as _uuid
+
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+    from cloud_recommender.db.models import CloudConnectionModel
+    from cloud_recommender.db.repositories.connection_repo import (
+        SqlConnectionRepository,
+        StoredConnection,
+    )
+
     url = os.environ["TEST_DATABASE_URL"]
     assert "test" in url.rsplit("/", 1)[-1].lower(), "refusing to touch a non-test database"
-    pytest.skip("run manually with an isolated database; see docs")
+
+    async def _run() -> None:
+        engine = create_async_engine(url)
+        table = CloudConnectionModel.__table__
+        try:
+            async with engine.begin() as conn:
+                await conn.run_sync(lambda c: table.create(c, checkfirst=True))
+            sf = async_sessionmaker(engine, expire_on_commit=False)
+            cid = str(_uuid.uuid4())
+            record = StoredConnection(
+                id=cid,
+                owner_key="tenant-a:user-1",
+                provider="azure",
+                auth_method="service_principal",
+                name="isolated",
+                scope_id=str(_uuid.uuid4()),
+                secret_ciphertext=b"synthetic-ciphertext",
+                secret_kid="k1",
+            )
+            async with sf() as s:
+                await SqlConnectionRepository(s).add(record)
+            async with sf() as s:
+                repo = SqlConnectionRepository(s)
+                got = await repo.get("tenant-a:user-1", cid)
+                assert got is not None and got.secret_ciphertext == b"synthetic-ciphertext"
+                assert await repo.get("tenant-b:user-1", cid) is None  # other owner: invisible
+                assert await repo.count("tenant-a:user-1") == 1
+                assert await repo.delete("tenant-b:user-1", cid) is False
+                assert await repo.delete("tenant-a:user-1", cid) is True
+                assert await repo.count("tenant-a:user-1") == 0
+        finally:
+            async with engine.begin() as conn:
+                await conn.run_sync(lambda c: table.drop(c, checkfirst=True))
+            await engine.dispose()
+
+    asyncio.run(_run())

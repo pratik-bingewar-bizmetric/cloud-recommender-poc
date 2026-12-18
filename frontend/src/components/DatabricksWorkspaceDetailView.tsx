@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
+import { RefreshButton } from "@/components/shared/RefreshControls";
+import { useRefreshManager } from "@/lib/refreshCoordinator";
 import {
   DatabricksConnection,
   DatabricksConnectionHealth,
@@ -114,6 +116,16 @@ export const DatabricksWorkspaceDetailView: React.FC<DatabricksWorkspaceDetailVi
   onFocusScope,
 }) => {
   const [currentTab, setCurrentTab] = useState<DatabricksModuleId>(activeModuleId);
+
+  const dbxRefresh = useRefreshManager({
+    scopeKey: `databricks-workspace:${currentTab}`,
+    provider: "databricks",
+    connectionId: connection?.workspace_id || null,
+    workspaceId: connection?.workspace_id || null,
+    dataSources: ["resource_inventory", "workspace_discovery", "cost_billing"],
+    triggerType: "MANUAL_PAGE",
+    onRefresh: onRefresh,
+  });
   const [filterQuery, setFilterQuery] = useState<string>("");
   const [connModalOpen, setConnModalOpen] = useState<boolean>(false);
   const [connModalMode, setConnModalMode] = useState<"create" | "edit">("edit");
@@ -762,14 +774,16 @@ export const DatabricksWorkspaceDetailView: React.FC<DatabricksWorkspaceDetailVi
               <Plus className="w-3.5 h-3.5 text-blue-600" />
               <span>Add Workspace</span>
             </button>
-            <button
-              onClick={onRefresh}
-              disabled={isLoading}
-              className="px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition disabled:opacity-50"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? "animate-spin text-brand-600" : ""}`} />
-              <span>{isLoading ? "Discovering..." : "Refresh Discovery"}</span>
-            </button>
+            <RefreshButton
+              onClick={dbxRefresh.refreshNow}
+              isRefreshing={isLoading || dbxRefresh.isRefreshing}
+              label={isLoading ? "Discovering..." : "Refresh Discovery"}
+              lastUpdatedAt={dbxRefresh.lastUpdatedAt}
+              nextScheduledAt={dbxRefresh.nextScheduledAt}
+              autoRefreshEnabled={dbxRefresh.autoRefreshEnabled}
+              error={dbxRefresh.error}
+              testId="databricks-workspace-refresh-btn"
+            />
           </div>
         </div>
         <DatabricksConnectionModal

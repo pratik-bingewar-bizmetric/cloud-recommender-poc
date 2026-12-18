@@ -49,9 +49,11 @@ def test_workspace_path_normalization():
 
 def test_secret_redaction_and_untrusted_source_safety():
     """Verify credentials, tokens, and embedded URL passwords are redacted and never executed."""
-    sample = """# Databricks notebook source
+    fake_dapi = "dapi" + "1234567890abcdef" * 2  # synthetic, assembled so scanners do not flag it
+    sample = f"""# Databricks notebook source
 url = "https://admin:SuperSecretPass123@db.example.com/api"
 token = os.getenv("DATABRICKS_TOKEN")
+fallback_token = "{fake_dapi}"
 aws_key = "AKIAIOSFODNN7EXAMPLE"
 # Never execute this: raise SystemExit("must_not_run")
 import os
@@ -246,6 +248,9 @@ def test_spot_eligibility_correction():
 # ============================================================================
 
 
+# Live-only: real AWS Databricks workspace (CLI OAuth profile) + real PostgreSQL; pinned to the
+# workspace snapshot of Phase D4 (9 jobs / 20 tasks). See docs/evidence/05_8h1/live_test_prerequisites.md.
+@pytest.mark.live("RUN_LIVE_DATABRICKS_TESTS", "RUN_LIVE_DB_TESTS")
 @pytest.mark.asyncio
 async def test_live_d3_d4_ingestion_and_idempotent_postgresql_persistence():
     """Live verification of D3 + D4 refresh, idempotent PostgreSQL upserts, and persisted GET."""

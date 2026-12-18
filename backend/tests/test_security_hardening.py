@@ -427,6 +427,21 @@ def test_connection_string_redaction() -> None:
 # --------------------------------------------------------------------------------------
 
 
+@pytest.fixture(autouse=True)
+async def _dispose_db_engine_per_test():
+    """Each test runs on its own event loop; a pooled asyncpg engine from an earlier test is bound to a
+    closed loop and makes later DB-backed calls fail (surfacing as 503). Dispose it after every test."""
+    yield
+    from cloud_recommender.db import session as db_session
+
+    engine = db_session._engine
+    db_session._engine = None
+    db_session._session_factory = None
+    if engine is not None:
+        # close=False drops the pool without awaiting connections tied to a dead loop (fast, no hang).
+        await engine.dispose(close=False)
+
+
 @pytest.fixture
 def prod_app(keys: tuple[rsa.RSAPrivateKey, rsa.RSAPublicKey]) -> FastAPI:
     return build_app(Settings(_env_file=None, **prod_kwargs()), keys[1])
@@ -653,7 +668,15 @@ async def test_user_operations_need_no_role(
 
 
 def test_user_operation_allow_list_is_explicit_and_small() -> None:
-    assert len(USER_NON_GET_ENDPOINTS) == 48
+    # 05.8-H.1: -1 auth.connect (public login, never under the policy), +2 refresh presence
+    # heartbeat/logout (per-user leases); the full reviewed set is frozen in
+    # route_authorization_classification.py.
+    # 49 + refresh.trigger_scoped_refresh (Phase 05.8-H.2 approved D3: persisted reload for
+    # members; provider_ingestion is role-checked in the handler) = 50.
+    # Phase 05.8-H.2 approved D5 (+3 connection lifecycle: disconnect/renew/rotate, each gated
+    # in-handler by resolve_authorized_connection(MANAGE)) and D4 (+7 per-user notification
+    # management: subscribe/delete/test/cancel/preferences/mark-read/read-all) = 60.
+    assert len(USER_NON_GET_ENDPOINTS) == 60
     assert RESTRICTED_ROLES == ("FinOpsAdmin",)
 
 

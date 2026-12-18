@@ -8,7 +8,12 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from cloud_recommender.core.auth import AuthenticatedUser, get_current_user, owner_key_for
+from cloud_recommender.core.auth import (
+    AuthenticatedUser,
+    get_current_user,
+    owner_key_for,
+    rls_tenant_for,
+)
 
 CurrentUser = Annotated[AuthenticatedUser, Depends(get_current_user)]
 from cloud_recommender.db.session import get_db_session
@@ -35,6 +40,17 @@ def get_access_request_service() -> AccessRequestService:
     return AccessRequestService()
 
 
+def _tenant_of(user: AuthenticatedUser) -> str:
+    """RLS tenant of the caller (access_requests is tenant-RLS protected, 0033); no default."""
+    tenant = rls_tenant_for(user)
+    if not tenant:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"error_code": "TENANT_CONTEXT_REQUIRED", "message": "Missing tenant context."},
+        )
+    return tenant
+
+
 def _parse_uuid(raw_id: str) -> uuid.UUID:
     try:
         return uuid.UUID(raw_id)
@@ -57,7 +73,7 @@ async def create_access_request(
         db,
         user=user,
         owner_key=owner_key_for(user),
-        tenant_id=user.tid or "default",
+        tenant_id=_tenant_of(user),
         payload=payload,
     )
 
@@ -74,7 +90,7 @@ async def one_click_access_request(
         db,
         user=user,
         owner_key=owner_key_for(user),
-        tenant_id=user.tid or "default",
+        tenant_id=_tenant_of(user),
         payload=payload,
     )
 
@@ -91,7 +107,7 @@ async def one_click_batch_access_request(
         db,
         user=user,
         owner_key=owner_key_for(user),
-        tenant_id=user.tid or "default",
+        tenant_id=_tenant_of(user),
         payload=payload,
     )
 

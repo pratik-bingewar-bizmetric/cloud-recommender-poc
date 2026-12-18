@@ -2,7 +2,6 @@
 
 import React, { useState, useMemo, useEffect } from "react";
 import {
-  RefreshCw,
   AlertTriangle,
   Server,
   FolderTree,
@@ -34,6 +33,8 @@ import { CloudProviderIcon } from "./shared/CloudProviderIcon";
 import { ResourceStatusIndicator, toResourceStatus } from "./shared/ResourceStatusIndicator";
 import { DataAvailabilityIndicator } from "./shared/DataAvailabilityIndicator";
 import { ConfigurationSummary } from "./ConfigurationSummary";
+import { RefreshButton } from "@/components/shared/RefreshControls";
+import { useRefreshManager } from "@/lib/refreshCoordinator";
 import { discoveryState, resourceComposition } from "@/lib/configurationSummary";
 import { NULL_LABEL } from "@/lib/availability";
 
@@ -552,7 +553,20 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
   };
 
   // Live discovery refresh: real calls, real counts, real failures
+  const configRefresh = useRefreshManager({
+    scopeKey: "configuration:discovery",
+    provider: activeConnection?.provider || activeScope?.provider || null,
+    connectionId: activeConnection?.id || null,
+    dataSources: ["resource_inventory", "workspace_discovery"],
+    triggerType: "MANUAL_PAGE",
+    onRefresh: async () => {
+      await loadSubscriptions();
+      if (onRefreshDatabricks) await onRefreshDatabricks();
+    },
+  });
+
   const handleRefreshDiscovery = async () => {
+    await configRefresh.refreshNow();
     const rawProv = activeConnection?.provider || activeScope?.provider;
     const currentProv: CloudProvider = (rawProv === "aws" || rawProv === "gcp") ? rawProv : "azure";
     const term = getCloudTerminology(currentProv);
@@ -647,15 +661,16 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
                     <span>Switch Account</span>
                   </button>
                 )}
-                <button
-                  type="button"
+                <RefreshButton
                   onClick={handleRefreshDiscovery}
-                  disabled={loadingState.isLoading}
-                  className="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold flex items-center gap-1.5 transition shadow-2xs disabled:opacity-50"
-                >
-                  <RefreshCw className={`w-4 h-4 ${loadingState.isLoading ? "animate-spin" : ""}`} />
-                  <span>Refresh Discovery</span>
-                </button>
+                  isRefreshing={loadingState.isLoading || configRefresh.isRefreshing}
+                  label="Refresh Discovery"
+                  lastUpdatedAt={configRefresh.lastUpdatedAt}
+                  nextScheduledAt={configRefresh.nextScheduledAt}
+                  autoRefreshEnabled={configRefresh.autoRefreshEnabled}
+                  error={configRefresh.error}
+                  testId="configuration-refresh-btn"
+                />
               </div>
             </div>
 

@@ -150,7 +150,8 @@ async def test_missing_token_on_protected_route_rejected_401(
 
     assert response.status_code == 401
     detail = response.json()["error"]["message"]
-    assert detail["error_code"] == "MISSING_BEARER_TOKEN"
+    # Same contract as test_security_hardening: unified AUTHENTICATION_REQUIRED or legacy code.
+    assert detail["error_code"] in ("MISSING_BEARER_TOKEN", "AUTHENTICATION_REQUIRED")
 
 
 @pytest.mark.asyncio

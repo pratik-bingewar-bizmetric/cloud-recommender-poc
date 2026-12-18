@@ -1193,6 +1193,32 @@ class CloudConnectionModel(Base):
     credential_expires_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    # Lifecycle / autonomous-auth columns added by migration 2026_12_17_0029 (the repository
+    # reads and writes them; they must be mapped or SQL-backed connection creation fails).
+    external_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    role_arn: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    selected_scopes: Mapped[list[str] | None] = mapped_column(
+        JSON().with_variant(JSONB(), "postgresql"), nullable=True
+    )
+    selected_regions: Mapped[list[str] | None] = mapped_column(
+        JSON().with_variant(JSONB(), "postgresql"), nullable=True
+    )
+    credential_version: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=1, server_default="1"
+    )
+    credential_rotation_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    last_successful_sync_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    authentication_status: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    capability_status: Mapped[dict[str, Any] | None] = mapped_column(
+        JSON().with_variant(JSONB(), "postgresql"), nullable=True
+    )
+    failure_category: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    disabled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     __table_args__ = (
         UniqueConstraint(
@@ -3085,4 +3111,101 @@ class FinopsDailyCostRollupModel(Base):
 
     __table_args__ = (
         Index("ix_finops_rollups_tenant_ws_date", "tenant_id", "workspace_id", "usage_date"),
+    )
+
+
+class CustomerRefreshSettingsModel(Base):
+    """Per-customer refresh policy and publication version (Phase 05.8-G / G.1)."""
+
+    __tablename__ = "customer_refresh_settings"
+
+    id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[str] = mapped_column(
+        String(128), nullable=False, unique=True, default="default", index=True
+    )
+    auto_refresh_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    default_interval_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=300)
+    cost_billing_interval_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=300)
+    token_telemetry_interval_seconds: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=300
+    )
+    dbu_interval_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=300)
+    inventory_interval_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=3600)
+    metrics_interval_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=300)
+    optimization_interval_seconds: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=3600
+    )
+    refresh_on_login: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    refresh_mode: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="ACTIVE_SESSION_ONLY"
+    )
+    heartbeat_interval_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=30)
+    presence_timeout_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=90)
+    hidden_grace_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=90)
+    provider_overrides_json: Mapped[dict[str, Any]] = mapped_column(
+        JSONType, nullable=False, default=dict
+    )
+    connection_overrides_json: Mapped[dict[str, Any]] = mapped_column(
+        JSONType, nullable=False, default=dict
+    )
+    paused_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    data_publication_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(UTC),
+        server_default=func.now(),
+        nullable=False,
+    )
+
+
+class FinopsRefreshHistoryModel(Base):
+    """Synchronization execution history across scheduled and manual triggers (Phase 05.8-G)."""
+
+    __tablename__ = "finops_refresh_history"
+
+    id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[str] = mapped_column(
+        String(128), nullable=False, default="default", index=True
+    )
+    provider: Mapped[str] = mapped_column(String(32), nullable=False, default="unknown")
+    connection_id: Mapped[str] = mapped_column(String(128), nullable=False, default="default")
+    data_source: Mapped[str] = mapped_column(String(64), nullable=False)
+    trigger_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    scheduled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    started_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    duration_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    records_fetched: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    records_inserted: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    records_updated: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    duplicates_excluded: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="COMPLETED")
+    retry_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class CustomerActiveSessionModel(Base):
+    """Server-validated active user presence lease per tenant (Phase 05.8-G.1)."""
+
+    __tablename__ = "customer_active_sessions"
+
+    id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    session_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    user_id: Mapped[str] = mapped_column(String(128), nullable=False, default="anonymous")
+    visibility_state: Mapped[str] = mapped_column(String(24), nullable=False, default="visible")
+    last_heartbeat_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    last_visible_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
     )

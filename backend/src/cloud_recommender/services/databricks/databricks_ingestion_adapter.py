@@ -50,8 +50,69 @@ from cloud_recommender.services.databricks.ingestion_queue_service import (
     StreamType,
     classify_ingestion_error,
 )
+from cloud_recommender.services.databricks.sql_rollup_service import (
+    LEGACY_DEFAULT_TENANT,
+    owners_from_connection_rows,
+)
 
 logger = structlog.get_logger(__name__)
+
+
+class TenantOwnershipError(ValueError):
+    """A claimed job is not owned by a real tenant, or its connection belongs to another tenant.
+
+    Raised before any provider call or write so new Databricks data is never stamped with the
+    legacy ``default`` tenant or a tenant that does not own the connection (Phase 05.8-H.2).
+    """
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+async def verify_claimed_job_tenant(session: AsyncSession, claimed: ClaimedJob) -> str:
+    """Return the tenant that owns ``claimed`` or raise ``TenantOwnershipError``.
+
+    The claimed job's tenant is authoritative (it is the RLS context for all writes). It must be a
+    real tenant, and any visible Databricks connection referenced by the job's connection id must
+    be owned by that tenant.
+    """
+    tenant = (claimed.tenant_id or "").strip()
+    if not tenant or tenant.lower() == LEGACY_DEFAULT_TENANT:
+        raise TenantOwnershipError(
+            "LEGACY_DEFAULT_TENANT_JOB",
+            "Refusing to ingest a job owned by the legacy 'default' tenant; re-enqueue it under "
+            "the owning tenant of the connection.",
+        )
+    from cloud_recommender.db.models import CloudConnectionModel
+
+    rows = (
+        await session.execute(
+            select(
+                CloudConnectionModel.id,
+                CloudConnectionModel.owner_tid,
+                CloudConnectionModel.scope_id,
+                CloudConnectionModel.integration_config,
+            ).where(
+                CloudConnectionModel.provider == "databricks",
+                CloudConnectionModel.archived_at.is_(None),
+            )
+        )
+    ).all()
+    # Only an explicit connection-id reference is authoritative here: several tenants may
+    # legitimately connect the same workspace, so a workspace claim alone is not a mismatch.
+    owners = owners_from_connection_rows(
+        rows,
+        workspace_id=claimed.workspace_id,
+        connection_id=claimed.connection_id,
+        fallback_to_workspace=False,
+    )
+    if owners and tenant.lower() not in {o.lower() for o in owners}:
+        raise TenantOwnershipError(
+            "CONNECTION_TENANT_MISMATCH",
+            "The claimed job's tenant does not own the referenced Databricks connection.",
+        )
+    return tenant
 
 
 class ProviderKind(StrEnum):
@@ -378,6 +439,7 @@ class DatabricksIngestionAdapter:
     ) -> IngestionRunOutcome:
         """Execute paginated ingestion for a claimed job with atomic staging and checkpointing."""
         await set_tenant_context(session, claimed.tenant_id)
+        await verify_claimed_job_tenant(session, claimed)
         ref_now = now or datetime.now(UTC)
         stream = StreamType(claimed.stream)
 

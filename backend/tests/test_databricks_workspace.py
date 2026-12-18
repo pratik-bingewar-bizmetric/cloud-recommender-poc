@@ -339,8 +339,14 @@ def test_auth_service_oauth_mode_never_falls_back_to_azure_cli() -> None:
 
 def test_auth_service_oauth_sp_strategy() -> None:
     """Verify explicit client_id and client_secret triggers locked OAuth M2M SP strategy."""
-    auth_service = DatabricksAuthService()
-    with patch("cloud_recommender.services.databricks.auth.WorkspaceClient") as mock_wc:
+    # Hermetic: no developer .env / CLI profile. Explicit caller SP credentials must win over the AWS
+    # CLI-profile isolation (which only guards against ambient credentials) and never touch the network.
+    auth_service = DatabricksAuthService(settings=Settings(_env_file=None))  # type: ignore[call-arg]
+    with (
+        patch.dict("os.environ", {"DATABRICKS_AUTH_TYPE": "", "APP_ENV": "development"}),
+        patch("cloud_recommender.services.databricks.auth.Config") as mock_cfg,
+        patch("cloud_recommender.services.databricks.auth.WorkspaceClient") as mock_wc,
+    ):
         auth_service.create_workspace_client(
             host="https://dbc-8e061b63-c3bf.cloud.databricks.com",
             cloud="aws",
@@ -353,6 +359,7 @@ def test_auth_service_oauth_sp_strategy() -> None:
             client_secret="sp-secret-456",
             auth_type="oauth-m2m",
         )
+        mock_cfg.assert_not_called()  # the developer CLI profile is never consulted
 
 
 def test_auth_service_test_connection_success() -> None:
@@ -650,6 +657,8 @@ async def test_m1_workspace_registry_registers_dev_and_prod_from_config() -> Non
     DatabricksWorkspaceService._shared_workspaces.clear()
     DatabricksWorkspaceService._discovery_cache.clear()
     cfg = Settings(
+        _env_file=None,  # type: ignore[call-arg]
+        databricks_excluded_workspace_ids="",
         databricks_dev_workspace_id="642006393507276",
         databricks_dev_host="https://adb-642006393507276.16.azuredatabricks.net",
         databricks_dev_warehouse_id="05ed10a52697a344",
@@ -680,6 +689,8 @@ async def test_m1_workspace_connection_status_classification_and_isolation() -> 
     DatabricksWorkspaceService._shared_workspaces.clear()
     DatabricksWorkspaceService._discovery_cache.clear()
     cfg = Settings(
+        _env_file=None,  # type: ignore[call-arg]
+        databricks_excluded_workspace_ids="",
         databricks_auth_type="oauth",
         databricks_prod_warehouse_id="prod-wh-1122",
     )
@@ -844,6 +855,8 @@ def test_m1_billing_ingestion_uses_selected_workspace_warehouse_and_auth_status(
     """Verify BillingIngestionService selects workspace warehouse_id and surfaces auth errors."""
     DatabricksWorkspaceService._shared_workspaces.clear()
     cfg = Settings(
+        _env_file=None,  # type: ignore[call-arg]
+        databricks_excluded_workspace_ids="",
         databricks_auth_type="oauth",
         databricks_prod_workspace_id="7405608085231210",
         databricks_prod_warehouse_id="prod-wh-7744",
@@ -1224,6 +1237,8 @@ async def test_m2_dev_prod_workspace_isolation_and_routes(test_app: FastAPI) -> 
     """Verify Dev (642006393507276) and Prod (7405608085231210) remain strictly isolated across UC and System Tables endpoints."""
     DatabricksWorkspaceService._shared_workspaces.clear()
     cfg = Settings(
+        _env_file=None,  # type: ignore[call-arg]
+        databricks_excluded_workspace_ids="",
         databricks_auth_type="oauth",
         databricks_dev_workspace_id="642006393507276",
         databricks_dev_warehouse_id="wh-dev-01",

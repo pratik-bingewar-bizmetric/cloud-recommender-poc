@@ -21,8 +21,9 @@ import {
   initiateMicrosoftLogin,
 } from "@/lib/api";
 import type { MicrosoftAccountStatusResponse } from "@/types/accessRequests";
+import { RefreshHistoryTable, RefreshSettingsPanel } from "@/components/shared/RefreshControls";
 
-export type SettingsSection = "general" | "microsoft-account" | "notifications";
+export type SettingsSection = "general" | "microsoft-account" | "notifications" | "data-refresh";
 
 interface SettingsViewProps {
   initialSection?: SettingsSection;
@@ -80,7 +81,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
       const sec = params.get("section");
-      if (sec === "microsoft-account" || sec === "notifications" || sec === "general") {
+      if (
+        sec === "microsoft-account" ||
+        sec === "notifications" ||
+        sec === "general" ||
+        sec === "data-refresh"
+      ) {
         setActiveSection(sec);
       }
       const msState = params.get("ms_status");
@@ -196,6 +202,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         {(
           [
             { id: "general", label: "General", icon: <ShieldCheck className="w-3.5 h-3.5" /> },
+            { id: "data-refresh", label: "Data Refresh & Sync", icon: <RefreshCw className="w-3.5 h-3.5" /> },
             { id: "microsoft-account", label: "Microsoft Account", icon: <Mail className="w-3.5 h-3.5" /> },
             { id: "notifications", label: "Notifications", icon: <Bell className="w-3.5 h-3.5" /> },
           ] as const
@@ -448,6 +455,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </button>
             )}
           </div>
+        </div>
+      )}
+      {/* Section 4: Data Refresh & Synchronization */}
+      {activeSection === "data-refresh" && (
+        <div className="space-y-6">
+          <RefreshSettingsPanel />
+          <RefreshHistoryTable />
         </div>
       )}
     </div>

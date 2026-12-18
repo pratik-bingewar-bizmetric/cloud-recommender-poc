@@ -1,0 +1,94 @@
+{
+  "generated_from": "plan_strict.json (developer DB, read-only)",
+  "ambiguities": [
+    {
+      "account_id": null,
+      "cloud": "aws",
+      "evidence": "cloud aws (account_id NULL) -> workspaces ['2250283018608626'] -> ['(\\'ambiguous\\', None, \"workspace 2250283018608626 claimed by tenants [\\'bizmetric\\', \\'local\\'] (80763f2a-7db3-4485-8fda-3145eb1324f0,cbd04ea0-f0eb-4774-83ee-550835dd42cc)\")']",
+      "row_count": 649,
+      "status": "ambiguous",
+      "sums": {
+        "price_default": "377.086600000000000000",
+        "price_effective_list": "350.665600000000000000",
+        "price_promotional": null
+      },
+      "table": "billing_price_records"
+    },
+    {
+      "connection_id": null,
+      "evidence": "workspace 2250283018608626 claimed by tenants ['bizmetric', 'local'] (80763f2a-7db3-4485-8fda-3145eb1324f0,cbd04ea0-f0eb-4774-83ee-550835dd42cc)",
+      "row_count": 33507,
+      "status": "ambiguous",
+      "sums": {
+        "effective_cost": "3562.223985747594981640",
+        "record_version": "33507",
+        "usage_quantity": "24121.714572563209151345"
+      },
+      "table": "billing_usage_records",
+      "workspace_id": "2250283018608626"
+    },
+    {
+      "connection_id": null,
+      "evidence": "workspace 2250283018608626 claimed by tenants ['bizmetric', 'local'] (80763f2a-7db3-4485-8fda-3145eb1324f0,cbd04ea0-f0eb-4774-83ee-550835dd42cc)",
+      "row_count": 1459,
+      "status": "ambiguous",
+      "sums": {
+        "row_count": "33507",
+        "total_effective_cost": "3562.223985747594981640",
+        "total_usage_quantity": "24121.714572563209151345"
+      },
+      "table": "finops_daily_cost_rollups",
+      "workspace_id": "2250283018608626"
+    }
+  ],
+  "excluded_tables_with_default_rows": {
+    "access_requests": {
+      "default_rows": 3,
+      "reason": "Email approval-link flow, not yet tenant-RLS protected (H.1 blocker 2); has cascading child tables. Changing tenant would break pending approval links."
+    },
+    "aws_ai_billing_snapshots": {
+      "default_rows": 52,
+      "reason": "Native AWS module (not Databricks). Owned via cloud_connections.id; the module already re-ingested current inventory under the owner tenant, so moving these legacy snapshots would duplicate inventory. Separate owner decision (archive/purge or migrate) - not in H.2 scope."
+    },
+    "aws_ai_recommendation_sets": {
+      "default_rows": 1,
+      "reason": "Native AWS module (not Databricks). Owned via cloud_connections.id; the module already re-ingested current inventory under the owner tenant, so moving these legacy snapshots would duplicate inventory. Separate owner decision (archive/purge or migrate) - not in H.2 scope."
+    },
+    "aws_cloudtrail_events": {
+      "default_rows": 613,
+      "reason": "Native AWS module (not Databricks). Owned via cloud_connections.id; the module already re-ingested current inventory under the owner tenant, so moving these legacy snapshots would duplicate inventory. Separate owner decision (archive/purge or migrate) - not in H.2 scope."
+    },
+    "aws_database_recovery_points": {
+      "default_rows": 46,
+      "reason": "Native AWS module (not Databricks). Owned via cloud_connections.id; the module already re-ingested current inventory under the owner tenant, so moving these legacy snapshots would duplicate inventory. Separate owner decision (archive/purge or migrate) - not in H.2 scope."
+    },
+    "aws_database_resources": {
+      "default_rows": 2,
+      "reason": "Native AWS module (not Databricks). Owned via cloud_connections.id; the module already re-ingested current inventory under the owner tenant, so moving these legacy snapshots would duplicate inventory. Separate owner decision (archive/purge or migrate) - not in H.2 scope."
+    },
+    "aws_glue_jobs": {
+      "default_rows": 4,
+      "reason": "Native AWS module (not Databricks). Owned via cloud_connections.id; the module already re-ingested current inventory under the owner tenant, so moving these legacy snapshots would duplicate inventory. Separate owner decision (archive/purge or migrate) - not in H.2 scope."
+    },
+    "aws_historical_resource_signals": {
+      "default_rows": 135,
+      "reason": "Native AWS module (not Databricks). Owned via cloud_connections.id; the module already re-ingested current inventory under the owner tenant, so moving these legacy snapshots would duplicate inventory. Separate owner decision (archive/purge or migrate) - not in H.2 scope."
+    },
+    "aws_lambda_functions": {
+      "default_rows": 8,
+      "reason": "Native AWS module (not Databricks). Owned via cloud_connections.id; the module already re-ingested current inventory under the owner tenant, so moving these legacy snapshots would duplicate inventory. Separate owner decision (archive/purge or migrate) - not in H.2 scope."
+    },
+    "aws_observability_metric_points": {
+      "default_rows": 82,
+      "reason": "Native AWS module (not Databricks). Owned via cloud_connections.id; the module already re-ingested current inventory under the owner tenant, so moving these legacy snapshots would duplicate inventory. Separate owner decision (archive/purge or migrate) - not in H.2 scope."
+    },
+    "aws_s3_buckets": {
+      "default_rows": 23,
+      "reason": "Native AWS module (not Databricks). Owned via cloud_connections.id; the module already re-ingested current inventory under the owner tenant, so moving these legacy snapshots would duplicate inventory. Separate owner decision (archive/purge or migrate) - not in H.2 scope."
+    },
+    "notification_events": {
+      "default_rows": 2,
+      "reason": "Cross-tenant outbox (H.1 blocker 2); delivery state, not financial data."
+    }
+  }
+}

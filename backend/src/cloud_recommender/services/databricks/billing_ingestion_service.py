@@ -58,6 +58,9 @@ from cloud_recommender.services.databricks.sql_client import (
     WarehouseStoppedError,
     _ledger_call,
 )
+from cloud_recommender.services.databricks.sql_rollup_service import (
+    resolve_owning_tenant_sync,
+)
 from cloud_recommender.services.databricks.workspace_service import (
     DatabricksWorkspaceService,
 )
@@ -85,8 +88,12 @@ class BillingIngestionService:
         settings: Settings | None = None,
         sql_service: DatabricksSqlService | None = None,
         workspace_service: DatabricksWorkspaceService | None = None,
+        tenant_id: str | None = None,
     ) -> None:
         self.settings = settings or get_settings()
+        # Optional explicit owning tenant. When absent, persisted rows are stamped with the
+        # transaction's RLS tenant or the owning Databricks connection (Phase 05.8-H.2).
+        self.tenant_id = tenant_id
         self._explicit_sql_service = sql_service is not None
         self.sql_service = sql_service or DatabricksSqlService(settings=self.settings)
         self.workspace_service = workspace_service or DatabricksWorkspaceService(
@@ -473,7 +480,9 @@ class BillingIngestionService:
                         prices.append(price)
                 price_stats = self.ingest_price_records(prices)
                 if ledger is not None:
-                    self.persist_price_records_to_db(prices, ledger)
+                    self.persist_price_records_to_db(
+                        prices, ledger, workspace_id=request.workspace_id
+                    )
                 return _run(
                     run_status,
                     extracted_count=len(raw_rows),
@@ -760,7 +769,12 @@ class BillingIngestionService:
 
         def _persist(sync_session: Any) -> int:
             saved = 0
+            owners: dict[str, str] = {}
             for r in records:
+                if r.workspace_id not in owners:
+                    owners[r.workspace_id] = resolve_owning_tenant_sync(
+                        sync_session, workspace_id=r.workspace_id, explicit=self.tenant_id
+                    )
                 existing = sync_session.execute(
                     select(BillingUsageRecordModel.id).where(
                         BillingUsageRecordModel.record_id == r.record_id,
@@ -772,6 +786,7 @@ class BillingIngestionService:
                 start_dt = parse_timestamp(r.usage_start_time) or datetime.now(UTC)
                 end_dt = parse_timestamp(r.usage_end_time) or datetime.now(UTC)
                 model = BillingUsageRecordModel(
+                    tenant_id=owners[r.workspace_id],
                     record_id=r.record_id,
                     source_row_hash=r.source_row_hash or "",
                     workspace_id=r.workspace_id,
@@ -818,8 +833,18 @@ class BillingIngestionService:
             logger.warning("persist_usage_records_to_db_failed", error=str(exc))
             return 0
 
-    def persist_price_records_to_db(self, prices: list[BillingPriceRecord], ledger: Any) -> int:
-        """Persist price records to PostgreSQL billing_price_records idempotently."""
+    def persist_price_records_to_db(
+        self,
+        prices: list[BillingPriceRecord],
+        ledger: Any,
+        *,
+        workspace_id: str | None = None,
+    ) -> int:
+        """Persist price records to PostgreSQL billing_price_records idempotently.
+
+        Rows are stamped with the owning tenant of the run (RLS context, else the owner of the
+        connection claiming ``workspace_id``), never the legacy ``default`` when it is known.
+        """
         if ledger is None or not prices:
             return 0
         from sqlalchemy import select
@@ -828,6 +853,9 @@ class BillingIngestionService:
 
         def _persist(sync_session: Any) -> int:
             saved = 0
+            owner = resolve_owning_tenant_sync(
+                sync_session, workspace_id=workspace_id, explicit=self.tenant_id
+            )
             for p in prices:
                 start_dt = parse_timestamp(p.price_start_time) or datetime.now(UTC)
                 end_dt = parse_timestamp(p.price_end_time) if p.price_end_time else None
@@ -843,6 +871,7 @@ class BillingIngestionService:
                 if existing is not None:
                     continue
                 model = BillingPriceRecordModel(
+                    tenant_id=owner,
                     account_id=p.account_id,
                     sku_name=p.sku_name,
                     cloud=p.cloud,

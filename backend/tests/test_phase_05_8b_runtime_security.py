@@ -118,12 +118,15 @@ async def test_phase_05_8b_validate_runtime_db_identity_fails_closed_for_superus
             with pytest.raises(RuntimeError, match="rolsuper and rolbypassrls must both be FALSE"):
                 await validate_runtime_db_identity(session, app_env="production")
 
-            # After switching transaction-local role to finops_app_runtime, validation passes
+            # 05.8-H.1: switching a SUPERUSER login to the runtime role is NOT sufficient: the login
+            # identity itself (session_user) must be restricted, so validation still fails closed.
             await enforce_runtime_role(session)
-            info = await validate_runtime_db_identity(session, app_env="production")
+            with pytest.raises(RuntimeError, match="SUPERUSER"):
+                await validate_runtime_db_identity(session, app_env="production")
+            info = await validate_runtime_db_identity(session, app_env="production", enforce=False)
             assert info["current_user"] == "finops_app_runtime"
-            assert info["rolsuper"] is False
-            assert info["rolbypassrls"] is False
-            assert info["validated"] is True
+            assert info["validated"] is False
+            # The passing case (dedicated restricted LOGIN, member of the runtime role) is proven
+            # on an isolated database in tests/test_phase_05_8h1_runtime_rls.py.
     finally:
         await engine.dispose()

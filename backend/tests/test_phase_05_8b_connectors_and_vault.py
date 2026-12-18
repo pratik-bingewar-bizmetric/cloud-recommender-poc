@@ -56,6 +56,61 @@ def _local_settings() -> Settings:
 
 
 @pytest.mark.asyncio
+async def test_aws_databricks_pat_recovery_with_synthetic_row_app_and_worker_paths() -> None:
+    """Deterministic twin of the live test: a synthetic encrypted PAT row (no real data, no network)
+    is recovered through the normal app path (sync_from_db) and the worker path (_owner_key=None)."""
+    settings = _local_settings()
+    row_id = uuid.uuid4()
+    owner_tid, owner_oid = "tenant-synthetic", "user-synthetic"
+    secret_pat = "dapi" + "0123456789abcdef" * 2  # synthetic; never a real token
+    store = VaultBackedSecretStore(settings)
+    ciphertext, kid = store.encrypt_secret(secret_pat, str(row_id), f"{owner_tid}:{owner_oid}")
+
+    fake_row = MagicMock(spec=CloudConnectionModel)
+    fake_row.id = row_id
+    fake_row.owner_tid = owner_tid
+    fake_row.owner_oid = owner_oid
+    fake_row.scope_id = "2250283018608626"
+    fake_row.credential_client_id = "databricks-finops-dev"
+    fake_row.auth_method = "pat"
+    fake_row.name = "Synthetic AWS Databricks"
+    fake_row.secret_ciphertext = ciphertext
+    fake_row.secret_kid = kid
+    fake_row.integration_config = {
+        "cloud": "aws",
+        "workspace_url": "https://dbc-synthetic.cloud.databricks.com",
+        "environment": "development",
+    }
+    fake_row.last_validated_at = None
+    fake_row.status = "connected"
+    fake_row.created_at = datetime.now(UTC)
+    fake_row.updated_at = datetime.now(UTC)
+    fake_result = MagicMock()
+    fake_result.scalars.return_value.all.return_value = [fake_row]
+    fake_session = AsyncMock()
+    fake_session.execute = AsyncMock(return_value=fake_result)
+    fake_ctx = AsyncMock()
+    fake_ctx.__aenter__ = AsyncMock(return_value=fake_session)
+    fake_ctx.__aexit__ = AsyncMock(return_value=False)
+
+    svc = DatabricksWorkspaceService(settings=settings)
+    with patch(
+        "cloud_recommender.services.databricks.workspace_service.get_session_factory",
+        return_value=lambda: fake_ctx,
+    ):
+        await svc.sync_from_db(owner_tid, owner_oid)
+    raw = svc._resolve_raw_connection("2250283018608626")
+    assert raw is not None and raw["auth_method"] == "pat"
+    auth_type, decrypted = svc._resolve_auth_args(raw)
+    assert (auth_type, decrypted) == ("pat", secret_pat)
+
+    worker_svc = DatabricksWorkspaceService(settings=settings)
+    assert worker_svc._owner_key is None
+    assert worker_svc._resolve_auth_args(raw) == ("pat", secret_pat)
+
+
+@pytest.mark.live("RUN_LIVE_DATABRICKS_TESTS", "RUN_LIVE_DB_TESTS")
+@pytest.mark.asyncio
 async def test_aws_databricks_pat_recovery_from_postgres_and_live_rest() -> None:
     """Verify normal app code path decrypts stored AWS Databricks PAT (2250283018608626) from PG."""
     try:

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import re
 import threading
 import time
 import uuid
@@ -114,6 +115,172 @@ async def _execute_sql(
     if inspect.isawaitable(result):
         return await result
     return result
+
+
+# --------------------------------------------------------------------------- tenant ownership
+# Phase 05.8-H.2 forward stamping: Databricks financial rows are written under the tenant that
+# owns the connection/workspace, never the legacy ``default`` placeholder when an owner is known.
+
+LEGACY_DEFAULT_TENANT = "default"
+_ADB_HOST_WS_RE = re.compile(r"adb-(\d+)\.", re.IGNORECASE)
+_CONTEXT_TENANT_SQL = "SELECT NULLIF(current_setting('app.current_tenant_id', true), '')"
+
+
+def _is_real_tenant(value: Any) -> bool:
+    clean = str(value or "").strip()
+    return bool(clean) and clean.lower() != LEGACY_DEFAULT_TENANT
+
+
+def connection_workspace_ids(scope_id: Any, integration_config: Any) -> set[str]:
+    """Workspace ids a persisted Databricks connection claims (scope, config, workspace URL)."""
+    cfg = integration_config if isinstance(integration_config, dict) else {}
+    found = {str(scope_id).strip()} if scope_id else set()
+    if cfg.get("workspace_id"):
+        found.add(str(cfg["workspace_id"]).strip())
+    match = _ADB_HOST_WS_RE.search(str(cfg.get("workspace_url") or ""))
+    if match:
+        found.add(match.group(1))
+    return {w for w in found if w}
+
+
+def connection_keys(conn_id: Any, integration_config: Any) -> set[str]:
+    """Identifiers by which ingestion rows reference a connection (row id, configured id)."""
+    cfg = integration_config if isinstance(integration_config, dict) else {}
+    keys = {str(conn_id)} if conn_id else set()
+    if cfg.get("connection_id"):
+        keys.add(str(cfg["connection_id"]).strip())
+    return {k for k in keys if k}
+
+
+def owners_from_connection_rows(
+    rows: Sequence[Sequence[Any]],
+    *,
+    workspace_id: str | None,
+    connection_id: str | None = None,
+    fallback_to_workspace: bool = True,
+) -> set[str]:
+    """Owner tenants of the connections matching ``connection_id`` (preferred) or ``workspace_id``.
+
+    ``rows`` are ``(id, owner_tid, scope_id, integration_config)`` of Databricks connections. A
+    connection matched by id must also claim ``workspace_id`` when it claims any workspace.
+    """
+    if connection_id:
+        by_conn: set[str] = set()
+        for cid, owner, scope_id, cfg in rows:
+            if connection_id in connection_keys(cid, cfg):
+                claimed = connection_workspace_ids(scope_id, cfg)
+                if workspace_id and claimed and workspace_id not in claimed:
+                    continue
+                by_conn.add(str(owner))
+        if by_conn:
+            return by_conn
+    if not workspace_id or not fallback_to_workspace:
+        return set()
+    return {
+        str(owner)
+        for _cid, owner, scope_id, cfg in rows
+        if workspace_id in connection_workspace_ids(scope_id, cfg)
+    }
+
+
+def _owner_rows_stmt() -> Any:
+    from sqlalchemy import select
+
+    from cloud_recommender.db.models import CloudConnectionModel
+
+    return select(
+        CloudConnectionModel.id,
+        CloudConnectionModel.owner_tid,
+        CloudConnectionModel.scope_id,
+        CloudConnectionModel.integration_config,
+    ).where(
+        CloudConnectionModel.provider == "databricks",
+        CloudConnectionModel.archived_at.is_(None),
+    )
+
+
+def _pick_owner(
+    *,
+    explicit: str | None,
+    context_tenant: str | None,
+    owners: set[str],
+    workspace_id: str | None,
+) -> str:
+    if _is_real_tenant(context_tenant):
+        return str(context_tenant).strip()
+    if len(owners) == 1:
+        return next(iter(owners))
+    logger.warning(
+        "tenant_owner_unresolved_legacy_default",
+        workspace_id=workspace_id,
+        candidate_owner_count=len(owners),
+    )
+    clean = (explicit or "").strip()
+    return clean or LEGACY_DEFAULT_TENANT
+
+
+def resolve_owning_tenant_sync(
+    session: Session,
+    *,
+    workspace_id: str | None,
+    connection_id: str | None = None,
+    explicit: str | None = None,
+) -> str:
+    """Owning tenant for rows written through a sync session (see ``resolve_owning_tenant``)."""
+    if _is_real_tenant(explicit):
+        return str(explicit).strip()
+    context_tenant = None
+    owners: set[str] = set()
+    try:
+        if session.get_bind().dialect.name == "postgresql":
+            context_tenant = session.execute(text(_CONTEXT_TENANT_SQL)).scalar()
+        if not _is_real_tenant(context_tenant):
+            rows = session.execute(_owner_rows_stmt()).all()
+            owners = owners_from_connection_rows(
+                rows, workspace_id=workspace_id, connection_id=connection_id
+            )
+    except SQLAlchemyError as exc:
+        logger.warning("tenant_owner_lookup_failed", error_type=type(exc).__name__)
+    return _pick_owner(
+        explicit=explicit, context_tenant=context_tenant, owners=owners, workspace_id=workspace_id
+    )
+
+
+async def resolve_owning_tenant(
+    session: AsyncSession | Session,
+    *,
+    workspace_id: str | None,
+    connection_id: str | None = None,
+    explicit: str | None = None,
+) -> str:
+    """Tenant that owns Databricks data for ``workspace_id``/``connection_id``.
+
+    Order: an explicit non-legacy tenant; the transaction's RLS tenant context (the request or
+    claimed-job tenant, which RLS ``WITH CHECK`` requires anyway); the single ``owner_tid`` of the
+    visible Databricks connection(s) referencing the connection id or claiming the workspace;
+    otherwise the explicit value or the legacy ``default`` (logged, never silently guessed).
+    """
+    if _is_real_tenant(explicit):
+        return str(explicit).strip()
+    if isinstance(session, Session):
+        return resolve_owning_tenant_sync(
+            session, workspace_id=workspace_id, connection_id=connection_id, explicit=explicit
+        )
+    context_tenant = None
+    owners: set[str] = set()
+    try:
+        if session.get_bind().dialect.name == "postgresql":
+            context_tenant = (await session.execute(text(_CONTEXT_TENANT_SQL))).scalar()
+        if not _is_real_tenant(context_tenant):
+            rows = (await session.execute(_owner_rows_stmt())).all()
+            owners = owners_from_connection_rows(
+                rows, workspace_id=workspace_id, connection_id=connection_id
+            )
+    except SQLAlchemyError as exc:
+        logger.warning("tenant_owner_lookup_failed", error_type=type(exc).__name__)
+    return _pick_owner(
+        explicit=explicit, context_tenant=context_tenant, owners=owners, workspace_id=workspace_id
+    )
 
 
 @dataclass(frozen=True)
@@ -439,10 +606,18 @@ class SqlRollupService:
     async def refresh_rollups_for_workspace(
         self,
         session: AsyncSession | Session,
-        tenant_id: str,
+        tenant_id: str | None,
         workspace_id: str,
     ) -> int:
-        """Idempotently rebuild ``finops_daily_cost_rollups`` for one tenant workspace."""
+        """Idempotently rebuild ``finops_daily_cost_rollups`` for one tenant workspace.
+
+        A missing or legacy ``default`` tenant is resolved to the workspace's owning tenant
+        (RLS context, else the owning Databricks connection) so rollups are never stamped
+        ``default`` when the owner is known. Calculations are unchanged.
+        """
+        tenant_id = await resolve_owning_tenant(
+            session, workspace_id=workspace_id, explicit=tenant_id
+        )
         params = {"tenant_id": tenant_id, "workspace_id": workspace_id}
 
         await _execute_sql(

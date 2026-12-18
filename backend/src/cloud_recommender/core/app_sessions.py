@@ -30,8 +30,15 @@ class AppSession(BaseModel):
     client_id: str = Field(description="Azure application / client GUID")
     connection_id: str = Field(description="Live Azure connection identifier (conn-...)")
     roles: list[str] = Field(
-        default_factory=lambda: ["FinOpsAdmin"],
-        description="Assigned platform application roles",
+        default_factory=list,
+        description="Assigned platform application roles (never implied: empty means viewer)",
+    )
+    organization: str | None = Field(
+        default=None,
+        description=(
+            "Application organization (tenant) of the provisioned identity. When set it is the "
+            "RLS/data tenant of the session, independent of the cloud credential's tenant."
+        ),
     )
     permissions: dict[str, bool] = Field(
         default_factory=lambda: {
@@ -99,6 +106,7 @@ class AppSessionStore:
         roles: list[str] | None = None,
         permissions: dict[str, bool] | None = None,
         ttl_seconds: int | None = None,
+        organization: str | None = None,
     ) -> tuple[str, AppSession]:
         """Create a new session, storing only the token hash and returning (raw_token, session)."""
         raw_token = f"finops_sess_{secrets.token_urlsafe(32)}"
@@ -120,7 +128,9 @@ class AppSessionStore:
             subscription_name=subscription_name,
             client_id=client_id,
             connection_id=connection_id,
-            roles=roles or ["FinOpsAdmin"],
+            # Never implied: a missing role list is a viewer, not an administrator.
+            roles=list(roles or []),
+            organization=organization,
             permissions=permissions
             or {
                 "reader": True,

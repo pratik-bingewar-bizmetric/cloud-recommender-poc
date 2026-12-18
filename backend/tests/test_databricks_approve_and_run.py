@@ -74,6 +74,9 @@ def db_ledger() -> Generator[tuple[LedgerHandle, Session], None, None]:
 def _mock_admin_user() -> AuthenticatedUser:
     return AuthenticatedUser(
         sub="admin-user-001",
+        # Phase 05.8-H.2 (D2): real identities always carry their organization; there is no
+        # "default" tenant for cache invalidation after a run.
+        tid="bizmetric",
         name="Admin Operator",
         preferred_username="admin@bizmetric.com",
         roles=["FinOpsAdmin"],

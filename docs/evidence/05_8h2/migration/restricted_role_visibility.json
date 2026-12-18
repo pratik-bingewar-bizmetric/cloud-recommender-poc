@@ -1,0 +1,5258 @@
+{
+  "target": "postgres@localhost:5432/finops_h2_migr_d8e48ee3",
+  "restricted_login": "h2_visibility_login_93317125@localhost:5432/finops_h2_migr_d8e48ee3",
+  "temporary_login_created": true,
+  "checks": [
+    {
+      "tenant_context": "bizmetric",
+      "table": "billing_price_records",
+      "visible": {
+        "bizmetric": 680
+      },
+      "visible_sums": {
+        "bizmetric": {
+          "price_default": "391.849600000000000000",
+          "price_promotional": null,
+          "price_effective_list": "363.278600000000000000"
+        }
+      },
+      "expected_rows": {
+        "bizmetric": 680
+      },
+      "ok": true
+    },
+    {
+      "tenant_context": "bizmetric",
+      "table": "billing_usage_records",
+      "visible": {
+        "bizmetric": 80475
+      },
+      "visible_sums": {
+        "bizmetric": {
+          "usage_quantity": "47808.100630282659155283",
+          "effective_cost": "11118.475077081734984428",
+          "record_version": "80475"
+        }
+      },
+      "expected_rows": {
+        "bizmetric": 80475
+      },
+      "ok": true
+    },
+    {
+      "tenant_context": "bizmetric",
+      "table": "databricks_ai_invocation_records",
+      "visible": {
+        "bizmetric": 7
+      },
+      "visible_sums": {
+        "bizmetric": {
+          "prompt_tokens": "3697",
+          "completion_tokens": "2048",
+          "total_tokens": "5745",
+          "latency_ms": "5077"
+        }
+      },
+      "expected_rows": {
+        "bizmetric": 7
+      },
+      "ok": true
+    },
+    {
+      "tenant_context": "bizmetric",
+      "table": "databricks_complexity_assessments",
+      "visible": {
+        "bizmetric": 9
+      },
+      "visible_sums": {
+        "bizmetric": {
+          "total_score": "512",
+          "max_possible_score": "900",
+          "evidence_completeness": "5.45"
+        }
+      },
+      "expected_rows": {
+        "bizmetric": 9
+      },
+      "ok": true
+    },
+    {
+      "tenant_context": "bizmetric",
+      "table": "databricks_compute_snapshots",
+      "visible": {
+        "bizmetric": 21
+      },
+      "visible_sums": {
+        "bizmetric": {
+          "fixed_worker_count": "45",
+          "autoscale_min_workers": "1",
+          "autoscale_max_workers": "1",
+          "auto_termination_minutes": "10"
+        }
+      },
+      "expected_rows": {
+        "bizmetric": 21
+      },
+      "ok": true
+    },
+    {
+      "tenant_context": "bizmetric",
+      "table": "databricks_compute_utilization",
+      "visible": {
+        "bizmetric": 9
+      },
+      "visible_sums": {
+        "bizmetric": {}
+      },
+      "expected_rows": {
+        "bizmetric": 9
+      },
+      "ok": true
+    },
+    {
+      "tenant_context": "bizmetric",
+      "table": "databricks_cost_attributions",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "bizmetric",
+      "table": "databricks_dbu_usage_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "bizmetric",
+      "table": "databricks_ingestion_checkpoints",
+      "visible": {
+        "bizmetric": 3
+      },
+      "visible_sums": {
+        "bizmetric": {
+          "records_count": "50"
+        }
+      },
+      "expected_rows": {
+        "bizmetric": 3
+      },
+      "ok": true
+    },
+    {
+      "tenant_context": "bizmetric",
+      "table": "databricks_job_runs",
+      "visible": {
+        "bizmetric": 52
+      },
+      "visible_sums": {
+        "bizmetric": {
+          "run_duration_seconds": "3683.52",
+          "execution_duration_seconds": "290",
+          "setup_duration_seconds": "30",
+          "cleanup_duration_seconds": "1",
+          "task_count": "128",
+          "tasks_succeeded": "46",
+          "tasks_failed": "32"
+        }
+      },
+      "expected_rows": {
+        "bizmetric": 52
+      },
+      "ok": true
+    },
+    {
+      "tenant_context": "bizmetric",
+      "table": "databricks_job_snapshots",
+      "visible": {
+        "bizmetric": 10
+      },
+      "visible_sums": {
+        "bizmetric": {
+          "max_concurrent_runs": "19",
+          "timeout_seconds": "0",
+          "task_count": "20",
+          "dag_depth": "20",
+          "observation_window_runs": "100"
+        }
+      },
+      "expected_rows": {
+        "bizmetric": 10
+      },
+      "ok": true
+    },
+    {
+      "tenant_context": "bizmetric",
+      "table": "databricks_job_tasks",
+      "visible": {
+        "bizmetric": 20
+      },
+      "visible_sums": {
+        "bizmetric": {
+          "new_cluster_num_workers": "45",
+          "timeout_seconds": "0",
+          "max_retries": null
+        }
+      },
+      "expected_rows": {
+        "bizmetric": 20
+      },
+      "ok": true
+    },
+    {
+      "tenant_context": "bizmetric",
+      "table": "databricks_optimization_recommendations",
+      "visible": {
+        "bizmetric": 18
+      },
+      "visible_sums": {
+        "bizmetric": {
+          "confidence_score": "16.34",
+          "estimated_monthly_savings_usd": null
+        }
+      },
+      "expected_rows": {
+        "bizmetric": 18
+      },
+      "ok": true
+    },
+    {
+      "tenant_context": "bizmetric",
+      "table": "databricks_optimization_runs",
+      "visible": {
+        "bizmetric": 2
+      },
+      "visible_sums": {
+        "bizmetric": {
+          "recommendation_count": "36",
+          "standalone_samples_excluded": "2"
+        }
+      },
+      "expected_rows": {
+        "bizmetric": 2
+      },
+      "ok": true
+    },
+    {
+      "tenant_context": "bizmetric",
+      "table": "databricks_source_findings",
+      "visible": {
+        "bizmetric": 7
+      },
+      "visible_sums": {
+        "bizmetric": {}
+      },
+      "expected_rows": {
+        "bizmetric": 7
+      },
+      "ok": true
+    },
+    {
+      "tenant_context": "bizmetric",
+      "table": "databricks_source_records",
+      "visible": {
+        "bizmetric": 21
+      },
+      "visible_sums": {
+        "bizmetric": {
+          "source_size_bytes": "36778",
+          "finding_count": "7"
+        }
+      },
+      "expected_rows": {
+        "bizmetric": 21
+      },
+      "ok": true
+    },
+    {
+      "tenant_context": "bizmetric",
+      "table": "finops_alert_events",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "bizmetric",
+      "table": "finops_daily_cost_rollups",
+      "visible": {
+        "bizmetric": 3832
+      },
+      "visible_sums": {
+        "bizmetric": {
+          "total_usage_quantity": "47808.100630282659155283",
+          "total_effective_cost": "11118.475077081734984428",
+          "row_count": "80475"
+        }
+      },
+      "expected_rows": {
+        "bizmetric": 3832
+      },
+      "ok": true
+    },
+    {
+      "tenant_context": "bizmetric",
+      "table": "finops_ingestion_batches",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "bizmetric",
+      "table": "finops_ingestion_jobs",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "bizmetric",
+      "table": "finops_refresh_history",
+      "visible": {
+        "bizmetric": 5
+      },
+      "visible_sums": {
+        "bizmetric": {
+          "duration_ms": "60",
+          "records_fetched": "0",
+          "records_inserted": "0",
+          "records_updated": "0",
+          "duplicates_excluded": "0",
+          "retry_count": "0"
+        }
+      },
+      "expected_rows": {
+        "bizmetric": 5
+      },
+      "ok": true
+    },
+    {
+      "tenant_context": "bizmetric",
+      "table": "finops_resource_history",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "bizmetric",
+      "table": "workload_owner_mappings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "bizmetric",
+      "table": "workload_permission_findings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "default",
+      "table": "billing_price_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "default",
+      "table": "billing_usage_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "default",
+      "table": "databricks_ai_invocation_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "default",
+      "table": "databricks_complexity_assessments",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "default",
+      "table": "databricks_compute_snapshots",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "default",
+      "table": "databricks_compute_utilization",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "default",
+      "table": "databricks_cost_attributions",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "default",
+      "table": "databricks_dbu_usage_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "default",
+      "table": "databricks_ingestion_checkpoints",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "default",
+      "table": "databricks_job_runs",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "default",
+      "table": "databricks_job_snapshots",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "default",
+      "table": "databricks_job_tasks",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "default",
+      "table": "databricks_optimization_recommendations",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "default",
+      "table": "databricks_optimization_runs",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "default",
+      "table": "databricks_source_findings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "default",
+      "table": "databricks_source_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "default",
+      "table": "finops_alert_events",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "default",
+      "table": "finops_daily_cost_rollups",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "default",
+      "table": "finops_ingestion_batches",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "default",
+      "table": "finops_ingestion_jobs",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "default",
+      "table": "finops_refresh_history",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "default",
+      "table": "finops_resource_history",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "default",
+      "table": "workload_owner_mappings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "default",
+      "table": "workload_permission_findings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "h2-unrelated-tenant",
+      "table": "billing_price_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "h2-unrelated-tenant",
+      "table": "billing_usage_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "h2-unrelated-tenant",
+      "table": "databricks_ai_invocation_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "h2-unrelated-tenant",
+      "table": "databricks_complexity_assessments",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "h2-unrelated-tenant",
+      "table": "databricks_compute_snapshots",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "h2-unrelated-tenant",
+      "table": "databricks_compute_utilization",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "h2-unrelated-tenant",
+      "table": "databricks_cost_attributions",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "h2-unrelated-tenant",
+      "table": "databricks_dbu_usage_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "h2-unrelated-tenant",
+      "table": "databricks_ingestion_checkpoints",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "h2-unrelated-tenant",
+      "table": "databricks_job_runs",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "h2-unrelated-tenant",
+      "table": "databricks_job_snapshots",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "h2-unrelated-tenant",
+      "table": "databricks_job_tasks",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "h2-unrelated-tenant",
+      "table": "databricks_optimization_recommendations",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "h2-unrelated-tenant",
+      "table": "databricks_optimization_runs",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "h2-unrelated-tenant",
+      "table": "databricks_source_findings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "h2-unrelated-tenant",
+      "table": "databricks_source_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "h2-unrelated-tenant",
+      "table": "finops_alert_events",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "h2-unrelated-tenant",
+      "table": "finops_daily_cost_rollups",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "h2-unrelated-tenant",
+      "table": "finops_ingestion_batches",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "h2-unrelated-tenant",
+      "table": "finops_ingestion_jobs",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "h2-unrelated-tenant",
+      "table": "finops_refresh_history",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "h2-unrelated-tenant",
+      "table": "finops_resource_history",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "h2-unrelated-tenant",
+      "table": "workload_owner_mappings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "h2-unrelated-tenant",
+      "table": "workload_permission_findings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-140006e6",
+      "table": "billing_price_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-140006e6",
+      "table": "billing_usage_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-140006e6",
+      "table": "databricks_ai_invocation_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-140006e6",
+      "table": "databricks_complexity_assessments",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-140006e6",
+      "table": "databricks_compute_snapshots",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-140006e6",
+      "table": "databricks_compute_utilization",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-140006e6",
+      "table": "databricks_cost_attributions",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-140006e6",
+      "table": "databricks_dbu_usage_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-140006e6",
+      "table": "databricks_ingestion_checkpoints",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-140006e6",
+      "table": "databricks_job_runs",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-140006e6",
+      "table": "databricks_job_snapshots",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-140006e6",
+      "table": "databricks_job_tasks",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-140006e6",
+      "table": "databricks_optimization_recommendations",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-140006e6",
+      "table": "databricks_optimization_runs",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-140006e6",
+      "table": "databricks_source_findings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-140006e6",
+      "table": "databricks_source_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-140006e6",
+      "table": "finops_alert_events",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-140006e6",
+      "table": "finops_daily_cost_rollups",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-140006e6",
+      "table": "finops_ingestion_batches",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-140006e6",
+      "table": "finops_ingestion_jobs",
+      "visible": {
+        "t-wrk-140006e6": 2
+      },
+      "visible_sums": {
+        "t-wrk-140006e6": {
+          "requested_generation": "2",
+          "claimed_generation": "1",
+          "attempts": "1",
+          "max_attempts": "10",
+          "budget_limit_units": "200",
+          "budget_used_units": "0"
+        }
+      },
+      "expected_rows": {
+        "t-wrk-140006e6": 2
+      },
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-140006e6",
+      "table": "finops_refresh_history",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-140006e6",
+      "table": "finops_resource_history",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-140006e6",
+      "table": "workload_owner_mappings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-140006e6",
+      "table": "workload_permission_findings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-232c0660",
+      "table": "billing_price_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-232c0660",
+      "table": "billing_usage_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-232c0660",
+      "table": "databricks_ai_invocation_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-232c0660",
+      "table": "databricks_complexity_assessments",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-232c0660",
+      "table": "databricks_compute_snapshots",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-232c0660",
+      "table": "databricks_compute_utilization",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-232c0660",
+      "table": "databricks_cost_attributions",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-232c0660",
+      "table": "databricks_dbu_usage_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-232c0660",
+      "table": "databricks_ingestion_checkpoints",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-232c0660",
+      "table": "databricks_job_runs",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-232c0660",
+      "table": "databricks_job_snapshots",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-232c0660",
+      "table": "databricks_job_tasks",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-232c0660",
+      "table": "databricks_optimization_recommendations",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-232c0660",
+      "table": "databricks_optimization_runs",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-232c0660",
+      "table": "databricks_source_findings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-232c0660",
+      "table": "databricks_source_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-232c0660",
+      "table": "finops_alert_events",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-232c0660",
+      "table": "finops_daily_cost_rollups",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-232c0660",
+      "table": "finops_ingestion_batches",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-232c0660",
+      "table": "finops_ingestion_jobs",
+      "visible": {
+        "t-wrk-232c0660": 2
+      },
+      "visible_sums": {
+        "t-wrk-232c0660": {
+          "requested_generation": "2",
+          "claimed_generation": "1",
+          "attempts": "1",
+          "max_attempts": "10",
+          "budget_limit_units": "200",
+          "budget_used_units": "0"
+        }
+      },
+      "expected_rows": {
+        "t-wrk-232c0660": 2
+      },
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-232c0660",
+      "table": "finops_refresh_history",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-232c0660",
+      "table": "finops_resource_history",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-232c0660",
+      "table": "workload_owner_mappings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-232c0660",
+      "table": "workload_permission_findings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-2ff25762",
+      "table": "billing_price_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-2ff25762",
+      "table": "billing_usage_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-2ff25762",
+      "table": "databricks_ai_invocation_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-2ff25762",
+      "table": "databricks_complexity_assessments",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-2ff25762",
+      "table": "databricks_compute_snapshots",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-2ff25762",
+      "table": "databricks_compute_utilization",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-2ff25762",
+      "table": "databricks_cost_attributions",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-2ff25762",
+      "table": "databricks_dbu_usage_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-2ff25762",
+      "table": "databricks_ingestion_checkpoints",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-2ff25762",
+      "table": "databricks_job_runs",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-2ff25762",
+      "table": "databricks_job_snapshots",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-2ff25762",
+      "table": "databricks_job_tasks",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-2ff25762",
+      "table": "databricks_optimization_recommendations",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-2ff25762",
+      "table": "databricks_optimization_runs",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-2ff25762",
+      "table": "databricks_source_findings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-2ff25762",
+      "table": "databricks_source_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-2ff25762",
+      "table": "finops_alert_events",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-2ff25762",
+      "table": "finops_daily_cost_rollups",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-2ff25762",
+      "table": "finops_ingestion_batches",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-2ff25762",
+      "table": "finops_ingestion_jobs",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-2ff25762",
+      "table": "finops_refresh_history",
+      "visible": {
+        "t-wrk-2ff25762": 4
+      },
+      "visible_sums": {
+        "t-wrk-2ff25762": {
+          "duration_ms": "36",
+          "records_fetched": "0",
+          "records_inserted": "0",
+          "records_updated": "0",
+          "duplicates_excluded": "0",
+          "retry_count": "0"
+        }
+      },
+      "expected_rows": {
+        "t-wrk-2ff25762": 4
+      },
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-2ff25762",
+      "table": "finops_resource_history",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-2ff25762",
+      "table": "workload_owner_mappings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-2ff25762",
+      "table": "workload_permission_findings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-36638528",
+      "table": "billing_price_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-36638528",
+      "table": "billing_usage_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-36638528",
+      "table": "databricks_ai_invocation_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-36638528",
+      "table": "databricks_complexity_assessments",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-36638528",
+      "table": "databricks_compute_snapshots",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-36638528",
+      "table": "databricks_compute_utilization",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-36638528",
+      "table": "databricks_cost_attributions",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-36638528",
+      "table": "databricks_dbu_usage_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-36638528",
+      "table": "databricks_ingestion_checkpoints",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-36638528",
+      "table": "databricks_job_runs",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-36638528",
+      "table": "databricks_job_snapshots",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-36638528",
+      "table": "databricks_job_tasks",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-36638528",
+      "table": "databricks_optimization_recommendations",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-36638528",
+      "table": "databricks_optimization_runs",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-36638528",
+      "table": "databricks_source_findings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-36638528",
+      "table": "databricks_source_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-36638528",
+      "table": "finops_alert_events",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-36638528",
+      "table": "finops_daily_cost_rollups",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-36638528",
+      "table": "finops_ingestion_batches",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-36638528",
+      "table": "finops_ingestion_jobs",
+      "visible": {
+        "t-wrk-36638528": 2
+      },
+      "visible_sums": {
+        "t-wrk-36638528": {
+          "requested_generation": "2",
+          "claimed_generation": "1",
+          "attempts": "1",
+          "max_attempts": "10",
+          "budget_limit_units": "200",
+          "budget_used_units": "0"
+        }
+      },
+      "expected_rows": {
+        "t-wrk-36638528": 2
+      },
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-36638528",
+      "table": "finops_refresh_history",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-36638528",
+      "table": "finops_resource_history",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-36638528",
+      "table": "workload_owner_mappings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-36638528",
+      "table": "workload_permission_findings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-44e0661a",
+      "table": "billing_price_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-44e0661a",
+      "table": "billing_usage_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-44e0661a",
+      "table": "databricks_ai_invocation_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-44e0661a",
+      "table": "databricks_complexity_assessments",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-44e0661a",
+      "table": "databricks_compute_snapshots",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-44e0661a",
+      "table": "databricks_compute_utilization",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-44e0661a",
+      "table": "databricks_cost_attributions",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-44e0661a",
+      "table": "databricks_dbu_usage_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-44e0661a",
+      "table": "databricks_ingestion_checkpoints",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-44e0661a",
+      "table": "databricks_job_runs",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-44e0661a",
+      "table": "databricks_job_snapshots",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-44e0661a",
+      "table": "databricks_job_tasks",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-44e0661a",
+      "table": "databricks_optimization_recommendations",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-44e0661a",
+      "table": "databricks_optimization_runs",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-44e0661a",
+      "table": "databricks_source_findings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-44e0661a",
+      "table": "databricks_source_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-44e0661a",
+      "table": "finops_alert_events",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-44e0661a",
+      "table": "finops_daily_cost_rollups",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-44e0661a",
+      "table": "finops_ingestion_batches",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-44e0661a",
+      "table": "finops_ingestion_jobs",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-44e0661a",
+      "table": "finops_refresh_history",
+      "visible": {
+        "t-wrk-44e0661a": 4
+      },
+      "visible_sums": {
+        "t-wrk-44e0661a": {
+          "duration_ms": "38",
+          "records_fetched": "0",
+          "records_inserted": "0",
+          "records_updated": "0",
+          "duplicates_excluded": "0",
+          "retry_count": "0"
+        }
+      },
+      "expected_rows": {
+        "t-wrk-44e0661a": 4
+      },
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-44e0661a",
+      "table": "finops_resource_history",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-44e0661a",
+      "table": "workload_owner_mappings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-44e0661a",
+      "table": "workload_permission_findings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-4d9079e6",
+      "table": "billing_price_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-4d9079e6",
+      "table": "billing_usage_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-4d9079e6",
+      "table": "databricks_ai_invocation_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-4d9079e6",
+      "table": "databricks_complexity_assessments",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-4d9079e6",
+      "table": "databricks_compute_snapshots",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-4d9079e6",
+      "table": "databricks_compute_utilization",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-4d9079e6",
+      "table": "databricks_cost_attributions",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-4d9079e6",
+      "table": "databricks_dbu_usage_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-4d9079e6",
+      "table": "databricks_ingestion_checkpoints",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-4d9079e6",
+      "table": "databricks_job_runs",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-4d9079e6",
+      "table": "databricks_job_snapshots",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-4d9079e6",
+      "table": "databricks_job_tasks",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-4d9079e6",
+      "table": "databricks_optimization_recommendations",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-4d9079e6",
+      "table": "databricks_optimization_runs",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-4d9079e6",
+      "table": "databricks_source_findings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-4d9079e6",
+      "table": "databricks_source_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-4d9079e6",
+      "table": "finops_alert_events",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-4d9079e6",
+      "table": "finops_daily_cost_rollups",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-4d9079e6",
+      "table": "finops_ingestion_batches",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-4d9079e6",
+      "table": "finops_ingestion_jobs",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-4d9079e6",
+      "table": "finops_refresh_history",
+      "visible": {
+        "t-wrk-4d9079e6": 4
+      },
+      "visible_sums": {
+        "t-wrk-4d9079e6": {
+          "duration_ms": "36",
+          "records_fetched": "0",
+          "records_inserted": "0",
+          "records_updated": "0",
+          "duplicates_excluded": "0",
+          "retry_count": "0"
+        }
+      },
+      "expected_rows": {
+        "t-wrk-4d9079e6": 4
+      },
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-4d9079e6",
+      "table": "finops_resource_history",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-4d9079e6",
+      "table": "workload_owner_mappings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-4d9079e6",
+      "table": "workload_permission_findings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-4e4e8f44",
+      "table": "billing_price_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-4e4e8f44",
+      "table": "billing_usage_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-4e4e8f44",
+      "table": "databricks_ai_invocation_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-4e4e8f44",
+      "table": "databricks_complexity_assessments",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-4e4e8f44",
+      "table": "databricks_compute_snapshots",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-4e4e8f44",
+      "table": "databricks_compute_utilization",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-4e4e8f44",
+      "table": "databricks_cost_attributions",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-4e4e8f44",
+      "table": "databricks_dbu_usage_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-4e4e8f44",
+      "table": "databricks_ingestion_checkpoints",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-4e4e8f44",
+      "table": "databricks_job_runs",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-4e4e8f44",
+      "table": "databricks_job_snapshots",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-4e4e8f44",
+      "table": "databricks_job_tasks",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-4e4e8f44",
+      "table": "databricks_optimization_recommendations",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-4e4e8f44",
+      "table": "databricks_optimization_runs",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-4e4e8f44",
+      "table": "databricks_source_findings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-4e4e8f44",
+      "table": "databricks_source_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-4e4e8f44",
+      "table": "finops_alert_events",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-4e4e8f44",
+      "table": "finops_daily_cost_rollups",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-4e4e8f44",
+      "table": "finops_ingestion_batches",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-4e4e8f44",
+      "table": "finops_ingestion_jobs",
+      "visible": {
+        "t-wrk-4e4e8f44": 2
+      },
+      "visible_sums": {
+        "t-wrk-4e4e8f44": {
+          "requested_generation": "2",
+          "claimed_generation": "1",
+          "attempts": "1",
+          "max_attempts": "10",
+          "budget_limit_units": "200",
+          "budget_used_units": "0"
+        }
+      },
+      "expected_rows": {
+        "t-wrk-4e4e8f44": 2
+      },
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-4e4e8f44",
+      "table": "finops_refresh_history",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-4e4e8f44",
+      "table": "finops_resource_history",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-4e4e8f44",
+      "table": "workload_owner_mappings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-4e4e8f44",
+      "table": "workload_permission_findings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-5b5a12a7",
+      "table": "billing_price_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-5b5a12a7",
+      "table": "billing_usage_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-5b5a12a7",
+      "table": "databricks_ai_invocation_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-5b5a12a7",
+      "table": "databricks_complexity_assessments",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-5b5a12a7",
+      "table": "databricks_compute_snapshots",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-5b5a12a7",
+      "table": "databricks_compute_utilization",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-5b5a12a7",
+      "table": "databricks_cost_attributions",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-5b5a12a7",
+      "table": "databricks_dbu_usage_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-5b5a12a7",
+      "table": "databricks_ingestion_checkpoints",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-5b5a12a7",
+      "table": "databricks_job_runs",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-5b5a12a7",
+      "table": "databricks_job_snapshots",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-5b5a12a7",
+      "table": "databricks_job_tasks",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-5b5a12a7",
+      "table": "databricks_optimization_recommendations",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-5b5a12a7",
+      "table": "databricks_optimization_runs",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-5b5a12a7",
+      "table": "databricks_source_findings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-5b5a12a7",
+      "table": "databricks_source_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-5b5a12a7",
+      "table": "finops_alert_events",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-5b5a12a7",
+      "table": "finops_daily_cost_rollups",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-5b5a12a7",
+      "table": "finops_ingestion_batches",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-5b5a12a7",
+      "table": "finops_ingestion_jobs",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-5b5a12a7",
+      "table": "finops_refresh_history",
+      "visible": {
+        "t-wrk-5b5a12a7": 4
+      },
+      "visible_sums": {
+        "t-wrk-5b5a12a7": {
+          "duration_ms": "36",
+          "records_fetched": "0",
+          "records_inserted": "0",
+          "records_updated": "0",
+          "duplicates_excluded": "0",
+          "retry_count": "0"
+        }
+      },
+      "expected_rows": {
+        "t-wrk-5b5a12a7": 4
+      },
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-5b5a12a7",
+      "table": "finops_resource_history",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-5b5a12a7",
+      "table": "workload_owner_mappings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-5b5a12a7",
+      "table": "workload_permission_findings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-78281605",
+      "table": "billing_price_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-78281605",
+      "table": "billing_usage_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-78281605",
+      "table": "databricks_ai_invocation_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-78281605",
+      "table": "databricks_complexity_assessments",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-78281605",
+      "table": "databricks_compute_snapshots",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-78281605",
+      "table": "databricks_compute_utilization",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-78281605",
+      "table": "databricks_cost_attributions",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-78281605",
+      "table": "databricks_dbu_usage_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-78281605",
+      "table": "databricks_ingestion_checkpoints",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-78281605",
+      "table": "databricks_job_runs",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-78281605",
+      "table": "databricks_job_snapshots",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-78281605",
+      "table": "databricks_job_tasks",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-78281605",
+      "table": "databricks_optimization_recommendations",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-78281605",
+      "table": "databricks_optimization_runs",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-78281605",
+      "table": "databricks_source_findings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-78281605",
+      "table": "databricks_source_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-78281605",
+      "table": "finops_alert_events",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-78281605",
+      "table": "finops_daily_cost_rollups",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-78281605",
+      "table": "finops_ingestion_batches",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-78281605",
+      "table": "finops_ingestion_jobs",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-78281605",
+      "table": "finops_refresh_history",
+      "visible": {
+        "t-wrk-78281605": 4
+      },
+      "visible_sums": {
+        "t-wrk-78281605": {
+          "duration_ms": "36",
+          "records_fetched": "0",
+          "records_inserted": "0",
+          "records_updated": "0",
+          "duplicates_excluded": "0",
+          "retry_count": "0"
+        }
+      },
+      "expected_rows": {
+        "t-wrk-78281605": 4
+      },
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-78281605",
+      "table": "finops_resource_history",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-78281605",
+      "table": "workload_owner_mappings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-78281605",
+      "table": "workload_permission_findings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-7b37b411",
+      "table": "billing_price_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-7b37b411",
+      "table": "billing_usage_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-7b37b411",
+      "table": "databricks_ai_invocation_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-7b37b411",
+      "table": "databricks_complexity_assessments",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-7b37b411",
+      "table": "databricks_compute_snapshots",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-7b37b411",
+      "table": "databricks_compute_utilization",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-7b37b411",
+      "table": "databricks_cost_attributions",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-7b37b411",
+      "table": "databricks_dbu_usage_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-7b37b411",
+      "table": "databricks_ingestion_checkpoints",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-7b37b411",
+      "table": "databricks_job_runs",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-7b37b411",
+      "table": "databricks_job_snapshots",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-7b37b411",
+      "table": "databricks_job_tasks",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-7b37b411",
+      "table": "databricks_optimization_recommendations",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-7b37b411",
+      "table": "databricks_optimization_runs",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-7b37b411",
+      "table": "databricks_source_findings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-7b37b411",
+      "table": "databricks_source_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-7b37b411",
+      "table": "finops_alert_events",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-7b37b411",
+      "table": "finops_daily_cost_rollups",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-7b37b411",
+      "table": "finops_ingestion_batches",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-7b37b411",
+      "table": "finops_ingestion_jobs",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-7b37b411",
+      "table": "finops_refresh_history",
+      "visible": {
+        "t-wrk-7b37b411": 4
+      },
+      "visible_sums": {
+        "t-wrk-7b37b411": {
+          "duration_ms": "36",
+          "records_fetched": "0",
+          "records_inserted": "0",
+          "records_updated": "0",
+          "duplicates_excluded": "0",
+          "retry_count": "0"
+        }
+      },
+      "expected_rows": {
+        "t-wrk-7b37b411": 4
+      },
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-7b37b411",
+      "table": "finops_resource_history",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-7b37b411",
+      "table": "workload_owner_mappings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-7b37b411",
+      "table": "workload_permission_findings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-86b0695f",
+      "table": "billing_price_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-86b0695f",
+      "table": "billing_usage_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-86b0695f",
+      "table": "databricks_ai_invocation_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-86b0695f",
+      "table": "databricks_complexity_assessments",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-86b0695f",
+      "table": "databricks_compute_snapshots",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-86b0695f",
+      "table": "databricks_compute_utilization",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-86b0695f",
+      "table": "databricks_cost_attributions",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-86b0695f",
+      "table": "databricks_dbu_usage_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-86b0695f",
+      "table": "databricks_ingestion_checkpoints",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-86b0695f",
+      "table": "databricks_job_runs",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-86b0695f",
+      "table": "databricks_job_snapshots",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-86b0695f",
+      "table": "databricks_job_tasks",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-86b0695f",
+      "table": "databricks_optimization_recommendations",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-86b0695f",
+      "table": "databricks_optimization_runs",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-86b0695f",
+      "table": "databricks_source_findings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-86b0695f",
+      "table": "databricks_source_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-86b0695f",
+      "table": "finops_alert_events",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-86b0695f",
+      "table": "finops_daily_cost_rollups",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-86b0695f",
+      "table": "finops_ingestion_batches",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-86b0695f",
+      "table": "finops_ingestion_jobs",
+      "visible": {
+        "t-wrk-86b0695f": 2
+      },
+      "visible_sums": {
+        "t-wrk-86b0695f": {
+          "requested_generation": "2",
+          "claimed_generation": "1",
+          "attempts": "1",
+          "max_attempts": "10",
+          "budget_limit_units": "200",
+          "budget_used_units": "0"
+        }
+      },
+      "expected_rows": {
+        "t-wrk-86b0695f": 2
+      },
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-86b0695f",
+      "table": "finops_refresh_history",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-86b0695f",
+      "table": "finops_resource_history",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-86b0695f",
+      "table": "workload_owner_mappings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-86b0695f",
+      "table": "workload_permission_findings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-8d46ac25",
+      "table": "billing_price_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-8d46ac25",
+      "table": "billing_usage_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-8d46ac25",
+      "table": "databricks_ai_invocation_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-8d46ac25",
+      "table": "databricks_complexity_assessments",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-8d46ac25",
+      "table": "databricks_compute_snapshots",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-8d46ac25",
+      "table": "databricks_compute_utilization",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-8d46ac25",
+      "table": "databricks_cost_attributions",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-8d46ac25",
+      "table": "databricks_dbu_usage_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-8d46ac25",
+      "table": "databricks_ingestion_checkpoints",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-8d46ac25",
+      "table": "databricks_job_runs",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-8d46ac25",
+      "table": "databricks_job_snapshots",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-8d46ac25",
+      "table": "databricks_job_tasks",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-8d46ac25",
+      "table": "databricks_optimization_recommendations",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-8d46ac25",
+      "table": "databricks_optimization_runs",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-8d46ac25",
+      "table": "databricks_source_findings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-8d46ac25",
+      "table": "databricks_source_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-8d46ac25",
+      "table": "finops_alert_events",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-8d46ac25",
+      "table": "finops_daily_cost_rollups",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-8d46ac25",
+      "table": "finops_ingestion_batches",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-8d46ac25",
+      "table": "finops_ingestion_jobs",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-8d46ac25",
+      "table": "finops_refresh_history",
+      "visible": {
+        "t-wrk-8d46ac25": 4
+      },
+      "visible_sums": {
+        "t-wrk-8d46ac25": {
+          "duration_ms": "37",
+          "records_fetched": "0",
+          "records_inserted": "0",
+          "records_updated": "0",
+          "duplicates_excluded": "0",
+          "retry_count": "0"
+        }
+      },
+      "expected_rows": {
+        "t-wrk-8d46ac25": 4
+      },
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-8d46ac25",
+      "table": "finops_resource_history",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-8d46ac25",
+      "table": "workload_owner_mappings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-8d46ac25",
+      "table": "workload_permission_findings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-94604b66",
+      "table": "billing_price_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-94604b66",
+      "table": "billing_usage_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-94604b66",
+      "table": "databricks_ai_invocation_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-94604b66",
+      "table": "databricks_complexity_assessments",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-94604b66",
+      "table": "databricks_compute_snapshots",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-94604b66",
+      "table": "databricks_compute_utilization",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-94604b66",
+      "table": "databricks_cost_attributions",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-94604b66",
+      "table": "databricks_dbu_usage_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-94604b66",
+      "table": "databricks_ingestion_checkpoints",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-94604b66",
+      "table": "databricks_job_runs",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-94604b66",
+      "table": "databricks_job_snapshots",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-94604b66",
+      "table": "databricks_job_tasks",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-94604b66",
+      "table": "databricks_optimization_recommendations",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-94604b66",
+      "table": "databricks_optimization_runs",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-94604b66",
+      "table": "databricks_source_findings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-94604b66",
+      "table": "databricks_source_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-94604b66",
+      "table": "finops_alert_events",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-94604b66",
+      "table": "finops_daily_cost_rollups",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-94604b66",
+      "table": "finops_ingestion_batches",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-94604b66",
+      "table": "finops_ingestion_jobs",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-94604b66",
+      "table": "finops_refresh_history",
+      "visible": {
+        "t-wrk-94604b66": 4
+      },
+      "visible_sums": {
+        "t-wrk-94604b66": {
+          "duration_ms": "36",
+          "records_fetched": "0",
+          "records_inserted": "0",
+          "records_updated": "0",
+          "duplicates_excluded": "0",
+          "retry_count": "0"
+        }
+      },
+      "expected_rows": {
+        "t-wrk-94604b66": 4
+      },
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-94604b66",
+      "table": "finops_resource_history",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-94604b66",
+      "table": "workload_owner_mappings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-94604b66",
+      "table": "workload_permission_findings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-9467b6a4",
+      "table": "billing_price_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-9467b6a4",
+      "table": "billing_usage_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-9467b6a4",
+      "table": "databricks_ai_invocation_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-9467b6a4",
+      "table": "databricks_complexity_assessments",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-9467b6a4",
+      "table": "databricks_compute_snapshots",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-9467b6a4",
+      "table": "databricks_compute_utilization",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-9467b6a4",
+      "table": "databricks_cost_attributions",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-9467b6a4",
+      "table": "databricks_dbu_usage_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-9467b6a4",
+      "table": "databricks_ingestion_checkpoints",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-9467b6a4",
+      "table": "databricks_job_runs",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-9467b6a4",
+      "table": "databricks_job_snapshots",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-9467b6a4",
+      "table": "databricks_job_tasks",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-9467b6a4",
+      "table": "databricks_optimization_recommendations",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-9467b6a4",
+      "table": "databricks_optimization_runs",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-9467b6a4",
+      "table": "databricks_source_findings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-9467b6a4",
+      "table": "databricks_source_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-9467b6a4",
+      "table": "finops_alert_events",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-9467b6a4",
+      "table": "finops_daily_cost_rollups",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-9467b6a4",
+      "table": "finops_ingestion_batches",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-9467b6a4",
+      "table": "finops_ingestion_jobs",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-9467b6a4",
+      "table": "finops_refresh_history",
+      "visible": {
+        "t-wrk-9467b6a4": 4
+      },
+      "visible_sums": {
+        "t-wrk-9467b6a4": {
+          "duration_ms": "36",
+          "records_fetched": "0",
+          "records_inserted": "0",
+          "records_updated": "0",
+          "duplicates_excluded": "0",
+          "retry_count": "0"
+        }
+      },
+      "expected_rows": {
+        "t-wrk-9467b6a4": 4
+      },
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-9467b6a4",
+      "table": "finops_resource_history",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-9467b6a4",
+      "table": "workload_owner_mappings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-9467b6a4",
+      "table": "workload_permission_findings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-94d60895",
+      "table": "billing_price_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-94d60895",
+      "table": "billing_usage_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-94d60895",
+      "table": "databricks_ai_invocation_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-94d60895",
+      "table": "databricks_complexity_assessments",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-94d60895",
+      "table": "databricks_compute_snapshots",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-94d60895",
+      "table": "databricks_compute_utilization",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-94d60895",
+      "table": "databricks_cost_attributions",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-94d60895",
+      "table": "databricks_dbu_usage_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-94d60895",
+      "table": "databricks_ingestion_checkpoints",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-94d60895",
+      "table": "databricks_job_runs",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-94d60895",
+      "table": "databricks_job_snapshots",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-94d60895",
+      "table": "databricks_job_tasks",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-94d60895",
+      "table": "databricks_optimization_recommendations",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-94d60895",
+      "table": "databricks_optimization_runs",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-94d60895",
+      "table": "databricks_source_findings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-94d60895",
+      "table": "databricks_source_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-94d60895",
+      "table": "finops_alert_events",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-94d60895",
+      "table": "finops_daily_cost_rollups",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-94d60895",
+      "table": "finops_ingestion_batches",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-94d60895",
+      "table": "finops_ingestion_jobs",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-94d60895",
+      "table": "finops_refresh_history",
+      "visible": {
+        "t-wrk-94d60895": 4
+      },
+      "visible_sums": {
+        "t-wrk-94d60895": {
+          "duration_ms": "36",
+          "records_fetched": "0",
+          "records_inserted": "0",
+          "records_updated": "0",
+          "duplicates_excluded": "0",
+          "retry_count": "0"
+        }
+      },
+      "expected_rows": {
+        "t-wrk-94d60895": 4
+      },
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-94d60895",
+      "table": "finops_resource_history",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-94d60895",
+      "table": "workload_owner_mappings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-94d60895",
+      "table": "workload_permission_findings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-9f47b257",
+      "table": "billing_price_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-9f47b257",
+      "table": "billing_usage_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-9f47b257",
+      "table": "databricks_ai_invocation_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-9f47b257",
+      "table": "databricks_complexity_assessments",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-9f47b257",
+      "table": "databricks_compute_snapshots",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-9f47b257",
+      "table": "databricks_compute_utilization",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-9f47b257",
+      "table": "databricks_cost_attributions",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-9f47b257",
+      "table": "databricks_dbu_usage_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-9f47b257",
+      "table": "databricks_ingestion_checkpoints",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-9f47b257",
+      "table": "databricks_job_runs",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-9f47b257",
+      "table": "databricks_job_snapshots",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-9f47b257",
+      "table": "databricks_job_tasks",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-9f47b257",
+      "table": "databricks_optimization_recommendations",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-9f47b257",
+      "table": "databricks_optimization_runs",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-9f47b257",
+      "table": "databricks_source_findings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-9f47b257",
+      "table": "databricks_source_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-9f47b257",
+      "table": "finops_alert_events",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-9f47b257",
+      "table": "finops_daily_cost_rollups",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-9f47b257",
+      "table": "finops_ingestion_batches",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-9f47b257",
+      "table": "finops_ingestion_jobs",
+      "visible": {
+        "t-wrk-9f47b257": 2
+      },
+      "visible_sums": {
+        "t-wrk-9f47b257": {
+          "requested_generation": "2",
+          "claimed_generation": "1",
+          "attempts": "1",
+          "max_attempts": "10",
+          "budget_limit_units": "200",
+          "budget_used_units": "0"
+        }
+      },
+      "expected_rows": {
+        "t-wrk-9f47b257": 2
+      },
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-9f47b257",
+      "table": "finops_refresh_history",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-9f47b257",
+      "table": "finops_resource_history",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-9f47b257",
+      "table": "workload_owner_mappings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-9f47b257",
+      "table": "workload_permission_findings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-c0c3e8af",
+      "table": "billing_price_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-c0c3e8af",
+      "table": "billing_usage_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-c0c3e8af",
+      "table": "databricks_ai_invocation_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-c0c3e8af",
+      "table": "databricks_complexity_assessments",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-c0c3e8af",
+      "table": "databricks_compute_snapshots",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-c0c3e8af",
+      "table": "databricks_compute_utilization",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-c0c3e8af",
+      "table": "databricks_cost_attributions",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-c0c3e8af",
+      "table": "databricks_dbu_usage_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-c0c3e8af",
+      "table": "databricks_ingestion_checkpoints",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-c0c3e8af",
+      "table": "databricks_job_runs",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-c0c3e8af",
+      "table": "databricks_job_snapshots",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-c0c3e8af",
+      "table": "databricks_job_tasks",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-c0c3e8af",
+      "table": "databricks_optimization_recommendations",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-c0c3e8af",
+      "table": "databricks_optimization_runs",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-c0c3e8af",
+      "table": "databricks_source_findings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-c0c3e8af",
+      "table": "databricks_source_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-c0c3e8af",
+      "table": "finops_alert_events",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-c0c3e8af",
+      "table": "finops_daily_cost_rollups",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-c0c3e8af",
+      "table": "finops_ingestion_batches",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-c0c3e8af",
+      "table": "finops_ingestion_jobs",
+      "visible": {
+        "t-wrk-c0c3e8af": 2
+      },
+      "visible_sums": {
+        "t-wrk-c0c3e8af": {
+          "requested_generation": "2",
+          "claimed_generation": "1",
+          "attempts": "1",
+          "max_attempts": "10",
+          "budget_limit_units": "200",
+          "budget_used_units": "0"
+        }
+      },
+      "expected_rows": {
+        "t-wrk-c0c3e8af": 2
+      },
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-c0c3e8af",
+      "table": "finops_refresh_history",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-c0c3e8af",
+      "table": "finops_resource_history",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-c0c3e8af",
+      "table": "workload_owner_mappings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-c0c3e8af",
+      "table": "workload_permission_findings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-e19eef64",
+      "table": "billing_price_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-e19eef64",
+      "table": "billing_usage_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-e19eef64",
+      "table": "databricks_ai_invocation_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-e19eef64",
+      "table": "databricks_complexity_assessments",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-e19eef64",
+      "table": "databricks_compute_snapshots",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-e19eef64",
+      "table": "databricks_compute_utilization",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-e19eef64",
+      "table": "databricks_cost_attributions",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-e19eef64",
+      "table": "databricks_dbu_usage_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-e19eef64",
+      "table": "databricks_ingestion_checkpoints",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-e19eef64",
+      "table": "databricks_job_runs",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-e19eef64",
+      "table": "databricks_job_snapshots",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-e19eef64",
+      "table": "databricks_job_tasks",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-e19eef64",
+      "table": "databricks_optimization_recommendations",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-e19eef64",
+      "table": "databricks_optimization_runs",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-e19eef64",
+      "table": "databricks_source_findings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-e19eef64",
+      "table": "databricks_source_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-e19eef64",
+      "table": "finops_alert_events",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-e19eef64",
+      "table": "finops_daily_cost_rollups",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-e19eef64",
+      "table": "finops_ingestion_batches",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-e19eef64",
+      "table": "finops_ingestion_jobs",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-e19eef64",
+      "table": "finops_refresh_history",
+      "visible": {
+        "t-wrk-e19eef64": 4
+      },
+      "visible_sums": {
+        "t-wrk-e19eef64": {
+          "duration_ms": "37",
+          "records_fetched": "0",
+          "records_inserted": "0",
+          "records_updated": "0",
+          "duplicates_excluded": "0",
+          "retry_count": "0"
+        }
+      },
+      "expected_rows": {
+        "t-wrk-e19eef64": 4
+      },
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-e19eef64",
+      "table": "finops_resource_history",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-e19eef64",
+      "table": "workload_owner_mappings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-e19eef64",
+      "table": "workload_permission_findings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-fbc598e8",
+      "table": "billing_price_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-fbc598e8",
+      "table": "billing_usage_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-fbc598e8",
+      "table": "databricks_ai_invocation_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-fbc598e8",
+      "table": "databricks_complexity_assessments",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-fbc598e8",
+      "table": "databricks_compute_snapshots",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-fbc598e8",
+      "table": "databricks_compute_utilization",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-fbc598e8",
+      "table": "databricks_cost_attributions",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-fbc598e8",
+      "table": "databricks_dbu_usage_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-fbc598e8",
+      "table": "databricks_ingestion_checkpoints",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-fbc598e8",
+      "table": "databricks_job_runs",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-fbc598e8",
+      "table": "databricks_job_snapshots",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-fbc598e8",
+      "table": "databricks_job_tasks",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-fbc598e8",
+      "table": "databricks_optimization_recommendations",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-fbc598e8",
+      "table": "databricks_optimization_runs",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-fbc598e8",
+      "table": "databricks_source_findings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-fbc598e8",
+      "table": "databricks_source_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-fbc598e8",
+      "table": "finops_alert_events",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-fbc598e8",
+      "table": "finops_daily_cost_rollups",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-fbc598e8",
+      "table": "finops_ingestion_batches",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-fbc598e8",
+      "table": "finops_ingestion_jobs",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-fbc598e8",
+      "table": "finops_refresh_history",
+      "visible": {
+        "t-wrk-fbc598e8": 4
+      },
+      "visible_sums": {
+        "t-wrk-fbc598e8": {
+          "duration_ms": "36",
+          "records_fetched": "0",
+          "records_inserted": "0",
+          "records_updated": "0",
+          "duplicates_excluded": "0",
+          "retry_count": "0"
+        }
+      },
+      "expected_rows": {
+        "t-wrk-fbc598e8": 4
+      },
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-fbc598e8",
+      "table": "finops_resource_history",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-fbc598e8",
+      "table": "workload_owner_mappings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "t-wrk-fbc598e8",
+      "table": "workload_permission_findings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "test-worker-refresh-11d1ef45",
+      "table": "billing_price_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "test-worker-refresh-11d1ef45",
+      "table": "billing_usage_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "test-worker-refresh-11d1ef45",
+      "table": "databricks_ai_invocation_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "test-worker-refresh-11d1ef45",
+      "table": "databricks_complexity_assessments",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "test-worker-refresh-11d1ef45",
+      "table": "databricks_compute_snapshots",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "test-worker-refresh-11d1ef45",
+      "table": "databricks_compute_utilization",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "test-worker-refresh-11d1ef45",
+      "table": "databricks_cost_attributions",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "test-worker-refresh-11d1ef45",
+      "table": "databricks_dbu_usage_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "test-worker-refresh-11d1ef45",
+      "table": "databricks_ingestion_checkpoints",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "test-worker-refresh-11d1ef45",
+      "table": "databricks_job_runs",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "test-worker-refresh-11d1ef45",
+      "table": "databricks_job_snapshots",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "test-worker-refresh-11d1ef45",
+      "table": "databricks_job_tasks",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "test-worker-refresh-11d1ef45",
+      "table": "databricks_optimization_recommendations",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "test-worker-refresh-11d1ef45",
+      "table": "databricks_optimization_runs",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "test-worker-refresh-11d1ef45",
+      "table": "databricks_source_findings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "test-worker-refresh-11d1ef45",
+      "table": "databricks_source_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "test-worker-refresh-11d1ef45",
+      "table": "finops_alert_events",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "test-worker-refresh-11d1ef45",
+      "table": "finops_daily_cost_rollups",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "test-worker-refresh-11d1ef45",
+      "table": "finops_ingestion_batches",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "test-worker-refresh-11d1ef45",
+      "table": "finops_ingestion_jobs",
+      "visible": {
+        "test-worker-refresh-11d1ef45": 1
+      },
+      "visible_sums": {
+        "test-worker-refresh-11d1ef45": {
+          "requested_generation": "1",
+          "claimed_generation": "1",
+          "attempts": "1",
+          "max_attempts": "5",
+          "budget_limit_units": "100",
+          "budget_used_units": "0"
+        }
+      },
+      "expected_rows": {
+        "test-worker-refresh-11d1ef45": 1
+      },
+      "ok": true
+    },
+    {
+      "tenant_context": "test-worker-refresh-11d1ef45",
+      "table": "finops_refresh_history",
+      "visible": {
+        "test-worker-refresh-11d1ef45": 1
+      },
+      "visible_sums": {
+        "test-worker-refresh-11d1ef45": {
+          "duration_ms": "0",
+          "records_fetched": "0",
+          "records_inserted": "0",
+          "records_updated": "0",
+          "duplicates_excluded": "0",
+          "retry_count": "0"
+        }
+      },
+      "expected_rows": {
+        "test-worker-refresh-11d1ef45": 1
+      },
+      "ok": true
+    },
+    {
+      "tenant_context": "test-worker-refresh-11d1ef45",
+      "table": "finops_resource_history",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "test-worker-refresh-11d1ef45",
+      "table": "workload_owner_mappings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "test-worker-refresh-11d1ef45",
+      "table": "workload_permission_findings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "test-worker-refresh-4c7325ba",
+      "table": "billing_price_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "test-worker-refresh-4c7325ba",
+      "table": "billing_usage_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "test-worker-refresh-4c7325ba",
+      "table": "databricks_ai_invocation_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "test-worker-refresh-4c7325ba",
+      "table": "databricks_complexity_assessments",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "test-worker-refresh-4c7325ba",
+      "table": "databricks_compute_snapshots",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "test-worker-refresh-4c7325ba",
+      "table": "databricks_compute_utilization",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "test-worker-refresh-4c7325ba",
+      "table": "databricks_cost_attributions",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "test-worker-refresh-4c7325ba",
+      "table": "databricks_dbu_usage_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "test-worker-refresh-4c7325ba",
+      "table": "databricks_ingestion_checkpoints",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "test-worker-refresh-4c7325ba",
+      "table": "databricks_job_runs",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "test-worker-refresh-4c7325ba",
+      "table": "databricks_job_snapshots",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "test-worker-refresh-4c7325ba",
+      "table": "databricks_job_tasks",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "test-worker-refresh-4c7325ba",
+      "table": "databricks_optimization_recommendations",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "test-worker-refresh-4c7325ba",
+      "table": "databricks_optimization_runs",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "test-worker-refresh-4c7325ba",
+      "table": "databricks_source_findings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "test-worker-refresh-4c7325ba",
+      "table": "databricks_source_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "test-worker-refresh-4c7325ba",
+      "table": "finops_alert_events",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "test-worker-refresh-4c7325ba",
+      "table": "finops_daily_cost_rollups",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "test-worker-refresh-4c7325ba",
+      "table": "finops_ingestion_batches",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "test-worker-refresh-4c7325ba",
+      "table": "finops_ingestion_jobs",
+      "visible": {
+        "test-worker-refresh-4c7325ba": 1
+      },
+      "visible_sums": {
+        "test-worker-refresh-4c7325ba": {
+          "requested_generation": "1",
+          "claimed_generation": "0",
+          "attempts": "0",
+          "max_attempts": "5",
+          "budget_limit_units": "100",
+          "budget_used_units": "0"
+        }
+      },
+      "expected_rows": {
+        "test-worker-refresh-4c7325ba": 1
+      },
+      "ok": true
+    },
+    {
+      "tenant_context": "test-worker-refresh-4c7325ba",
+      "table": "finops_refresh_history",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "test-worker-refresh-4c7325ba",
+      "table": "finops_resource_history",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "test-worker-refresh-4c7325ba",
+      "table": "workload_owner_mappings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": "test-worker-refresh-4c7325ba",
+      "table": "workload_permission_findings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": null,
+      "table": "billing_price_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": null,
+      "table": "billing_usage_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": null,
+      "table": "databricks_ai_invocation_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": null,
+      "table": "databricks_complexity_assessments",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": null,
+      "table": "databricks_compute_snapshots",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": null,
+      "table": "databricks_compute_utilization",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": null,
+      "table": "databricks_cost_attributions",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": null,
+      "table": "databricks_dbu_usage_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": null,
+      "table": "databricks_ingestion_checkpoints",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": null,
+      "table": "databricks_job_runs",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": null,
+      "table": "databricks_job_snapshots",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": null,
+      "table": "databricks_job_tasks",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": null,
+      "table": "databricks_optimization_recommendations",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": null,
+      "table": "databricks_optimization_runs",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": null,
+      "table": "databricks_source_findings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": null,
+      "table": "databricks_source_records",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": null,
+      "table": "finops_alert_events",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": null,
+      "table": "finops_daily_cost_rollups",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": null,
+      "table": "finops_ingestion_batches",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": null,
+      "table": "finops_ingestion_jobs",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": null,
+      "table": "finops_refresh_history",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": null,
+      "table": "finops_resource_history",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": null,
+      "table": "workload_owner_mappings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    },
+    {
+      "tenant_context": null,
+      "table": "workload_permission_findings",
+      "visible": {},
+      "visible_sums": {},
+      "expected_rows": {},
+      "ok": true
+    }
+  ],
+  "migration_tool_refuses_runtime_login": true,
+  "identity": {
+    "validated": true,
+    "current_user": "finops_app_runtime"
+  },
+  "result": "PASS",
+  "temporary_login_dropped": true
+}

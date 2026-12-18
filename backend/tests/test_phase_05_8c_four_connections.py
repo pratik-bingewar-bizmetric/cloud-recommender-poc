@@ -74,9 +74,13 @@ async def test_phase_05_8c_azure_databricks_backend_worker_and_live_discovery(
     assert token
 
 
+@pytest.mark.live("RUN_LIVE_PROVIDER_TESTS")
 @pytest.mark.asyncio
 async def test_phase_05_8c_native_aws_profile_backend_resolution() -> None:
-    """Verify Native AWS 'aws_profile' auth_method works via AwsConnectivityService."""
+    """Verify Native AWS 'aws_profile' auth_method works via AwsConnectivityService.
+
+    Live: calls real STS/EC2/S3 through the dev CLI profile (needs an active provider session).
+    """
     aws_svc = AwsConnectivityService()
     res = await aws_svc.test_connection(
         auth_method="aws_profile",

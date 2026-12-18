@@ -4,6 +4,8 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from "react"
 import { DashboardSkeleton } from "./shared/DashboardSkeleton";
 import { ChartCard } from "./shared/ChartCard";
 import { MetricValue } from "./shared/MetricValue";
+import { RefreshButton } from "./shared/RefreshControls";
+import { useRefreshManager } from "@/lib/refreshCoordinator";
 import { ResourceHierarchyExplorer } from "./ResourceHierarchyExplorer";
 import {
   CloudConnection,
@@ -495,6 +497,21 @@ export function SectionCentralizedMonitoring({
     fetchOverview();
   }, [fetchOverview]);
 
+  const monitoringSources = useMemo(() => {
+    if (monitoringSubTab === "tokens") return ["token_telemetry"];
+    if (monitoringSubTab === "alerts" || monitoringSubTab === "health") return ["performance_metrics"];
+    return ["resource_inventory", "performance_metrics"];
+  }, [monitoringSubTab]);
+
+  const monitoringRefresh = useRefreshManager({
+    scopeKey: `monitoring:${monitoringSubTab}`,
+    provider: provider || null,
+    connectionId: activeConnection?.id || null,
+    dataSources: monitoringSources,
+    triggerType: "MANUAL_TAB",
+    onRefresh: () => fetchOverview(true),
+  });
+
   // 3. Fetch Single Resource Deep Dive
   const inspectResource = async (resId: string) => {
     setInspectedResourceId(resId);
@@ -827,17 +844,16 @@ export function SectionCentralizedMonitoring({
             </select>
 
             {/* Manual Force Refresh */}
-            <button
-              type="button"
-              disabled={isRefreshing || isLoading}
-              onClick={() => fetchOverview(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 disabled:opacity-50 transition shadow-xs"
-            >
-              <RefreshCw
-                className={`w-3.5 h-3.5 ${isRefreshing ? "animate-spin" : ""}`}
-              />
-              <span>{isRefreshing ? "Querying..." : "Refresh"}</span>
-            </button>
+            <RefreshButton
+              onClick={monitoringRefresh.refreshNow}
+              isRefreshing={isRefreshing || isLoading || monitoringRefresh.isRefreshing}
+              label={isRefreshing ? "Querying..." : "Refresh"}
+              lastUpdatedAt={monitoringRefresh.lastUpdatedAt}
+              nextScheduledAt={monitoringRefresh.nextScheduledAt}
+              autoRefreshEnabled={monitoringRefresh.autoRefreshEnabled}
+              error={monitoringRefresh.error}
+              testId="monitoring-refresh-btn"
+            />
           </div>
         </div>
 
@@ -1472,6 +1488,16 @@ export function SectionCentralizedMonitoring({
                       )}
                     </div>
                   ))}
+                  {inspectedResourceId && (
+                    <div className="ml-auto py-2 pl-2 shrink-0">
+                      <RefreshButton
+                        onClick={() => inspectResource(inspectedResourceId)}
+                        isRefreshing={isLoadingDetail}
+                        label="Refresh Tab"
+                        testId="monitoring-resource-tab-refresh"
+                      />
+                    </div>
+                  )}
                 </div>
               </ChartCard>
             ) : (
@@ -2268,6 +2294,16 @@ export function SectionCentralizedMonitoring({
                       {t.label}
                     </button>
                   ))}
+                  {inspectedResourceId && (
+                    <div className="ml-auto py-2 pl-2 shrink-0">
+                      <RefreshButton
+                        onClick={() => inspectResource(inspectedResourceId)}
+                        isRefreshing={isLoadingDetail}
+                        label="Refresh Tab"
+                        testId="monitoring-resource-tab-refresh"
+                      />
+                    </div>
+                  )}
                 </div>
 
                 {/* Tab Body */}

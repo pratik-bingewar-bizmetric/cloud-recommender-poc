@@ -900,12 +900,34 @@ async def analyze_azure_spending_with_ai(
         f"through {summary.applied_end_month}:\n\n{evidence}"
     )
 
-    groq_res = await client.complete_structured(
-        system_prompt=system_prompt,
-        user_prompt=user_prompt,
-        schema=AzureAiOutputSchema,
-    )
-    parsed: AzureAiOutputSchema = groq_res.payload  # type: ignore[assignment]
+    try:
+        groq_res = await client.complete_structured(
+            system_prompt=system_prompt,
+            user_prompt=user_prompt,
+            schema=AzureAiOutputSchema,
+            tag="azure_billing_evidence",
+        )
+        parsed: AzureAiOutputSchema = groq_res.payload  # type: ignore[assignment]
+    except Exception as exc:
+        logger.warning(
+            "azure_ai_spending_analysis_fallback",
+            error_type=type(exc).__name__,
+            subscription_id=subscription_id,
+        )
+        return AzureAiAnalysisResponse(
+            status="DISABLED",
+            connection_id=connection_id,
+            subscription_id=subscription_id,
+            date_preset=date_preset,
+            applied_start_month=summary.applied_start_month,
+            applied_end_month=summary.applied_end_month,
+            cache_key=cache_key,
+            generated_at=datetime.now(UTC).isoformat(),
+            message=(
+                f"AI explanation unavailable ({type(exc).__name__}); "
+                "deterministic billing analytics and anomalies remain preserved."
+            ),
+        )
     result = AzureAiAnalysisResponse(
         status="READY",
         connection_id=connection_id,

@@ -40,6 +40,11 @@ from cloud_recommender.schemas.databricks_source import (
     SourceFinding,
     SourceIntelligenceResponse,
 )
+from cloud_recommender.services.connections.authorization import (
+    ConnectionPermission,
+    filter_authorized_connection_ids,
+    resolve_authorized_connection,
+)
 from cloud_recommender.services.databricks.groq_provider import (
     GroqDisabledError,
     GroqModelUnsupportedError,
@@ -85,7 +90,13 @@ async def list_databricks_connections(
     """List all registered Databricks workspaces."""
     owner_tid, owner_oid, _ = _split_owner(current_user)
     await service.sync_from_db(owner_tid, owner_oid)
-    return service.list_connections()
+    # H.2 D2: the workspace registry is process-wide; list only connections this caller is
+    # authorized for (deployment connections bound to its organization, its tenant's records).
+    conns = service.list_connections()
+    allowed = await filter_authorized_connection_ids(
+        current_user, [c.connection_id for c in conns]
+    )
+    return [c for c in conns if c.connection_id in allowed]
 
 
 @router.post(
@@ -117,6 +128,15 @@ async def save_databricks_connection(
 ) -> DatabricksConnectionResponse:
     """Save or update a Databricks workspace connection."""
     owner_tid, owner_oid, key = _split_owner(current_user)
+    # H.2 D2: saving onto an existing registry entry (by connection or workspace id) changes that
+    # connection, so it must be one the caller may manage; new ids are created for the caller.
+    existing = (
+        service._resolve_raw_connection(request.connection_id) if request.connection_id else None
+    ) or service._resolve_raw_connection(request.workspace_id)
+    if existing:
+        await resolve_authorized_connection(
+            current_user, existing["connection_id"], ConnectionPermission.MANAGE
+        )
     try:
         return await service.save_connection_payload(request, owner_tid, owner_oid, key)
     except ValueError as exc:

@@ -1,0 +1,1737 @@
+{
+  "action": "dry-run",
+  "finished_at": "2026-12-18T04:50:04.162351+00:00",
+  "identity": {
+    "current_user": "postgres",
+    "mode": "bypass",
+    "session_user": "postgres"
+  },
+  "move_states": [
+    {
+      "at_dst": 0,
+      "at_src": 680,
+      "present": 680,
+      "rows": 680,
+      "state": "pending",
+      "table": "billing_price_records",
+      "tenant": "bizmetric"
+    },
+    {
+      "at_dst": 0,
+      "at_src": 80475,
+      "present": 80475,
+      "rows": 80475,
+      "state": "pending",
+      "table": "billing_usage_records",
+      "tenant": "bizmetric"
+    },
+    {
+      "at_dst": 0,
+      "at_src": 7,
+      "present": 7,
+      "rows": 7,
+      "state": "pending",
+      "table": "databricks_ai_invocation_records",
+      "tenant": "bizmetric"
+    },
+    {
+      "at_dst": 0,
+      "at_src": 9,
+      "present": 9,
+      "rows": 9,
+      "state": "pending",
+      "table": "databricks_complexity_assessments",
+      "tenant": "bizmetric"
+    },
+    {
+      "at_dst": 0,
+      "at_src": 21,
+      "present": 21,
+      "rows": 21,
+      "state": "pending",
+      "table": "databricks_compute_snapshots",
+      "tenant": "bizmetric"
+    },
+    {
+      "at_dst": 0,
+      "at_src": 9,
+      "present": 9,
+      "rows": 9,
+      "state": "pending",
+      "table": "databricks_compute_utilization",
+      "tenant": "bizmetric"
+    },
+    {
+      "at_dst": 0,
+      "at_src": 3,
+      "present": 3,
+      "rows": 3,
+      "state": "pending",
+      "table": "databricks_ingestion_checkpoints",
+      "tenant": "bizmetric"
+    },
+    {
+      "at_dst": 0,
+      "at_src": 52,
+      "present": 52,
+      "rows": 52,
+      "state": "pending",
+      "table": "databricks_job_runs",
+      "tenant": "bizmetric"
+    },
+    {
+      "at_dst": 0,
+      "at_src": 10,
+      "present": 10,
+      "rows": 10,
+      "state": "pending",
+      "table": "databricks_job_snapshots",
+      "tenant": "bizmetric"
+    },
+    {
+      "at_dst": 0,
+      "at_src": 20,
+      "present": 20,
+      "rows": 20,
+      "state": "pending",
+      "table": "databricks_job_tasks",
+      "tenant": "bizmetric"
+    },
+    {
+      "at_dst": 0,
+      "at_src": 18,
+      "present": 18,
+      "rows": 18,
+      "state": "pending",
+      "table": "databricks_optimization_recommendations",
+      "tenant": "bizmetric"
+    },
+    {
+      "at_dst": 0,
+      "at_src": 2,
+      "present": 2,
+      "rows": 2,
+      "state": "pending",
+      "table": "databricks_optimization_runs",
+      "tenant": "bizmetric"
+    },
+    {
+      "at_dst": 0,
+      "at_src": 7,
+      "present": 7,
+      "rows": 7,
+      "state": "pending",
+      "table": "databricks_source_findings",
+      "tenant": "bizmetric"
+    },
+    {
+      "at_dst": 0,
+      "at_src": 21,
+      "present": 21,
+      "rows": 21,
+      "state": "pending",
+      "table": "databricks_source_records",
+      "tenant": "bizmetric"
+    },
+    {
+      "at_dst": 0,
+      "at_src": 3832,
+      "present": 3832,
+      "rows": 3832,
+      "state": "pending",
+      "table": "finops_daily_cost_rollups",
+      "tenant": "bizmetric"
+    }
+  ],
+  "plan_sha256": "9ce7713563d62fff8f0f4435e31a89f159fb333a8fa661a86d3a8091d54e517f",
+  "post": {
+    "financial_report": {
+      "billing_usage_records": {
+        "by_cloud_currency": {
+          "aws|None": {
+            "cost_display": "0.00",
+            "cost_full_precision": "0",
+            "source_rows": 4008
+          },
+          "aws|USD": {
+            "cost_display": "3562.22",
+            "cost_full_precision": "3562.223985747594981640",
+            "source_rows": 29499
+          },
+          "azure|None": {
+            "cost_display": "0.00",
+            "cost_full_precision": "0",
+            "source_rows": 1305
+          },
+          "azure|USD": {
+            "cost_display": "7556.25",
+            "cost_full_precision": "7556.251091334140002788",
+            "source_rows": 45663
+          }
+        },
+        "by_tenant_currency": {
+          "bizmetric|None": {
+            "cost_display": "0.00",
+            "cost_full_precision": "0",
+            "source_rows": 5313
+          },
+          "bizmetric|USD": {
+            "cost_display": "11118.48",
+            "cost_full_precision": "11118.475077081734984428",
+            "source_rows": 75162
+          }
+        },
+        "combined": {
+          "cost_display": "11118.48",
+          "cost_full_precision": "11118.475077081734984428",
+          "source_rows": 80475
+        },
+        "detail": [
+          {
+            "cloud": "aws",
+            "cost_display": "3562.22",
+            "cost_full_precision": "3562.223985747594981640",
+            "currency": "USD",
+            "source_rows": 29499,
+            "tenant_id": "bizmetric"
+          },
+          {
+            "cloud": "aws",
+            "cost_display": null,
+            "cost_full_precision": null,
+            "currency": null,
+            "source_rows": 4008,
+            "tenant_id": "bizmetric"
+          },
+          {
+            "cloud": "azure",
+            "cost_display": "7556.25",
+            "cost_full_precision": "7556.251091334140002788",
+            "currency": "USD",
+            "source_rows": 45663,
+            "tenant_id": "bizmetric"
+          },
+          {
+            "cloud": "azure",
+            "cost_display": null,
+            "cost_full_precision": null,
+            "currency": null,
+            "source_rows": 1305,
+            "tenant_id": "bizmetric"
+          }
+        ]
+      },
+      "finops_daily_cost_rollups": {
+        "by_cloud_currency": {
+          "aws|None": {
+            "cost_display": "0.00",
+            "cost_full_precision": "0",
+            "source_rows": 4008
+          },
+          "aws|USD": {
+            "cost_display": "3562.22",
+            "cost_full_precision": "3562.223985747594981640",
+            "source_rows": 29499
+          },
+          "azure|None": {
+            "cost_display": "0.00",
+            "cost_full_precision": "0",
+            "source_rows": 1305
+          },
+          "azure|USD": {
+            "cost_display": "7556.25",
+            "cost_full_precision": "7556.251091334140002788",
+            "source_rows": 45663
+          }
+        },
+        "by_tenant_currency": {
+          "bizmetric|None": {
+            "cost_display": "0.00",
+            "cost_full_precision": "0",
+            "source_rows": 5313
+          },
+          "bizmetric|USD": {
+            "cost_display": "11118.48",
+            "cost_full_precision": "11118.475077081734984428",
+            "source_rows": 75162
+          }
+        },
+        "combined": {
+          "cost_display": "11118.48",
+          "cost_full_precision": "11118.475077081734984428",
+          "source_rows": 80475
+        },
+        "detail": [
+          {
+            "cloud": "aws",
+            "cost_display": "3562.22",
+            "cost_full_precision": "3562.223985747594981640",
+            "currency": "USD",
+            "rollup_rows": 1361,
+            "source_rows": 29499,
+            "tenant_id": "bizmetric"
+          },
+          {
+            "cloud": "aws",
+            "cost_display": null,
+            "cost_full_precision": null,
+            "currency": null,
+            "rollup_rows": 98,
+            "source_rows": 4008,
+            "tenant_id": "bizmetric"
+          },
+          {
+            "cloud": "azure",
+            "cost_display": "7556.25",
+            "cost_full_precision": "7556.251091334140002788",
+            "currency": "USD",
+            "rollup_rows": 2322,
+            "source_rows": 45663,
+            "tenant_id": "bizmetric"
+          },
+          {
+            "cloud": "azure",
+            "cost_display": null,
+            "cost_full_precision": null,
+            "currency": null,
+            "rollup_rows": 51,
+            "source_rows": 1305,
+            "tenant_id": "bizmetric"
+          }
+        ]
+      }
+    },
+    "tables": {
+      "billing_price_records": {
+        "per_tenant": {
+          "bizmetric": {
+            "row_count": 680,
+            "sums": {
+              "price_default": "391.849600000000000000",
+              "price_effective_list": "363.278600000000000000",
+              "price_promotional": null
+            }
+          }
+        },
+        "row_count": 680,
+        "sums": {
+          "price_default": "391.849600000000000000",
+          "price_effective_list": "363.278600000000000000",
+          "price_promotional": null
+        }
+      },
+      "billing_usage_records": {
+        "per_tenant": {
+          "bizmetric": {
+            "row_count": 80475,
+            "sums": {
+              "effective_cost": "11118.475077081734984428",
+              "record_version": "80475",
+              "usage_quantity": "47808.100630282659155283"
+            }
+          }
+        },
+        "row_count": 80475,
+        "sums": {
+          "effective_cost": "11118.475077081734984428",
+          "record_version": "80475",
+          "usage_quantity": "47808.100630282659155283"
+        }
+      },
+      "databricks_ai_invocation_records": {
+        "per_tenant": {
+          "bizmetric": {
+            "row_count": 7,
+            "sums": {
+              "completion_tokens": "2048",
+              "latency_ms": "5077",
+              "prompt_tokens": "3697",
+              "total_tokens": "5745"
+            }
+          }
+        },
+        "row_count": 7,
+        "sums": {
+          "completion_tokens": "2048",
+          "latency_ms": "5077",
+          "prompt_tokens": "3697",
+          "total_tokens": "5745"
+        }
+      },
+      "databricks_complexity_assessments": {
+        "per_tenant": {
+          "bizmetric": {
+            "row_count": 9,
+            "sums": {
+              "evidence_completeness": "5.45",
+              "max_possible_score": "900",
+              "total_score": "512"
+            }
+          }
+        },
+        "row_count": 9,
+        "sums": {
+          "evidence_completeness": "5.45",
+          "max_possible_score": "900",
+          "total_score": "512"
+        }
+      },
+      "databricks_compute_snapshots": {
+        "per_tenant": {
+          "bizmetric": {
+            "row_count": 21,
+            "sums": {
+              "auto_termination_minutes": "10",
+              "autoscale_max_workers": "1",
+              "autoscale_min_workers": "1",
+              "fixed_worker_count": "45"
+            }
+          }
+        },
+        "row_count": 21,
+        "sums": {
+          "auto_termination_minutes": "10",
+          "autoscale_max_workers": "1",
+          "autoscale_min_workers": "1",
+          "fixed_worker_count": "45"
+        }
+      },
+      "databricks_compute_utilization": {
+        "per_tenant": {
+          "bizmetric": {
+            "row_count": 9,
+            "sums": {}
+          }
+        },
+        "row_count": 9,
+        "sums": {}
+      },
+      "databricks_cost_attributions": {
+        "per_tenant": {},
+        "row_count": 0,
+        "sums": {
+          "catalog_estimated_cost_usd": null,
+          "cloud_infra_cost_usd": null,
+          "dbu_quantity": null,
+          "invoiced_cost_usd": null,
+          "shared_allocated_cost_usd": null,
+          "unattributed_cost_usd": null
+        }
+      },
+      "databricks_dbu_usage_records": {
+        "per_tenant": {},
+        "row_count": 0,
+        "sums": {
+          "usage_quantity": null
+        }
+      },
+      "databricks_ingestion_checkpoints": {
+        "per_tenant": {
+          "bizmetric": {
+            "row_count": 3,
+            "sums": {
+              "records_count": "50"
+            }
+          }
+        },
+        "row_count": 3,
+        "sums": {
+          "records_count": "50"
+        }
+      },
+      "databricks_job_runs": {
+        "per_tenant": {
+          "bizmetric": {
+            "row_count": 52,
+            "sums": {
+              "cleanup_duration_seconds": "1",
+              "execution_duration_seconds": "290",
+              "run_duration_seconds": "3683.52",
+              "setup_duration_seconds": "30",
+              "task_count": "128",
+              "tasks_failed": "32",
+              "tasks_succeeded": "46"
+            }
+          }
+        },
+        "row_count": 52,
+        "sums": {
+          "cleanup_duration_seconds": "1",
+          "execution_duration_seconds": "290",
+          "run_duration_seconds": "3683.52",
+          "setup_duration_seconds": "30",
+          "task_count": "128",
+          "tasks_failed": "32",
+          "tasks_succeeded": "46"
+        }
+      },
+      "databricks_job_snapshots": {
+        "per_tenant": {
+          "bizmetric": {
+            "row_count": 10,
+            "sums": {
+              "dag_depth": "20",
+              "max_concurrent_runs": "19",
+              "observation_window_runs": "100",
+              "task_count": "20",
+              "timeout_seconds": "0"
+            }
+          }
+        },
+        "row_count": 10,
+        "sums": {
+          "dag_depth": "20",
+          "max_concurrent_runs": "19",
+          "observation_window_runs": "100",
+          "task_count": "20",
+          "timeout_seconds": "0"
+        }
+      },
+      "databricks_job_tasks": {
+        "per_tenant": {
+          "bizmetric": {
+            "row_count": 20,
+            "sums": {
+              "max_retries": null,
+              "new_cluster_num_workers": "45",
+              "timeout_seconds": "0"
+            }
+          }
+        },
+        "row_count": 20,
+        "sums": {
+          "max_retries": null,
+          "new_cluster_num_workers": "45",
+          "timeout_seconds": "0"
+        }
+      },
+      "databricks_optimization_recommendations": {
+        "per_tenant": {
+          "bizmetric": {
+            "row_count": 18,
+            "sums": {
+              "confidence_score": "16.34",
+              "estimated_monthly_savings_usd": null
+            }
+          }
+        },
+        "row_count": 18,
+        "sums": {
+          "confidence_score": "16.34",
+          "estimated_monthly_savings_usd": null
+        }
+      },
+      "databricks_optimization_runs": {
+        "per_tenant": {
+          "bizmetric": {
+            "row_count": 2,
+            "sums": {
+              "recommendation_count": "36",
+              "standalone_samples_excluded": "2"
+            }
+          }
+        },
+        "row_count": 2,
+        "sums": {
+          "recommendation_count": "36",
+          "standalone_samples_excluded": "2"
+        }
+      },
+      "databricks_source_findings": {
+        "per_tenant": {
+          "bizmetric": {
+            "row_count": 7,
+            "sums": {}
+          }
+        },
+        "row_count": 7,
+        "sums": {}
+      },
+      "databricks_source_records": {
+        "per_tenant": {
+          "bizmetric": {
+            "row_count": 21,
+            "sums": {
+              "finding_count": "7",
+              "source_size_bytes": "36778"
+            }
+          }
+        },
+        "row_count": 21,
+        "sums": {
+          "finding_count": "7",
+          "source_size_bytes": "36778"
+        }
+      },
+      "finops_alert_events": {
+        "per_tenant": {},
+        "row_count": 0,
+        "sums": {}
+      },
+      "finops_daily_cost_rollups": {
+        "per_tenant": {
+          "bizmetric": {
+            "row_count": 3832,
+            "sums": {
+              "row_count": "80475",
+              "total_effective_cost": "11118.475077081734984428",
+              "total_usage_quantity": "47808.100630282659155283"
+            }
+          }
+        },
+        "row_count": 3832,
+        "sums": {
+          "row_count": "80475",
+          "total_effective_cost": "11118.475077081734984428",
+          "total_usage_quantity": "47808.100630282659155283"
+        }
+      },
+      "finops_ingestion_batches": {
+        "per_tenant": {},
+        "row_count": 0,
+        "sums": {
+          "expected_pages": null,
+          "received_pages": null,
+          "record_count": null
+        }
+      },
+      "finops_ingestion_jobs": {
+        "per_tenant": {
+          "t-wrk-140006e6": {
+            "row_count": 2,
+            "sums": {
+              "attempts": "1",
+              "budget_limit_units": "200",
+              "budget_used_units": "0",
+              "claimed_generation": "1",
+              "max_attempts": "10",
+              "requested_generation": "2"
+            }
+          },
+          "t-wrk-232c0660": {
+            "row_count": 2,
+            "sums": {
+              "attempts": "1",
+              "budget_limit_units": "200",
+              "budget_used_units": "0",
+              "claimed_generation": "1",
+              "max_attempts": "10",
+              "requested_generation": "2"
+            }
+          },
+          "t-wrk-36638528": {
+            "row_count": 2,
+            "sums": {
+              "attempts": "1",
+              "budget_limit_units": "200",
+              "budget_used_units": "0",
+              "claimed_generation": "1",
+              "max_attempts": "10",
+              "requested_generation": "2"
+            }
+          },
+          "t-wrk-4e4e8f44": {
+            "row_count": 2,
+            "sums": {
+              "attempts": "1",
+              "budget_limit_units": "200",
+              "budget_used_units": "0",
+              "claimed_generation": "1",
+              "max_attempts": "10",
+              "requested_generation": "2"
+            }
+          },
+          "t-wrk-86b0695f": {
+            "row_count": 2,
+            "sums": {
+              "attempts": "1",
+              "budget_limit_units": "200",
+              "budget_used_units": "0",
+              "claimed_generation": "1",
+              "max_attempts": "10",
+              "requested_generation": "2"
+            }
+          },
+          "t-wrk-9f47b257": {
+            "row_count": 2,
+            "sums": {
+              "attempts": "1",
+              "budget_limit_units": "200",
+              "budget_used_units": "0",
+              "claimed_generation": "1",
+              "max_attempts": "10",
+              "requested_generation": "2"
+            }
+          },
+          "t-wrk-c0c3e8af": {
+            "row_count": 2,
+            "sums": {
+              "attempts": "1",
+              "budget_limit_units": "200",
+              "budget_used_units": "0",
+              "claimed_generation": "1",
+              "max_attempts": "10",
+              "requested_generation": "2"
+            }
+          },
+          "test-worker-refresh-11d1ef45": {
+            "row_count": 1,
+            "sums": {
+              "attempts": "1",
+              "budget_limit_units": "100",
+              "budget_used_units": "0",
+              "claimed_generation": "1",
+              "max_attempts": "5",
+              "requested_generation": "1"
+            }
+          },
+          "test-worker-refresh-4c7325ba": {
+            "row_count": 1,
+            "sums": {
+              "attempts": "0",
+              "budget_limit_units": "100",
+              "budget_used_units": "0",
+              "claimed_generation": "0",
+              "max_attempts": "5",
+              "requested_generation": "1"
+            }
+          }
+        },
+        "row_count": 16,
+        "sums": {
+          "attempts": "8",
+          "budget_limit_units": "1600",
+          "budget_used_units": "0",
+          "claimed_generation": "8",
+          "max_attempts": "80",
+          "requested_generation": "16"
+        }
+      },
+      "finops_refresh_history": {
+        "per_tenant": {
+          "bizmetric": {
+            "row_count": 5,
+            "sums": {
+              "duplicates_excluded": "0",
+              "duration_ms": "60",
+              "records_fetched": "0",
+              "records_inserted": "0",
+              "records_updated": "0",
+              "retry_count": "0"
+            }
+          },
+          "t-wrk-2ff25762": {
+            "row_count": 4,
+            "sums": {
+              "duplicates_excluded": "0",
+              "duration_ms": "36",
+              "records_fetched": "0",
+              "records_inserted": "0",
+              "records_updated": "0",
+              "retry_count": "0"
+            }
+          },
+          "t-wrk-44e0661a": {
+            "row_count": 4,
+            "sums": {
+              "duplicates_excluded": "0",
+              "duration_ms": "38",
+              "records_fetched": "0",
+              "records_inserted": "0",
+              "records_updated": "0",
+              "retry_count": "0"
+            }
+          },
+          "t-wrk-4d9079e6": {
+            "row_count": 4,
+            "sums": {
+              "duplicates_excluded": "0",
+              "duration_ms": "36",
+              "records_fetched": "0",
+              "records_inserted": "0",
+              "records_updated": "0",
+              "retry_count": "0"
+            }
+          },
+          "t-wrk-5b5a12a7": {
+            "row_count": 4,
+            "sums": {
+              "duplicates_excluded": "0",
+              "duration_ms": "36",
+              "records_fetched": "0",
+              "records_inserted": "0",
+              "records_updated": "0",
+              "retry_count": "0"
+            }
+          },
+          "t-wrk-78281605": {
+            "row_count": 4,
+            "sums": {
+              "duplicates_excluded": "0",
+              "duration_ms": "36",
+              "records_fetched": "0",
+              "records_inserted": "0",
+              "records_updated": "0",
+              "retry_count": "0"
+            }
+          },
+          "t-wrk-7b37b411": {
+            "row_count": 4,
+            "sums": {
+              "duplicates_excluded": "0",
+              "duration_ms": "36",
+              "records_fetched": "0",
+              "records_inserted": "0",
+              "records_updated": "0",
+              "retry_count": "0"
+            }
+          },
+          "t-wrk-8d46ac25": {
+            "row_count": 4,
+            "sums": {
+              "duplicates_excluded": "0",
+              "duration_ms": "37",
+              "records_fetched": "0",
+              "records_inserted": "0",
+              "records_updated": "0",
+              "retry_count": "0"
+            }
+          },
+          "t-wrk-94604b66": {
+            "row_count": 4,
+            "sums": {
+              "duplicates_excluded": "0",
+              "duration_ms": "36",
+              "records_fetched": "0",
+              "records_inserted": "0",
+              "records_updated": "0",
+              "retry_count": "0"
+            }
+          },
+          "t-wrk-9467b6a4": {
+            "row_count": 4,
+            "sums": {
+              "duplicates_excluded": "0",
+              "duration_ms": "36",
+              "records_fetched": "0",
+              "records_inserted": "0",
+              "records_updated": "0",
+              "retry_count": "0"
+            }
+          },
+          "t-wrk-94d60895": {
+            "row_count": 4,
+            "sums": {
+              "duplicates_excluded": "0",
+              "duration_ms": "36",
+              "records_fetched": "0",
+              "records_inserted": "0",
+              "records_updated": "0",
+              "retry_count": "0"
+            }
+          },
+          "t-wrk-e19eef64": {
+            "row_count": 4,
+            "sums": {
+              "duplicates_excluded": "0",
+              "duration_ms": "37",
+              "records_fetched": "0",
+              "records_inserted": "0",
+              "records_updated": "0",
+              "retry_count": "0"
+            }
+          },
+          "t-wrk-fbc598e8": {
+            "row_count": 4,
+            "sums": {
+              "duplicates_excluded": "0",
+              "duration_ms": "36",
+              "records_fetched": "0",
+              "records_inserted": "0",
+              "records_updated": "0",
+              "retry_count": "0"
+            }
+          },
+          "test-worker-refresh-11d1ef45": {
+            "row_count": 1,
+            "sums": {
+              "duplicates_excluded": "0",
+              "duration_ms": "0",
+              "records_fetched": "0",
+              "records_inserted": "0",
+              "records_updated": "0",
+              "retry_count": "0"
+            }
+          }
+        },
+        "row_count": 54,
+        "sums": {
+          "duplicates_excluded": "0",
+          "duration_ms": "496",
+          "records_fetched": "0",
+          "records_inserted": "0",
+          "records_updated": "0",
+          "retry_count": "0"
+        }
+      },
+      "finops_resource_history": {
+        "per_tenant": {},
+        "row_count": 0,
+        "sums": {}
+      },
+      "workload_owner_mappings": {
+        "per_tenant": {},
+        "row_count": 0,
+        "sums": {}
+      },
+      "workload_permission_findings": {
+        "per_tenant": {},
+        "row_count": 0,
+        "sums": {}
+      }
+    }
+  },
+  "pre": {
+    "financial_report": {
+      "billing_usage_records": {
+        "by_cloud_currency": {
+          "aws|None": {
+            "cost_display": "0.00",
+            "cost_full_precision": "0",
+            "source_rows": 4008
+          },
+          "aws|USD": {
+            "cost_display": "3562.22",
+            "cost_full_precision": "3562.223985747594981640",
+            "source_rows": 29499
+          },
+          "azure|None": {
+            "cost_display": "0.00",
+            "cost_full_precision": "0",
+            "source_rows": 1305
+          },
+          "azure|USD": {
+            "cost_display": "7556.25",
+            "cost_full_precision": "7556.251091334140002788",
+            "source_rows": 45663
+          }
+        },
+        "by_tenant_currency": {
+          "default|None": {
+            "cost_display": "0.00",
+            "cost_full_precision": "0",
+            "source_rows": 5313
+          },
+          "default|USD": {
+            "cost_display": "11118.48",
+            "cost_full_precision": "11118.475077081734984428",
+            "source_rows": 75162
+          }
+        },
+        "combined": {
+          "cost_display": "11118.48",
+          "cost_full_precision": "11118.475077081734984428",
+          "source_rows": 80475
+        },
+        "detail": [
+          {
+            "cloud": "aws",
+            "cost_display": "3562.22",
+            "cost_full_precision": "3562.223985747594981640",
+            "currency": "USD",
+            "source_rows": 29499,
+            "tenant_id": "default"
+          },
+          {
+            "cloud": "aws",
+            "cost_display": null,
+            "cost_full_precision": null,
+            "currency": null,
+            "source_rows": 4008,
+            "tenant_id": "default"
+          },
+          {
+            "cloud": "azure",
+            "cost_display": "7556.25",
+            "cost_full_precision": "7556.251091334140002788",
+            "currency": "USD",
+            "source_rows": 45663,
+            "tenant_id": "default"
+          },
+          {
+            "cloud": "azure",
+            "cost_display": null,
+            "cost_full_precision": null,
+            "currency": null,
+            "source_rows": 1305,
+            "tenant_id": "default"
+          }
+        ]
+      },
+      "finops_daily_cost_rollups": {
+        "by_cloud_currency": {
+          "aws|None": {
+            "cost_display": "0.00",
+            "cost_full_precision": "0",
+            "source_rows": 4008
+          },
+          "aws|USD": {
+            "cost_display": "3562.22",
+            "cost_full_precision": "3562.223985747594981640",
+            "source_rows": 29499
+          },
+          "azure|None": {
+            "cost_display": "0.00",
+            "cost_full_precision": "0",
+            "source_rows": 1305
+          },
+          "azure|USD": {
+            "cost_display": "7556.25",
+            "cost_full_precision": "7556.251091334140002788",
+            "source_rows": 45663
+          }
+        },
+        "by_tenant_currency": {
+          "default|None": {
+            "cost_display": "0.00",
+            "cost_full_precision": "0",
+            "source_rows": 5313
+          },
+          "default|USD": {
+            "cost_display": "11118.48",
+            "cost_full_precision": "11118.475077081734984428",
+            "source_rows": 75162
+          }
+        },
+        "combined": {
+          "cost_display": "11118.48",
+          "cost_full_precision": "11118.475077081734984428",
+          "source_rows": 80475
+        },
+        "detail": [
+          {
+            "cloud": "aws",
+            "cost_display": "3562.22",
+            "cost_full_precision": "3562.223985747594981640",
+            "currency": "USD",
+            "rollup_rows": 1361,
+            "source_rows": 29499,
+            "tenant_id": "default"
+          },
+          {
+            "cloud": "aws",
+            "cost_display": null,
+            "cost_full_precision": null,
+            "currency": null,
+            "rollup_rows": 98,
+            "source_rows": 4008,
+            "tenant_id": "default"
+          },
+          {
+            "cloud": "azure",
+            "cost_display": "7556.25",
+            "cost_full_precision": "7556.251091334140002788",
+            "currency": "USD",
+            "rollup_rows": 2322,
+            "source_rows": 45663,
+            "tenant_id": "default"
+          },
+          {
+            "cloud": "azure",
+            "cost_display": null,
+            "cost_full_precision": null,
+            "currency": null,
+            "rollup_rows": 51,
+            "source_rows": 1305,
+            "tenant_id": "default"
+          }
+        ]
+      }
+    },
+    "tables": {
+      "billing_price_records": {
+        "per_tenant": {
+          "default": {
+            "row_count": 680,
+            "sums": {
+              "price_default": "391.849600000000000000",
+              "price_effective_list": "363.278600000000000000",
+              "price_promotional": null
+            }
+          }
+        },
+        "row_count": 680,
+        "sums": {
+          "price_default": "391.849600000000000000",
+          "price_effective_list": "363.278600000000000000",
+          "price_promotional": null
+        }
+      },
+      "billing_usage_records": {
+        "per_tenant": {
+          "default": {
+            "row_count": 80475,
+            "sums": {
+              "effective_cost": "11118.475077081734984428",
+              "record_version": "80475",
+              "usage_quantity": "47808.100630282659155283"
+            }
+          }
+        },
+        "row_count": 80475,
+        "sums": {
+          "effective_cost": "11118.475077081734984428",
+          "record_version": "80475",
+          "usage_quantity": "47808.100630282659155283"
+        }
+      },
+      "databricks_ai_invocation_records": {
+        "per_tenant": {
+          "default": {
+            "row_count": 7,
+            "sums": {
+              "completion_tokens": "2048",
+              "latency_ms": "5077",
+              "prompt_tokens": "3697",
+              "total_tokens": "5745"
+            }
+          }
+        },
+        "row_count": 7,
+        "sums": {
+          "completion_tokens": "2048",
+          "latency_ms": "5077",
+          "prompt_tokens": "3697",
+          "total_tokens": "5745"
+        }
+      },
+      "databricks_complexity_assessments": {
+        "per_tenant": {
+          "default": {
+            "row_count": 9,
+            "sums": {
+              "evidence_completeness": "5.45",
+              "max_possible_score": "900",
+              "total_score": "512"
+            }
+          }
+        },
+        "row_count": 9,
+        "sums": {
+          "evidence_completeness": "5.45",
+          "max_possible_score": "900",
+          "total_score": "512"
+        }
+      },
+      "databricks_compute_snapshots": {
+        "per_tenant": {
+          "default": {
+            "row_count": 21,
+            "sums": {
+              "auto_termination_minutes": "10",
+              "autoscale_max_workers": "1",
+              "autoscale_min_workers": "1",
+              "fixed_worker_count": "45"
+            }
+          }
+        },
+        "row_count": 21,
+        "sums": {
+          "auto_termination_minutes": "10",
+          "autoscale_max_workers": "1",
+          "autoscale_min_workers": "1",
+          "fixed_worker_count": "45"
+        }
+      },
+      "databricks_compute_utilization": {
+        "per_tenant": {
+          "default": {
+            "row_count": 9,
+            "sums": {}
+          }
+        },
+        "row_count": 9,
+        "sums": {}
+      },
+      "databricks_cost_attributions": {
+        "per_tenant": {},
+        "row_count": 0,
+        "sums": {
+          "catalog_estimated_cost_usd": null,
+          "cloud_infra_cost_usd": null,
+          "dbu_quantity": null,
+          "invoiced_cost_usd": null,
+          "shared_allocated_cost_usd": null,
+          "unattributed_cost_usd": null
+        }
+      },
+      "databricks_dbu_usage_records": {
+        "per_tenant": {},
+        "row_count": 0,
+        "sums": {
+          "usage_quantity": null
+        }
+      },
+      "databricks_ingestion_checkpoints": {
+        "per_tenant": {
+          "default": {
+            "row_count": 3,
+            "sums": {
+              "records_count": "50"
+            }
+          }
+        },
+        "row_count": 3,
+        "sums": {
+          "records_count": "50"
+        }
+      },
+      "databricks_job_runs": {
+        "per_tenant": {
+          "default": {
+            "row_count": 52,
+            "sums": {
+              "cleanup_duration_seconds": "1",
+              "execution_duration_seconds": "290",
+              "run_duration_seconds": "3683.52",
+              "setup_duration_seconds": "30",
+              "task_count": "128",
+              "tasks_failed": "32",
+              "tasks_succeeded": "46"
+            }
+          }
+        },
+        "row_count": 52,
+        "sums": {
+          "cleanup_duration_seconds": "1",
+          "execution_duration_seconds": "290",
+          "run_duration_seconds": "3683.52",
+          "setup_duration_seconds": "30",
+          "task_count": "128",
+          "tasks_failed": "32",
+          "tasks_succeeded": "46"
+        }
+      },
+      "databricks_job_snapshots": {
+        "per_tenant": {
+          "default": {
+            "row_count": 10,
+            "sums": {
+              "dag_depth": "20",
+              "max_concurrent_runs": "19",
+              "observation_window_runs": "100",
+              "task_count": "20",
+              "timeout_seconds": "0"
+            }
+          }
+        },
+        "row_count": 10,
+        "sums": {
+          "dag_depth": "20",
+          "max_concurrent_runs": "19",
+          "observation_window_runs": "100",
+          "task_count": "20",
+          "timeout_seconds": "0"
+        }
+      },
+      "databricks_job_tasks": {
+        "per_tenant": {
+          "default": {
+            "row_count": 20,
+            "sums": {
+              "max_retries": null,
+              "new_cluster_num_workers": "45",
+              "timeout_seconds": "0"
+            }
+          }
+        },
+        "row_count": 20,
+        "sums": {
+          "max_retries": null,
+          "new_cluster_num_workers": "45",
+          "timeout_seconds": "0"
+        }
+      },
+      "databricks_optimization_recommendations": {
+        "per_tenant": {
+          "default": {
+            "row_count": 18,
+            "sums": {
+              "confidence_score": "16.34",
+              "estimated_monthly_savings_usd": null
+            }
+          }
+        },
+        "row_count": 18,
+        "sums": {
+          "confidence_score": "16.34",
+          "estimated_monthly_savings_usd": null
+        }
+      },
+      "databricks_optimization_runs": {
+        "per_tenant": {
+          "default": {
+            "row_count": 2,
+            "sums": {
+              "recommendation_count": "36",
+              "standalone_samples_excluded": "2"
+            }
+          }
+        },
+        "row_count": 2,
+        "sums": {
+          "recommendation_count": "36",
+          "standalone_samples_excluded": "2"
+        }
+      },
+      "databricks_source_findings": {
+        "per_tenant": {
+          "default": {
+            "row_count": 7,
+            "sums": {}
+          }
+        },
+        "row_count": 7,
+        "sums": {}
+      },
+      "databricks_source_records": {
+        "per_tenant": {
+          "default": {
+            "row_count": 21,
+            "sums": {
+              "finding_count": "7",
+              "source_size_bytes": "36778"
+            }
+          }
+        },
+        "row_count": 21,
+        "sums": {
+          "finding_count": "7",
+          "source_size_bytes": "36778"
+        }
+      },
+      "finops_alert_events": {
+        "per_tenant": {},
+        "row_count": 0,
+        "sums": {}
+      },
+      "finops_daily_cost_rollups": {
+        "per_tenant": {
+          "default": {
+            "row_count": 3832,
+            "sums": {
+              "row_count": "80475",
+              "total_effective_cost": "11118.475077081734984428",
+              "total_usage_quantity": "47808.100630282659155283"
+            }
+          }
+        },
+        "row_count": 3832,
+        "sums": {
+          "row_count": "80475",
+          "total_effective_cost": "11118.475077081734984428",
+          "total_usage_quantity": "47808.100630282659155283"
+        }
+      },
+      "finops_ingestion_batches": {
+        "per_tenant": {},
+        "row_count": 0,
+        "sums": {
+          "expected_pages": null,
+          "received_pages": null,
+          "record_count": null
+        }
+      },
+      "finops_ingestion_jobs": {
+        "per_tenant": {
+          "t-wrk-140006e6": {
+            "row_count": 2,
+            "sums": {
+              "attempts": "1",
+              "budget_limit_units": "200",
+              "budget_used_units": "0",
+              "claimed_generation": "1",
+              "max_attempts": "10",
+              "requested_generation": "2"
+            }
+          },
+          "t-wrk-232c0660": {
+            "row_count": 2,
+            "sums": {
+              "attempts": "1",
+              "budget_limit_units": "200",
+              "budget_used_units": "0",
+              "claimed_generation": "1",
+              "max_attempts": "10",
+              "requested_generation": "2"
+            }
+          },
+          "t-wrk-36638528": {
+            "row_count": 2,
+            "sums": {
+              "attempts": "1",
+              "budget_limit_units": "200",
+              "budget_used_units": "0",
+              "claimed_generation": "1",
+              "max_attempts": "10",
+              "requested_generation": "2"
+            }
+          },
+          "t-wrk-4e4e8f44": {
+            "row_count": 2,
+            "sums": {
+              "attempts": "1",
+              "budget_limit_units": "200",
+              "budget_used_units": "0",
+              "claimed_generation": "1",
+              "max_attempts": "10",
+              "requested_generation": "2"
+            }
+          },
+          "t-wrk-86b0695f": {
+            "row_count": 2,
+            "sums": {
+              "attempts": "1",
+              "budget_limit_units": "200",
+              "budget_used_units": "0",
+              "claimed_generation": "1",
+              "max_attempts": "10",
+              "requested_generation": "2"
+            }
+          },
+          "t-wrk-9f47b257": {
+            "row_count": 2,
+            "sums": {
+              "attempts": "1",
+              "budget_limit_units": "200",
+              "budget_used_units": "0",
+              "claimed_generation": "1",
+              "max_attempts": "10",
+              "requested_generation": "2"
+            }
+          },
+          "t-wrk-c0c3e8af": {
+            "row_count": 2,
+            "sums": {
+              "attempts": "1",
+              "budget_limit_units": "200",
+              "budget_used_units": "0",
+              "claimed_generation": "1",
+              "max_attempts": "10",
+              "requested_generation": "2"
+            }
+          },
+          "test-worker-refresh-11d1ef45": {
+            "row_count": 1,
+            "sums": {
+              "attempts": "1",
+              "budget_limit_units": "100",
+              "budget_used_units": "0",
+              "claimed_generation": "1",
+              "max_attempts": "5",
+              "requested_generation": "1"
+            }
+          },
+          "test-worker-refresh-4c7325ba": {
+            "row_count": 1,
+            "sums": {
+              "attempts": "0",
+              "budget_limit_units": "100",
+              "budget_used_units": "0",
+              "claimed_generation": "0",
+              "max_attempts": "5",
+              "requested_generation": "1"
+            }
+          }
+        },
+        "row_count": 16,
+        "sums": {
+          "attempts": "8",
+          "budget_limit_units": "1600",
+          "budget_used_units": "0",
+          "claimed_generation": "8",
+          "max_attempts": "80",
+          "requested_generation": "16"
+        }
+      },
+      "finops_refresh_history": {
+        "per_tenant": {
+          "bizmetric": {
+            "row_count": 5,
+            "sums": {
+              "duplicates_excluded": "0",
+              "duration_ms": "60",
+              "records_fetched": "0",
+              "records_inserted": "0",
+              "records_updated": "0",
+              "retry_count": "0"
+            }
+          },
+          "t-wrk-2ff25762": {
+            "row_count": 4,
+            "sums": {
+              "duplicates_excluded": "0",
+              "duration_ms": "36",
+              "records_fetched": "0",
+              "records_inserted": "0",
+              "records_updated": "0",
+              "retry_count": "0"
+            }
+          },
+          "t-wrk-44e0661a": {
+            "row_count": 4,
+            "sums": {
+              "duplicates_excluded": "0",
+              "duration_ms": "38",
+              "records_fetched": "0",
+              "records_inserted": "0",
+              "records_updated": "0",
+              "retry_count": "0"
+            }
+          },
+          "t-wrk-4d9079e6": {
+            "row_count": 4,
+            "sums": {
+              "duplicates_excluded": "0",
+              "duration_ms": "36",
+              "records_fetched": "0",
+              "records_inserted": "0",
+              "records_updated": "0",
+              "retry_count": "0"
+            }
+          },
+          "t-wrk-5b5a12a7": {
+            "row_count": 4,
+            "sums": {
+              "duplicates_excluded": "0",
+              "duration_ms": "36",
+              "records_fetched": "0",
+              "records_inserted": "0",
+              "records_updated": "0",
+              "retry_count": "0"
+            }
+          },
+          "t-wrk-78281605": {
+            "row_count": 4,
+            "sums": {
+              "duplicates_excluded": "0",
+              "duration_ms": "36",
+              "records_fetched": "0",
+              "records_inserted": "0",
+              "records_updated": "0",
+              "retry_count": "0"
+            }
+          },
+          "t-wrk-7b37b411": {
+            "row_count": 4,
+            "sums": {
+              "duplicates_excluded": "0",
+              "duration_ms": "36",
+              "records_fetched": "0",
+              "records_inserted": "0",
+              "records_updated": "0",
+              "retry_count": "0"
+            }
+          },
+          "t-wrk-8d46ac25": {
+            "row_count": 4,
+            "sums": {
+              "duplicates_excluded": "0",
+              "duration_ms": "37",
+              "records_fetched": "0",
+              "records_inserted": "0",
+              "records_updated": "0",
+              "retry_count": "0"
+            }
+          },
+          "t-wrk-94604b66": {
+            "row_count": 4,
+            "sums": {
+              "duplicates_excluded": "0",
+              "duration_ms": "36",
+              "records_fetched": "0",
+              "records_inserted": "0",
+              "records_updated": "0",
+              "retry_count": "0"
+            }
+          },
+          "t-wrk-9467b6a4": {
+            "row_count": 4,
+            "sums": {
+              "duplicates_excluded": "0",
+              "duration_ms": "36",
+              "records_fetched": "0",
+              "records_inserted": "0",
+              "records_updated": "0",
+              "retry_count": "0"
+            }
+          },
+          "t-wrk-94d60895": {
+            "row_count": 4,
+            "sums": {
+              "duplicates_excluded": "0",
+              "duration_ms": "36",
+              "records_fetched": "0",
+              "records_inserted": "0",
+              "records_updated": "0",
+              "retry_count": "0"
+            }
+          },
+          "t-wrk-e19eef64": {
+            "row_count": 4,
+            "sums": {
+              "duplicates_excluded": "0",
+              "duration_ms": "37",
+              "records_fetched": "0",
+              "records_inserted": "0",
+              "records_updated": "0",
+              "retry_count": "0"
+            }
+          },
+          "t-wrk-fbc598e8": {
+            "row_count": 4,
+            "sums": {
+              "duplicates_excluded": "0",
+              "duration_ms": "36",
+              "records_fetched": "0",
+              "records_inserted": "0",
+              "records_updated": "0",
+              "retry_count": "0"
+            }
+          },
+          "test-worker-refresh-11d1ef45": {
+            "row_count": 1,
+            "sums": {
+              "duplicates_excluded": "0",
+              "duration_ms": "0",
+              "records_fetched": "0",
+              "records_inserted": "0",
+              "records_updated": "0",
+              "retry_count": "0"
+            }
+          }
+        },
+        "row_count": 54,
+        "sums": {
+          "duplicates_excluded": "0",
+          "duration_ms": "496",
+          "records_fetched": "0",
+          "records_inserted": "0",
+          "records_updated": "0",
+          "retry_count": "0"
+        }
+      },
+      "finops_resource_history": {
+        "per_tenant": {},
+        "row_count": 0,
+        "sums": {}
+      },
+      "workload_owner_mappings": {
+        "per_tenant": {},
+        "row_count": 0,
+        "sums": {}
+      },
+      "workload_permission_findings": {
+        "per_tenant": {},
+        "row_count": 0,
+        "sums": {}
+      }
+    }
+  },
+  "result": "DRY-RUN OK (rolled back)",
+  "started_at": "2026-12-18T04:49:31.024040+00:00",
+  "target": "postgres@localhost:5432/finops_h2_migr_d8e48ee3",
+  "tool_version": "05.8-H.2/1",
+  "updated": [
+    {
+      "from": "default",
+      "rows": 680,
+      "table": "billing_price_records",
+      "to": "bizmetric"
+    },
+    {
+      "from": "default",
+      "rows": 80475,
+      "table": "billing_usage_records",
+      "to": "bizmetric"
+    },
+    {
+      "from": "default",
+      "rows": 7,
+      "table": "databricks_ai_invocation_records",
+      "to": "bizmetric"
+    },
+    {
+      "from": "default",
+      "rows": 9,
+      "table": "databricks_complexity_assessments",
+      "to": "bizmetric"
+    },
+    {
+      "from": "default",
+      "rows": 21,
+      "table": "databricks_compute_snapshots",
+      "to": "bizmetric"
+    },
+    {
+      "from": "default",
+      "rows": 9,
+      "table": "databricks_compute_utilization",
+      "to": "bizmetric"
+    },
+    {
+      "from": "default",
+      "rows": 3,
+      "table": "databricks_ingestion_checkpoints",
+      "to": "bizmetric"
+    },
+    {
+      "from": "default",
+      "rows": 52,
+      "table": "databricks_job_runs",
+      "to": "bizmetric"
+    },
+    {
+      "from": "default",
+      "rows": 10,
+      "table": "databricks_job_snapshots",
+      "to": "bizmetric"
+    },
+    {
+      "from": "default",
+      "rows": 20,
+      "table": "databricks_job_tasks",
+      "to": "bizmetric"
+    },
+    {
+      "from": "default",
+      "rows": 18,
+      "table": "databricks_optimization_recommendations",
+      "to": "bizmetric"
+    },
+    {
+      "from": "default",
+      "rows": 2,
+      "table": "databricks_optimization_runs",
+      "to": "bizmetric"
+    },
+    {
+      "from": "default",
+      "rows": 7,
+      "table": "databricks_source_findings",
+      "to": "bizmetric"
+    },
+    {
+      "from": "default",
+      "rows": 21,
+      "table": "databricks_source_records",
+      "to": "bizmetric"
+    },
+    {
+      "from": "default",
+      "rows": 3832,
+      "table": "finops_daily_cost_rollups",
+      "to": "bizmetric"
+    }
+  ]
+}

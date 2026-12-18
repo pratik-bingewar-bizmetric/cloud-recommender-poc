@@ -110,9 +110,16 @@ def invalidate_finops_route_caches(tenant_id: str, workspace_id: str | None = No
 
 
 def _tenant_id_for(current_user: Any) -> str:
+    """Authorized data tenant for cache keys / single-flight keys (H.2 D2: no "default").
+
+    Real users always carry a tenant (the router-level connection authorization already
+    rejected callers without one); the development identity maps to its ``dev`` tenant.
+    """
     if isinstance(current_user, AuthenticatedUser):
-        return current_user.tid or "default"
-    return "default"
+        from cloud_recommender.services.connections.authorization import authorized_tenant_for
+
+        return authorized_tenant_for(current_user)
+    return "unauthenticated-direct-call"
 
 
 def _build_route_cache_key(

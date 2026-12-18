@@ -244,3 +244,22 @@ class SharedGroqClient:
                 continue
         assert last_exc is not None
         raise last_exc
+
+    async def complete_structured(
+        self,
+        *,
+        system_prompt: str,
+        user_prompt: str,
+        schema: type[T],
+        evidence: dict[str, Any] | None = None,
+        tag: str = "finops_evidence",
+    ) -> SharedGroqResult:
+        """Compatibility wrapper for callers passing (system_prompt, user_prompt, schema)."""
+        payload = evidence if evidence is not None else {"prompt": user_prompt}
+        return await self.complete(
+            system_prompt=system_prompt,
+            evidence=payload,
+            tag=tag,
+            output_model=schema,
+            schema_name=schema.__name__,
+        )

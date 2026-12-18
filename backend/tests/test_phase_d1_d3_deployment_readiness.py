@@ -117,6 +117,9 @@ async def test_d1_login_me_csrf_logout_and_protected_routes(
     monkeypatch.setenv("SESSION_SECRET", "t" * 40)
     get_settings.cache_clear()
 
+    from cloud_recommender.db.session import close_db_engine
+
+    await close_db_engine()
     engine = create_async_engine(get_settings().database_url, poolclass=NullPool)
     db = async_sessionmaker(engine, expire_on_commit=False)()
     await ensure_auth_tables(db)
@@ -234,6 +237,9 @@ async def test_d2_in_place_renewal_scope_mismatch_and_ownership_migration(
     assert renewed.id == conn_id
     assert len(await mgr.list("org:bizmetric:user:admin")) == 1
 
+    from cloud_recommender.db.session import close_db_engine
+
+    await close_db_engine()
     engine = create_async_engine(get_settings().database_url, poolclass=NullPool)
     db = async_sessionmaker(engine, expire_on_commit=False)()
     try:

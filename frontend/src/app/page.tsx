@@ -4,6 +4,7 @@ import React, { useState, useCallback, useEffect, useRef } from "react";
 import Image from "next/image";
 import { Sidebar, ViewMode } from "@/components/Sidebar";
 import { useDatabricksConnection } from "@/lib/useDatabricksConnection";
+import { useLogoutPresence } from "@/lib/refreshCoordinator";
 import { TopNav } from "@/components/TopNav";
 import {
   ActiveCloudContextProvider,
@@ -122,7 +123,11 @@ function HomeContent() {
     };
   }, []);
 
+  const logoutPresence = useLogoutPresence();
   const handleSignOut = async () => {
+    // End the active-session lease first (still authenticated) so automatic refresh stops now,
+    // not after the presence timeout.
+    await logoutPresence().catch(() => undefined);
     const base = process.env.NEXT_PUBLIC_API_BASE_URL || "";
     const m = typeof document !== "undefined" ? document.cookie.match(/(?:^|;\s*)finops_csrf=([^;]+)/) : null;
     await fetch(`${base}/api/v1/auth/logout`, {

@@ -12,6 +12,8 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { downloadRecommendationsExcel, ExcelRecommendationRow } from "@/lib/excelExport";
+import { RefreshButton } from "@/components/shared/RefreshControls";
+import { useRefreshManager } from "@/lib/refreshCoordinator";
 
 const API_BASE =
   typeof window !== "undefined"
@@ -210,6 +212,15 @@ export const AzureHistoricalBillingPanel: React.FC<Props> = ({
     };
   }, [fetchSummary]);
 
+  const azureBillingRefresh = useRefreshManager({
+    scopeKey: "azure-historical-billing:tab",
+    provider: "azure",
+    connectionId: effectiveConnId || null,
+    dataSources: ["cost_billing"],
+    triggerType: "MANUAL_TAB",
+    onRefresh: fetchSummary,
+  });
+
   const handleAnalyzeWithAi = async () => {
     setAiLoading(true);
     setAiError(null);
@@ -386,6 +397,17 @@ export const AzureHistoricalBillingPanel: React.FC<Props> = ({
               />
             </div>
           )}
+
+          <RefreshButton
+            onClick={azureBillingRefresh.refreshNow}
+            isRefreshing={loading || azureBillingRefresh.isRefreshing}
+            label="Refresh"
+            lastUpdatedAt={azureBillingRefresh.lastUpdatedAt}
+            nextScheduledAt={azureBillingRefresh.nextScheduledAt}
+            autoRefreshEnabled={azureBillingRefresh.autoRefreshEnabled}
+            error={azureBillingRefresh.error}
+            testId="azure-billing-refresh-btn"
+          />
 
           <button
             type="button"
@@ -589,7 +611,10 @@ export const AzureHistoricalBillingPanel: React.FC<Props> = ({
                 <div className="flex items-center gap-2">
                   <Sparkles className="w-4 h-4 text-indigo-600" />
                   <h4 className="text-sm font-extrabold text-navy-900">
-                    AI Spending Analysis ({aiResult?.applied_start_month} to {aiResult?.applied_end_month})
+                    AI Spending Analysis
+                    {aiResult?.applied_start_month && aiResult?.applied_end_month
+                      ? ` (${aiResult.applied_start_month} to ${aiResult.applied_end_month})`
+                      : ""}
                   </h4>
                   {aiResult?.cache_hit && (
                     <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-800">

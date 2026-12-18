@@ -395,7 +395,15 @@ def test_api_ingestion_validate(ingestion_service: BillingIngestionService) -> N
 
 def test_api_ingestion_preview(ingestion_service: BillingIngestionService) -> None:
     """Verify POST /api/v1/finops/ingestion/preview previews records without starting compute."""
-    data = preview_ingestion(workspace_id="642006393507276", limit=5, service=ingestion_service)
+    # The default window is month-to-date on the wall clock; the fixture rows are dated
+    # 2026-11-01..2026-11-04, so pin the window instead of depending on today's date.
+    data = preview_ingestion(
+        workspace_id="642006393507276",
+        start_date="2026-11-01",
+        end_date="2026-11-30",
+        limit=5,
+        service=ingestion_service,
+    )
     assert data.status == "PREVIEW_READY"
     assert len(data.preview_records) == 5
     assert data.preview_records[0].workspace_id == "642006393507276"

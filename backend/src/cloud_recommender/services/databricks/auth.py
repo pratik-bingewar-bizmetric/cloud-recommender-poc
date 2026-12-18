@@ -571,6 +571,29 @@ class DatabricksAuthService:
 
         # Priority 2: AWS Databricks Workspace in Non-Production (CLI OAuth isolation)
         if is_aws:
+            # Isolation guards against AMBIENT credentials (env vars / .env). Service Principal
+            # credentials passed explicitly by the caller (e.g. a stored connection) are the
+            # requested identity and select OAuth M2M, never the developer CLI profile.
+            explicit_id = (client_id or "").strip() or None
+            explicit_secret = (client_secret or "").strip() or None
+            if (explicit_id or explicit_secret) and not has_valid_sp_credentials(
+                explicit_id, explicit_secret
+            ):
+                # H.2 review: an incomplete/placeholder explicit Service Principal must fail, not
+                # silently switch to the developer CLI profile (a different identity).
+                raise DatabricksAuthError(
+                    "Explicit Databricks Service Principal credentials are incomplete or invalid; "
+                    "refusing fallback to CLI credentials for this AWS workspace."
+                )
+            if has_valid_sp_credentials(explicit_id, explicit_secret):
+                assert client_id is not None and client_secret is not None
+                logger.info("databricks_auth_using_explicit_sp_args", host=host_clean, cloud="aws")
+                return WorkspaceClient(
+                    host=host_clean,
+                    client_id=client_id.strip(),
+                    client_secret=client_secret.strip(),
+                    auth_type="oauth-m2m",
+                )
             cli_bin = find_databricks_cli_executable(active_settings)
             resolved_profile = (
                 profile

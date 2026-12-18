@@ -161,7 +161,9 @@ def test_ai_spend_double_counting_safeguard() -> None:
     """Model Serving DBU compute is a subset of platform spend, never added on top of it."""
     exp = baseline_expectations()
     service = make_analytics_service(with_billing=True, with_inventory=False)
-    overview = service.get_executive_overview()
+    # The baseline expectations cover the whole fixture dataset (ends 2026-11-04). The default
+    # "month" period follows the wall clock, so pin the period instead of depending on today's date.
+    overview = service.get_executive_overview(period="all")
     ai_kpi = overview.kpis["ai_spend"]
     dbx_kpi = overview.kpis["databricks_spend"]
     tot_kpi = overview.kpis["total_spend"]
@@ -178,7 +180,7 @@ def test_child_scope_warehouse_filtering() -> None:
     exp = baseline_expectations()
     service = make_analytics_service(with_billing=True, with_inventory=False)
     wh_data = service.get_executive_overview(
-        resource_id="05ed10a52697a344", resource_type="warehouse"
+        period="all", resource_id="05ed10a52697a344", resource_type="warehouse"
     )
 
     assert wh_data.kpis["total_spend"].value == pytest.approx(

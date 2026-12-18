@@ -1,26 +1,38 @@
-"""Route authorization policy sweep (simplified model: public / user / restricted / daemon).
+"""Route authorization policy sweep (Phase 05.8-H.1 reviewed classification).
 
 Guards against newly introduced routes that bypass authentication or the operation policy. The
-sweep inspects the live OpenAPI schema of the real application and checks, for EVERY operation:
+reviewed, purpose-based classification lives in ``route_authorization_classification.py``. The
+sweep inspects the live route table / OpenAPI schema of the real application and checks, for
+EVERY operation:
 
-1. No token -> 401 (except a frozen public allow-list).
-2. A scoped user without roles: non-GET operations outside the frozen user list -> 403
-   (restricted by default); operations in the user list are authorized.
+0. It is classified (deny-by-default review gate): an unclassified route fails the suite.
+1. No token -> 401, except the public categories (health, catalog, login endpoints, OAuth
+   callback), which are excluded from the protected routers by design.
+2. A scoped user without roles: operations classified "U" are authorized; every other protected
+   non-GET operation -> 403 INSUFFICIENT_PERMISSIONS (FinOpsAdmin required).
 3. A daemon (application-only) token: 403 for everything except the frozen daemon list.
 
 Probes use an invalid (non-object) JSON body so body-bearing operations stop at request
-validation (422), and the few user operations without a body run against stubbed services, so no
-real handler reaches a cloud, Databricks or database resource.
+validation (422), and user operations without a body run against stubbed services and an
+in-memory/mocked persistence layer, so no handler reaches a cloud, Databricks or real database.
 """
 
 import importlib
 import re
+from collections.abc import AsyncGenerator
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from fastapi import APIRouter, Depends, FastAPI
+from fastapi.routing import APIRoute
 from httpx import ASGITransport, AsyncClient
+from route_authorization_classification import (
+    CATEGORIES,
+    PUBLIC_CATEGORIES,
+    ROUTE_CLASSIFICATION,
+    USER_CATEGORIES,
+)
 from security_fixtures import (
     APPROVED_CLIENT_ID,
     AUDIENCE,
@@ -30,6 +42,7 @@ from security_fixtures import (
     new_rsa_key,
 )
 
+from cloud_recommender.api.connection_deps import get_connection_repository
 from cloud_recommender.api.routes.databricks import get_workspace_service
 from cloud_recommender.api.routes.finops import get_billing_service, get_finops_service
 from cloud_recommender.api.routes.pricing import get_pricing_engine
@@ -40,64 +53,28 @@ from cloud_recommender.core.auth import (
     enforce_route_policy,
 )
 from cloud_recommender.core.config import Settings
+from cloud_recommender.db.repositories.connection_repo import InMemoryConnectionRepository
+from cloud_recommender.db.session import get_db_session
 
-# Deliberately public operations. Adding to this set requires a conscious security review.
+# Deliberately public operations (derived from the reviewed classification).
 PUBLIC_OPERATIONS = frozenset(
+    op for op, (category, _) in ROUTE_CLASSIFICATION.items() if category in PUBLIC_CATEGORIES
+)
+# The only public operations that accept a state-changing method: credential-submission login
+# endpoints that create a session. Adding to this set requires a conscious security review.
+PUBLIC_NON_GET_OPERATIONS = frozenset(
     {
-        ("GET", "/"),
-        ("GET", "/health"),
-        ("GET", "/health/ready"),
-        ("GET", "/api/v1/health"),
-        ("GET", "/api/v1/health/ready"),
-        ("GET", "/api/v1/catalog/services"),
-        ("GET", "/api/v1/catalog/services/{provider}/{service_id}"),
-        ("GET", "/api/v1/catalog/services/{service_id}"),
+        ("POST", "/api/v1/auth/connect"),
+        ("POST", "/api/v1/auth/login"),
     }
 )
-
-# Non-GET operations open to any authenticated user (class U). Frozen: changing it needs review.
+# Non-GET operations open to any authenticated user (runtime class U).
 USER_NON_GET_OPERATIONS = frozenset(
-    {
-        ("POST", "/api/v1/analysis/requirements"),
-        ("POST", "/api/v1/architecture/generate"),
-        ("POST", "/api/v1/finops/forecast-budgets/simulate"),
-        ("POST", "/api/v1/inventory/azure/analyze"),
-        ("POST", "/api/v1/inventory/gcp/analyze"),
-        ("POST", "/api/v1/inventory/compare"),
-        ("POST", "/api/v1/monitoring/overview"),
-        ("POST", "/api/v1/monitoring/resource"),
-        ("POST", "/api/v1/monitoring/logs"),
-        ("POST", "/api/v1/monitoring/token-economics"),
-        ("POST", "/api/v1/pricing/simulate"),
-        ("POST", "/api/v1/databricks/connections/{connection_id}/test"),
-        ("POST", "/api/v1/databricks/connections/{connection_id}/discovery/refresh"),
-        ("POST", "/api/v1/finops/ingestion/validate"),
-        ("POST", "/api/v1/finops/ingestion/preview"),
-        ("POST", "/api/v1/finops/optimization-advisor/{decision_id}/action"),
-        ("POST", "/api/v1/finops/anomalies/{anomaly_id}/status"),
-        ("POST", "/api/v1/pricing/refresh"),
-        # live Azure connection (owner-bound sessions; ownership enforced by the session store)
-        ("POST", "/api/v1/azure/connections"),
-        ("POST", "/api/v1/azure/connections/{connection_id}/validate"),
-        ("DELETE", "/api/v1/azure/connections/{connection_id}"),
-        # owner-bound persistent connections
-        ("POST", "/api/v1/connections"),
-        ("POST", "/api/v1/connections/validate"),
-        ("POST", "/api/v1/connections/{connection_id}/validate"),
-        ("PATCH", "/api/v1/connections/{connection_id}"),
-        ("DELETE", "/api/v1/connections/{connection_id}"),
-    }
+    op for op, (_, runtime) in ROUTE_CLASSIFICATION.items() if runtime == "U" and op[0] != "GET"
 )
-
-# Restricted (FinOpsAdmin) operations: everything else that is not GET.
+# Restricted (FinOpsAdmin) operations: every protected non-GET operation not in the user class.
 RESTRICTED_OPERATIONS = frozenset(
-    {
-        ("POST", "/api/v1/configuration"),
-        ("POST", "/api/v1/finops/ingestion/run"),
-        ("POST", "/api/v1/finops/ingestion/approval-token"),
-        ("POST", "/api/v1/ingestion/{connection_id}/runs"),
-        ("POST", "/api/v1/ingestion/runs/{run_id}/retry"),
-    }
+    op for op, (_, runtime) in ROUTE_CLASSIFICATION.items() if runtime == "R"
 )
 
 # Operations an application-only (daemon) token may call: read-only organization status.
@@ -111,8 +88,9 @@ DAEMON_OPERATIONS = frozenset(
 )
 
 ROUTE_MODULES = (
-    "analysis architecture azure_live catalog configuration connections databricks finops health "
-    "ingestion inventory monitoring pricing"
+    "access_requests analysis architecture auth aws azure_live catalog configuration connections "
+    "databricks finops gcp health ingestion inventory microsoft_auth monitoring notifications "
+    "pricing refresh workload_optimization"
 ).split()
 
 
@@ -128,6 +106,7 @@ def policy_settings() -> Settings:
         entra_audience=AUDIENCE,
         entra_allowed_client_ids=[APPROVED_CLIENT_ID],
         dev_auth_enabled=False,
+        connection_store="memory",
     )
 
 
@@ -141,8 +120,19 @@ def app(key_pair: Any) -> FastAPI:
     return build_app(policy_settings(), key_pair[1])
 
 
+def _mock_db() -> Any:
+    db = AsyncMock()
+    result = MagicMock()
+    result.scalars.return_value.first.return_value = None
+    result.scalars.return_value.all.return_value = []
+    result.scalar_one_or_none.return_value = None
+    db.execute.return_value = result
+    db.add = MagicMock()
+    return db
+
+
 def stub_services(app: FastAPI) -> None:
-    """Stub the services behind user operations that have no request body."""
+    """Stub the services/persistence behind user operations that have no request body."""
     stub = MagicMock()
     stub.test_connection = AsyncMock(return_value={})
     stub.get_or_discover_workspace = AsyncMock(return_value={})
@@ -150,10 +140,37 @@ def stub_services(app: FastAPI) -> None:
     app.dependency_overrides[get_billing_service] = lambda: MagicMock()
     app.dependency_overrides[get_finops_service] = lambda: MagicMock()
     app.dependency_overrides[get_pricing_engine] = lambda: MagicMock()
+    repo = InMemoryConnectionRepository()
+    app.dependency_overrides[get_connection_repository] = lambda: repo
+
+    async def fake_db() -> AsyncGenerator[Any, None]:
+        yield _mock_db()
+
+    app.dependency_overrides[get_db_session] = fake_db
 
 
 def concrete(path: str) -> str:
     return re.sub(r"\{[^}]+\}", "x", path)
+
+
+def registered_operations(app: FastAPI) -> set[tuple[str, str]]:
+    """Every HTTP operation actually registered (including routes hidden from OpenAPI)."""
+    from fastapi.routing import _IncludedRouter
+
+    ops: set[tuple[str, str]] = set()
+
+    def add(path: str, methods: set[str]) -> None:
+        for method in set(methods) - {"HEAD", "OPTIONS"}:
+            ops.add((method, path))
+
+    for route in app.routes:
+        if isinstance(route, _IncludedRouter):
+            for ctx in route.effective_route_contexts():
+                if isinstance(ctx.original_route, APIRoute):
+                    add(ctx.path_format or ctx.path, ctx.methods)
+        elif isinstance(route, APIRoute):
+            add(route.path, route.methods)
+    return ops
 
 
 async def operations(client: AsyncClient) -> list[tuple[str, str]]:
@@ -184,24 +201,55 @@ async def find_unauthenticated(app: FastAPI) -> list[tuple[str, str]]:
     return offenders
 
 
+def test_every_registered_route_is_classified(app: FastAPI) -> None:
+    """Deny-by-default review gate: no unclassified, stale or mis-categorized entries."""
+    actual = registered_operations(app)
+    unclassified = sorted(actual - set(ROUTE_CLASSIFICATION))
+    stale = sorted(set(ROUTE_CLASSIFICATION) - actual)
+    assert unclassified == [], f"unreviewed routes (classify them): {unclassified}"
+    assert stale == [], f"stale classification entries: {stale}"
+    for op, (category, runtime) in ROUTE_CLASSIFICATION.items():
+        assert category in CATEGORIES, op
+        assert runtime in {"P", "U", "R"}, op
+        if category in PUBLIC_CATEGORIES:
+            assert runtime == "P", op
+        elif category in USER_CATEGORIES:
+            assert runtime == "U", op
+        elif category == "customer_administrator":
+            assert runtime == "R" and op[0] != "GET", op
+        elif category == "credential_management":
+            assert runtime in {"U", "R"} and op[0] != "GET", op
+        else:  # internal_service_only must not be reachable by users over HTTP
+            raise AssertionError(f"no HTTP route may be internal_service_only: {op}")
+        if op[0] == "GET" and runtime != "P":
+            assert runtime == "U", op  # every protected GET is a user read
+
+
+def test_public_operations_are_exactly_the_reviewed_set() -> None:
+    assert {op for op in PUBLIC_OPERATIONS if op[0] != "GET"} == PUBLIC_NON_GET_OPERATIONS
+    assert ("GET", "/api/v1/auth/microsoft/callback") in PUBLIC_OPERATIONS
+    assert all(path.startswith(("/health", "/api/v1/health", "/api/v1/catalog", "/api/v1/auth"))
+               or path == "/" for _, path in PUBLIC_OPERATIONS)
+
+
 @pytest.mark.asyncio
 async def test_every_operation_requires_authentication_except_public_allow_list(
     app: FastAPI,
 ) -> None:
+    stub_services(app)
     assert await find_unauthenticated(app) == []
 
 
 @pytest.mark.asyncio
 async def test_frozen_classification_covers_every_operation_exactly(app: FastAPI) -> None:
-    """Every non-GET operation is classified user or restricted; no stale or duplicate entries."""
+    """Every non-GET operation is public-login, user or restricted; no stale or duplicates."""
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as client:
         actual = set(await operations(client))
     non_get = {op for op in actual if op[0] != "GET"}
     assert USER_NON_GET_OPERATIONS.isdisjoint(RESTRICTED_OPERATIONS)
-    assert non_get == USER_NON_GET_OPERATIONS | RESTRICTED_OPERATIONS
+    assert non_get == USER_NON_GET_OPERATIONS | RESTRICTED_OPERATIONS | PUBLIC_NON_GET_OPERATIONS
     assert PUBLIC_OPERATIONS <= actual
     assert DAEMON_OPERATIONS <= actual
-    assert not any(method != "GET" for method, _ in PUBLIC_OPERATIONS)
 
 
 @pytest.mark.asyncio
@@ -216,7 +264,7 @@ async def test_non_get_operations_follow_the_user_and_restricted_classification(
         transport=ASGITransport(app=app, raise_app_exceptions=False), base_url="http://t"
     ) as client:
         for method, path in await operations(client):
-            if method == "GET":
+            if method == "GET" or (method, path) in PUBLIC_NON_GET_OPERATIONS:
                 continue
             response = await client.request(method, concrete(path), headers=headers, content="[]")
             if (method, path) in USER_NON_GET_OPERATIONS:
@@ -251,48 +299,33 @@ async def test_daemon_token_is_limited_to_the_designated_endpoints(
             )
 
 
-def test_classification_matches_application_lists() -> None:
-    """The frozen test lists and the application's lists must be changed together."""
-    expected_user = {
-        f"cloud_recommender.api.routes.{module}.{func}"
-        for module, func in [
-            ("analysis", "analyze_requirements"),
-            ("architecture", "generate_architecture"),
-            ("finops", "simulate_scenario"),
-            ("inventory", "analyze_azure_subscription"),
-            ("inventory", "analyze_gcp_project"),
-            ("inventory", "compare_multi_cloud"),
-            ("monitoring", "get_monitoring_overview"),
-            ("monitoring", "get_resource_monitoring_detail"),
-            ("monitoring", "search_monitoring_logs"),
-            ("monitoring", "get_token_economics"),
-            ("pricing", "simulate_costs"),
-            ("databricks", "test_databricks_connection"),
-            ("databricks", "refresh_workspace_discovery"),
-            ("finops", "validate_ingestion"),
-            ("finops", "preview_ingestion"),
-            ("finops", "record_decision_action"),
-            ("finops", "update_finops_anomaly_status"),
-            ("pricing", "refresh_prices"),
-            ("azure_live", "connect_azure"),
-            ("azure_live", "validate_azure_connection"),
-            ("azure_live", "disconnect_azure"),
-            ("connections", "create_connection"),
-            ("connections", "validate_connection"),
-            ("connections", "validate_owned_connection"),
-            ("connections", "update_connection"),
-            ("connections", "delete_connection"),
-        ]
-    }
-    expected_daemon = {
-        f"cloud_recommender.api.routes.{module}.{func}"
-        for module, func in [
-            ("databricks", "list_databricks_connections"),
-            ("databricks", "get_workspace_health"),
-            ("finops", "get_ingestion_status"),
-            ("finops", "get_ingestion_runs"),
-        ]
-    }
+def _endpoint_index(app: FastAPI) -> dict[tuple[str, str], str]:
+    from fastapi.routing import _IncludedRouter
+
+    index: dict[tuple[str, str], str] = {}
+    for route in app.routes:
+        contexts = (
+            [
+                (c.path_format or c.path, c.methods, c.original_route.endpoint)
+                for c in route.effective_route_contexts()
+                if isinstance(c.original_route, APIRoute)
+            ]
+            if isinstance(route, _IncludedRouter)
+            else [(route.path, route.methods, route.endpoint)]
+            if isinstance(route, APIRoute)
+            else []
+        )
+        for path, methods, endpoint in contexts:
+            for method in set(methods) - {"HEAD", "OPTIONS"}:
+                index[(method, path)] = f"{endpoint.__module__}.{endpoint.__qualname__}"
+    return index
+
+
+def test_classification_matches_application_lists(app: FastAPI) -> None:
+    """The reviewed classification and the application's lists must be changed together."""
+    index = _endpoint_index(app)
+    expected_user = {index[op] for op in USER_NON_GET_OPERATIONS}
+    expected_daemon = {index[op] for op in DAEMON_OPERATIONS}
     assert expected_user == set(USER_NON_GET_ENDPOINTS)
     assert expected_daemon == set(DAEMON_ALLOWED_ENDPOINTS)
 
@@ -302,11 +335,13 @@ def test_allow_list_entries_refer_to_real_endpoints_with_the_right_methods() -> 
     real: dict[str, set[str]] = {}
     for module_name in ROUTE_MODULES:
         module = importlib.import_module(f"cloud_recommender.api.routes.{module_name}")
-        for route in module.router.routes:
-            methods = getattr(route, "methods", None) or set()
-            endpoint = getattr(route, "endpoint", None)
-            if endpoint is not None:
-                real[f"{endpoint.__module__}.{endpoint.__qualname__}"] = set(methods)
+        for router_name in ("router", "callback_router"):
+            router = getattr(module, router_name, None)
+            for route in getattr(router, "routes", []):
+                methods = getattr(route, "methods", None) or set()
+                endpoint = getattr(route, "endpoint", None)
+                if endpoint is not None:
+                    real[f"{endpoint.__module__}.{endpoint.__qualname__}"] = set(methods)
     for entry in USER_NON_GET_ENDPOINTS:
         assert entry in real, f"stale user-list entry: {entry}"
         assert real[entry] - {"GET", "HEAD", "OPTIONS"}, f"GET-only user-list entry: {entry}"
@@ -328,6 +363,10 @@ async def test_sweep_detects_a_newly_added_unprotected_route(key_pair: Any) -> N
     app.include_router(rogue)
     app.openapi_schema = None  # recompute OpenAPI so the new route is visible
     assert ("POST", "/api/v1/zz-new-unprotected") in await find_unauthenticated(app)
+    # ...and the classification gate rejects it as unreviewed.
+    assert ("POST", "/api/v1/zz-new-unprotected") in registered_operations(app) - set(
+        ROUTE_CLASSIFICATION
+    )
 
 
 @pytest.mark.asyncio

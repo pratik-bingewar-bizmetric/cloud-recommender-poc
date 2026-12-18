@@ -1,0 +1,419 @@
+{
+  "phase": "05.8-H.1 Decision 4",
+  "run_at": "2026-12-17T15:56:57.654Z",
+  "duration_s": 375,
+  "database": "finops_h1_e2e_077ef972",
+  "alembic_head": "2026_12_17_0031",
+  "passed": 42,
+  "failed": 1,
+  "provider_calls": {
+    "h1-tenant-a": 14,
+    "h1-tenant-b": 6
+  },
+  "results": [
+    {
+      "scenario": "setup",
+      "name": "tenant A and B refresh settings saved through the API",
+      "ok": true,
+      "detail": "A=200 B=200"
+    },
+    {
+      "scenario": "S1 two tenants",
+      "name": "tenant A provider calls on its 20s schedule",
+      "ok": true,
+      "detail": "calls=5 gaps_s=[21,20,20,20]"
+    },
+    {
+      "scenario": "S1 two tenants",
+      "name": "tenant B provider calls on its independent 45s schedule",
+      "ok": true,
+      "detail": "calls=2 gaps_s=[47]"
+    },
+    {
+      "scenario": "S1 two tenants",
+      "name": "every call used the tenant's own connection (no cross-tenant work)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "scenario": "S3 heartbeats",
+      "name": "frontend uses the tenant heartbeat cadence (10s)",
+      "ok": true,
+      "detail": "{\"version\":7,\"state\":\"ACTIVE\",\"active\":1,\"sse\":true,\"hbOk\":true,\"hbSeconds\":10}"
+    },
+    {
+      "scenario": "S3 heartbeats",
+      "name": "visible tab heartbeats ~every 10s, all accepted",
+      "ok": true,
+      "detail": "n=9 gaps_s=[10,10,10,10,10,10,10,10]"
+    },
+    {
+      "scenario": "S3 heartbeats",
+      "name": "server lease is live and renewed (expires ~30s after last visible heartbeat)",
+      "ok": true,
+      "detail": "A=1 B=1"
+    },
+    {
+      "scenario": "S9 live UI",
+      "name": "worker publications reach the open tab without reload (<=5s target)",
+      "ok": true,
+      "detail": "latency_s=[0.9,0.4,4.9,4.4,4.2] no_reload=true"
+    },
+    {
+      "scenario": "S10 SSE",
+      "name": "SSE stream connected for the tenant",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "scenario": "S10 SSE",
+      "name": "worker->API SSE bridge absent; version-poll fallback delivered every publication (honest)",
+      "ok": true,
+      "detail": "worker_frames=0"
+    },
+    {
+      "scenario": "S2 users/tabs",
+      "name": "three independent leases for tenant A (2 tabs alice + adam)",
+      "ok": true,
+      "detail": "A=3"
+    },
+    {
+      "scenario": "S2 users/tabs",
+      "name": "one fetch per due scope regardless of tab/user count",
+      "ok": true,
+      "detail": "calls_in_45s=2 (3 visible tabs)"
+    },
+    {
+      "scenario": "no duplicates",
+      "name": "no duplicate job rows per scope",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "scenario": "no duplicates",
+      "name": "each claimed job generation executed exactly once",
+      "ok": true,
+      "detail": "calls=12"
+    },
+    {
+      "scenario": "S8 manual refresh",
+      "name": "page Refresh button -> /refresh/trigger 200",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "scenario": "S8 manual refresh",
+      "name": "manual refresh recorded for the page scope only (2 sources)",
+      "ok": true,
+      "detail": "new MANUAL_PAGE rows=2"
+    },
+    {
+      "scenario": "S8 manual refresh",
+      "name": "manual refresh enqueued no provider job and left the schedule unchanged",
+      "ok": true,
+      "detail": "requested_generation 8->9; calls_since_click=1 (scheduled)"
+    },
+    {
+      "scenario": "S9 live UI",
+      "name": "other user's tab (adam) sees the new version without reload",
+      "ok": true,
+      "detail": "latency_ms=10672"
+    },
+    {
+      "scenario": "S10 SSE",
+      "name": "API-process manual publication delivered over SSE to tenant A",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "scenario": "cross-tenant",
+      "name": "tenant B received no tenant A events and its version did not move",
+      "ok": true,
+      "detail": "B frames=1 B version 6->6"
+    },
+    {
+      "scenario": "authorization",
+      "name": "FinOpsViewer users can register presence and refresh manually",
+      "ok": false,
+      "detail": "heartbeat statuses=[401,200] trigger=403"
+    },
+    {
+      "scenario": "S12 logout",
+      "name": "heartbeats after sign-out are rejected (401)",
+      "ok": true,
+      "detail": "statuses=[401,401]"
+    },
+    {
+      "scenario": "S12 logout",
+      "name": "revoked session cookie replay is rejected",
+      "ok": true,
+      "detail": "status=401"
+    },
+    {
+      "scenario": "S12 logout",
+      "name": "signed-out user's lease ends (remaining users unaffected)",
+      "ok": true,
+      "detail": "A leases right after sign-out=3; lease gone after 22s"
+    },
+    {
+      "scenario": "S12 logout",
+      "name": "explicit presence logout removes that tab's lease immediately",
+      "ok": true,
+      "detail": "status=200 remaining=1 in 441ms"
+    },
+    {
+      "scenario": "S12 logout",
+      "name": "remaining authorized user (alice tab1) keeps tenant A refreshing",
+      "ok": true,
+      "detail": "A calls since logout=1"
+    },
+    {
+      "scenario": "S4 last tab",
+      "name": "closing the last tab ends tenant A presence",
+      "ok": true,
+      "detail": "after 10123ms (pagehide closing heartbeat)"
+    },
+    {
+      "scenario": "S6 hidden",
+      "name": "hidden tab lease expires after the hidden grace (10s)",
+      "ok": true,
+      "detail": "expired after 9.8s"
+    },
+    {
+      "scenario": "S4 last tab",
+      "name": "zero new scheduled provider calls for tenant A after inactivity (60s+)",
+      "ok": true,
+      "detail": "calls=0"
+    },
+    {
+      "scenario": "S6 hidden",
+      "name": "zero new scheduled provider calls for tenant B after hidden expiry",
+      "ok": true,
+      "detail": "calls=0"
+    },
+    {
+      "scenario": "S5 queued work",
+      "name": "previously queued jobs are not executed while inactive",
+      "ok": true,
+      "detail": "A=QUEUED/attempts 1 B=QUEUED/attempts 1"
+    },
+    {
+      "scenario": "S6 hidden",
+      "name": "hidden tab sends only its one 'hidden' heartbeat and pauses version polling",
+      "ok": true,
+      "detail": "polls=0 visible_heartbeats=0 hidden_heartbeats=1"
+    },
+    {
+      "scenario": "S14 worker restart",
+      "name": "no stale presence revival after restart (no calls for inactive tenants)",
+      "ok": true,
+      "detail": "A=0 B=0"
+    },
+    {
+      "scenario": "S14 worker restart",
+      "name": "crashed worker's expired lease is reclaimed and parked (not executed) while inactive",
+      "ok": true,
+      "detail": "status=QUEUED owner=null attempts=1"
+    },
+    {
+      "scenario": "S7 login catch-up",
+      "name": "one incremental catch-up provider call on return (two users logging in together)",
+      "ok": true,
+      "detail": "calls_in_15s=1; first after 7.1s"
+    },
+    {
+      "scenario": "S7 login catch-up",
+      "name": "LOGIN catch-up recorded once per source (coalesced across users)",
+      "ok": true,
+      "detail": "new LOGIN rows=3 (3 sources)"
+    },
+    {
+      "scenario": "S7 login catch-up",
+      "name": "the parked queued job was the one executed (no new duplicate row)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "scenario": "S7 login catch-up",
+      "name": "tenant B stays paused while A returns",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "scenario": "S6 hidden",
+      "name": "returning to the hidden tab restores presence and triggers one catch-up for B",
+      "ok": true,
+      "detail": "after 1.3s"
+    },
+    {
+      "scenario": "S10 SSE",
+      "name": "SSE reconnects after API restart",
+      "ok": true,
+      "detail": "after 11s"
+    },
+    {
+      "scenario": "S10 SSE",
+      "name": "version reconciled after reconnect; next worker publication visible via fallback",
+      "ok": true,
+      "detail": "{\"v\":18,\"dbv\":18} no_reload=true loads=1"
+    },
+    {
+      "scenario": "no duplicates",
+      "name": "end of run: no duplicate job rows and no double-executed generation",
+      "ok": true,
+      "detail": "total calls=20"
+    },
+    {
+      "scenario": "isolation",
+      "name": "browser issued no request outside the isolated origin (no dev API, no internet)",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "notes": [
+    "SSE: 0 worker-originated data_published frames reached the API SSE stream during 5 worker publications; the in-memory broadcast runs in the worker process, so delivery relied on the 5s /refresh/version poll fallback.",
+    "Sign-out does not call /refresh/presence/logout (app/page.tsx handleSignOut never calls logoutPresence); the signed-out tab's lease survived until presence timeout."
+  ],
+  "provider_call_log": [
+    {
+      "ts": "2026-12-17T15:57:14.492083+00:00",
+      "tenant_id": "h1-tenant-a",
+      "stream": "ai_metrics",
+      "claimed_generation": 1,
+      "worker_pid": 26172
+    },
+    {
+      "ts": "2026-12-17T15:57:14.601409+00:00",
+      "tenant_id": "h1-tenant-b",
+      "stream": "ai_metrics",
+      "claimed_generation": 1,
+      "worker_pid": 26172
+    },
+    {
+      "ts": "2026-12-17T15:57:35.013353+00:00",
+      "tenant_id": "h1-tenant-a",
+      "stream": "ai_metrics",
+      "claimed_generation": 2,
+      "worker_pid": 26172
+    },
+    {
+      "ts": "2026-12-17T15:57:55.378266+00:00",
+      "tenant_id": "h1-tenant-a",
+      "stream": "ai_metrics",
+      "claimed_generation": 3,
+      "worker_pid": 26172
+    },
+    {
+      "ts": "2026-12-17T15:58:01.550552+00:00",
+      "tenant_id": "h1-tenant-b",
+      "stream": "ai_metrics",
+      "claimed_generation": 2,
+      "worker_pid": 26172
+    },
+    {
+      "ts": "2026-12-17T15:58:15.830137+00:00",
+      "tenant_id": "h1-tenant-a",
+      "stream": "ai_metrics",
+      "claimed_generation": 4,
+      "worker_pid": 26172
+    },
+    {
+      "ts": "2026-12-17T15:58:36.164349+00:00",
+      "tenant_id": "h1-tenant-a",
+      "stream": "ai_metrics",
+      "claimed_generation": 5,
+      "worker_pid": 26172
+    },
+    {
+      "ts": "2026-12-17T15:58:48.401418+00:00",
+      "tenant_id": "h1-tenant-b",
+      "stream": "ai_metrics",
+      "claimed_generation": 3,
+      "worker_pid": 26172
+    },
+    {
+      "ts": "2026-12-17T15:58:56.617054+00:00",
+      "tenant_id": "h1-tenant-a",
+      "stream": "ai_metrics",
+      "claimed_generation": 6,
+      "worker_pid": 26172
+    },
+    {
+      "ts": "2026-12-17T15:59:17.213279+00:00",
+      "tenant_id": "h1-tenant-a",
+      "stream": "ai_metrics",
+      "claimed_generation": 7,
+      "worker_pid": 26172
+    },
+    {
+      "ts": "2026-12-17T15:59:33.520879+00:00",
+      "tenant_id": "h1-tenant-b",
+      "stream": "ai_metrics",
+      "claimed_generation": 4,
+      "worker_pid": 26172
+    },
+    {
+      "ts": "2026-12-17T15:59:37.646004+00:00",
+      "tenant_id": "h1-tenant-a",
+      "stream": "ai_metrics",
+      "claimed_generation": 8,
+      "worker_pid": 26172
+    },
+    {
+      "ts": "2026-12-17T15:59:57.984601+00:00",
+      "tenant_id": "h1-tenant-a",
+      "stream": "ai_metrics",
+      "claimed_generation": 9,
+      "worker_pid": 26172
+    },
+    {
+      "ts": "2026-12-17T16:00:18.318020+00:00",
+      "tenant_id": "h1-tenant-a",
+      "stream": "ai_metrics",
+      "claimed_generation": 10,
+      "worker_pid": 26172
+    },
+    {
+      "ts": "2026-12-17T16:00:20.384347+00:00",
+      "tenant_id": "h1-tenant-b",
+      "stream": "ai_metrics",
+      "claimed_generation": 5,
+      "worker_pid": 26172
+    },
+    {
+      "ts": "2026-12-17T16:00:38.755392+00:00",
+      "tenant_id": "h1-tenant-a",
+      "stream": "ai_metrics",
+      "claimed_generation": 11,
+      "worker_pid": 26172
+    },
+    {
+      "ts": "2026-12-17T16:02:27.266108+00:00",
+      "tenant_id": "h1-tenant-a",
+      "stream": "ai_metrics",
+      "claimed_generation": 50,
+      "worker_pid": 10908
+    },
+    {
+      "ts": "2026-12-17T16:02:41.698486+00:00",
+      "tenant_id": "h1-tenant-b",
+      "stream": "ai_metrics",
+      "claimed_generation": 53,
+      "worker_pid": 10908
+    },
+    {
+      "ts": "2026-12-17T16:02:47.803324+00:00",
+      "tenant_id": "h1-tenant-a",
+      "stream": "ai_metrics",
+      "claimed_generation": 51,
+      "worker_pid": 10908
+    },
+    {
+      "ts": "2026-12-17T16:03:08.111232+00:00",
+      "tenant_id": "h1-tenant-a",
+      "stream": "ai_metrics",
+      "claimed_generation": 52,
+      "worker_pid": 10908
+    }
+  ]
+}

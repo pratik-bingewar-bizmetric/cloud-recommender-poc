@@ -239,19 +239,22 @@ class AwsInventoryService:
     async def list_accounts(self) -> list[CloudScopeSummary]:
         """List accessible AWS accounts via configured identity or return reference benchmark account if demo fixtures allowed."""
         try:
-            parsed = self.connectivity_service.auth_service.parse_profile_credentials("finops-dev")
-            acct = parsed.get("account_id")
-            if acct:
-                return [
-                    CloudScopeSummary(
-                        provider=CloudProvider.AWS,
-                        scope_id=acct,
-                        display_name=f"AWS Account ({acct})",
-                        state="Enabled",
-                        data_source="live_authenticated",
-                        tenant_or_org_id="aws-global",
-                    )
-                ]
+            env_profile = os.environ.get("AWS_PROFILE", "").strip()
+            app_env = os.environ.get("APP_ENV", "development").strip().lower()
+            if env_profile and app_env in ("development", "testing"):
+                parsed = self.connectivity_service.auth_service.parse_profile_credentials(env_profile)
+                acct = parsed.get("account_id")
+                if acct:
+                    return [
+                        CloudScopeSummary(
+                            provider=CloudProvider.AWS,
+                            scope_id=acct,
+                            display_name=f"AWS Account ({acct})",
+                            state="Enabled",
+                            data_source="live_authenticated",
+                            tenant_or_org_id="aws-global",
+                        )
+                    ]
         except Exception:
             pass
 

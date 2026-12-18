@@ -27,7 +27,14 @@ if config.config_file_name is not None:
 settings = get_settings()
 existing_url = config.get_main_option("sqlalchemy.url")
 if not existing_url or "driver://user:pass@localhost/dbname" in existing_url:
-    config.set_main_option("sqlalchemy.url", settings.database_url.replace("%", "%%"))
+    # Migrations run as the administrator identity (MIGRATION_DATABASE_URL); the API/worker
+    # DATABASE_URL is a restricted runtime login that cannot (and must not) alter the schema.
+    _admin_url = (
+        settings.migration_database_url.get_secret_value()
+        if settings.migration_database_url
+        else settings.database_url
+    )
+    config.set_main_option("sqlalchemy.url", _admin_url.replace("%", "%%"))
 
 
 # Target metadata for autogenerate support

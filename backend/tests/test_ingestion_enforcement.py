@@ -462,7 +462,8 @@ async def test_aws_provider_ingestor_honest_unsupported() -> None:
     results = await ingestor.ingest_scope(scope)
     assert len(results) == 1
     assert results[0].status == ResourceIngestionStatus.SKIPPED
-    assert "AWS provider is not configured" in (results[0].error_message or "")
+    # Honest unsupported: AWS billing ingestion is explicitly DEFERRED (no fabricated data).
+    assert "DEFERRED" in (results[0].error_message or "")
 
 
 @pytest.mark.asyncio

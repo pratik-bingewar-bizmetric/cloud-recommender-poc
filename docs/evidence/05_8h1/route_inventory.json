@@ -1,0 +1,2448 @@
+{
+ "generated_from": "cloud_recommender.main.create_app() (app_env=testing, entra_auth_enabled=true); classification from backend/tests/route_authorization_classification.py",
+ "generated_on": "2026-12-17",
+ "runtime_class_legend": {
+  "P": "public (no router policy)",
+  "U": "any authenticated user token",
+  "R": "FinOpsAdmin role required"
+ },
+ "total_operations": 242,
+ "counts_by_category": {
+  "authenticated_application": 15,
+  "credential_management": 25,
+  "customer_administrator": 45,
+  "minimal_health": 5,
+  "oauth_callback": 1,
+  "public_auth_initiation": 3,
+  "public_reference": 3,
+  "tenant_scoped_resource": 145
+ },
+ "counts_by_runtime_class": {
+  "P": 12,
+  "R": 53,
+  "U": 177
+ },
+ "daemon_allowed_operations": 4,
+ "routes": [
+  {
+   "method": "GET",
+   "path": "/health",
+   "endpoint": "cloud_recommender.api.routes.health.liveness",
+   "in_openapi": true,
+   "auth_dependency": "none",
+   "runtime_class": "P",
+   "category": "minimal_health",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/health/ready",
+   "endpoint": "cloud_recommender.api.routes.health.readiness",
+   "in_openapi": true,
+   "auth_dependency": "none",
+   "runtime_class": "P",
+   "category": "minimal_health",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/health",
+   "endpoint": "cloud_recommender.api.routes.health.liveness",
+   "in_openapi": true,
+   "auth_dependency": "none",
+   "runtime_class": "P",
+   "category": "minimal_health",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/health/ready",
+   "endpoint": "cloud_recommender.api.routes.health.readiness",
+   "in_openapi": true,
+   "auth_dependency": "none",
+   "runtime_class": "P",
+   "category": "minimal_health",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/catalog/services",
+   "endpoint": "cloud_recommender.api.routes.catalog.list_services",
+   "in_openapi": true,
+   "auth_dependency": "none",
+   "runtime_class": "P",
+   "category": "public_reference",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/catalog/services/{provider}/{service_id}",
+   "endpoint": "cloud_recommender.api.routes.catalog.get_provider_service",
+   "in_openapi": true,
+   "auth_dependency": "none",
+   "runtime_class": "P",
+   "category": "public_reference",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/catalog/services/{service_id}",
+   "endpoint": "cloud_recommender.api.routes.catalog.get_service",
+   "in_openapi": true,
+   "auth_dependency": "none",
+   "runtime_class": "P",
+   "category": "public_reference",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/auth/connect",
+   "endpoint": "cloud_recommender.api.routes.auth.connect",
+   "in_openapi": true,
+   "auth_dependency": "none",
+   "runtime_class": "P",
+   "category": "public_auth_initiation",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/auth/session",
+   "endpoint": "cloud_recommender.api.routes.auth.get_session",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "authenticated_application",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/auth/logout",
+   "endpoint": "cloud_recommender.api.routes.auth.logout",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "authenticated_application",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/auth/login",
+   "endpoint": "cloud_recommender.api.routes.auth.app_login",
+   "in_openapi": true,
+   "auth_dependency": "none",
+   "runtime_class": "P",
+   "category": "public_auth_initiation",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/auth/me",
+   "endpoint": "cloud_recommender.api.routes.auth.app_me",
+   "in_openapi": true,
+   "auth_dependency": "none",
+   "runtime_class": "P",
+   "category": "public_auth_initiation",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/auth/users",
+   "endpoint": "cloud_recommender.api.routes.auth.provision_user",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "R",
+   "category": "customer_administrator",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/auth/bootstrap",
+   "endpoint": "cloud_recommender.api.routes.auth.bootstrap_admin_check",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "R",
+   "category": "customer_administrator",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/connections",
+   "endpoint": "cloud_recommender.api.routes.connections.list_connections",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/connections",
+   "endpoint": "cloud_recommender.api.routes.connections.create_connection",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "credential_management",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/connections/validate",
+   "endpoint": "cloud_recommender.api.routes.connections.validate_connection",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "credential_management",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/connections/{connection_id}",
+   "endpoint": "cloud_recommender.api.routes.connections.get_connection",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/connections/{connection_id}/validate",
+   "endpoint": "cloud_recommender.api.routes.connections.validate_owned_connection",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "credential_management",
+   "daemon_allowed": false
+  },
+  {
+   "method": "PATCH",
+   "path": "/api/v1/connections/{connection_id}",
+   "endpoint": "cloud_recommender.api.routes.connections.update_connection",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "credential_management",
+   "daemon_allowed": false
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/v1/connections/{connection_id}",
+   "endpoint": "cloud_recommender.api.routes.connections.delete_connection",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "credential_management",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/connections/{connection_id}/disconnect",
+   "endpoint": "cloud_recommender.api.routes.connections.disconnect_connection",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "R",
+   "category": "credential_management",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/connections/{connection_id}/renew",
+   "endpoint": "cloud_recommender.api.routes.connections.renew_connection_credentials",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "R",
+   "category": "credential_management",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/connections/migrate-demo-ownership",
+   "endpoint": "cloud_recommender.api.routes.connections.migrate_demo_records_ownership",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "R",
+   "category": "customer_administrator",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/connections/aws/bootstrap-status",
+   "endpoint": "cloud_recommender.api.routes.connections.get_aws_bootstrap_status",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/connections/aws/test",
+   "endpoint": "cloud_recommender.api.routes.connections.test_aws_connection_c1",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "R",
+   "category": "credential_management",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/connections/aws/external-id",
+   "endpoint": "cloud_recommender.api.routes.connections.generate_aws_external_id",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "R",
+   "category": "credential_management",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/connections/{connection_id}/rotate",
+   "endpoint": "cloud_recommender.api.routes.connections.rotate_connection_credentials",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "R",
+   "category": "credential_management",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/connections/{connection_id}/disable",
+   "endpoint": "cloud_recommender.api.routes.connections.disable_connection",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "R",
+   "category": "customer_administrator",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/connections/{connection_id}/enable",
+   "endpoint": "cloud_recommender.api.routes.connections.enable_connection",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "R",
+   "category": "customer_administrator",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/connections/{connection_id}/archive",
+   "endpoint": "cloud_recommender.api.routes.connections.archive_connection",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "R",
+   "category": "customer_administrator",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/configuration/scopes/discover",
+   "endpoint": "cloud_recommender.api.routes.configuration.discover_scopes",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/configuration/{connection_id}",
+   "endpoint": "cloud_recommender.api.routes.configuration.get_configuration",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/configuration",
+   "endpoint": "cloud_recommender.api.routes.configuration.save_configuration",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "R",
+   "category": "customer_administrator",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/configuration/{connection_id}/selected",
+   "endpoint": "cloud_recommender.api.routes.configuration.get_effective_selection",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/configuration/{connection_id}/workspaces",
+   "endpoint": "cloud_recommender.api.routes.configuration.get_selected_workspaces",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/configuration/{connection_id}/status",
+   "endpoint": "cloud_recommender.api.routes.configuration.get_configuration_status",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/ingestion/{connection_id}/readiness",
+   "endpoint": "cloud_recommender.api.routes.ingestion.check_readiness",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/ingestion/{connection_id}/runs",
+   "endpoint": "cloud_recommender.api.routes.ingestion.trigger_run",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "R",
+   "category": "customer_administrator",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/ingestion/{connection_id}/runs",
+   "endpoint": "cloud_recommender.api.routes.ingestion.list_runs",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/ingestion/runs/{run_id}",
+   "endpoint": "cloud_recommender.api.routes.ingestion.get_run_details",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/ingestion/runs/{run_id}/retry",
+   "endpoint": "cloud_recommender.api.routes.ingestion.retry_run",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "R",
+   "category": "customer_administrator",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/databricks/connections",
+   "endpoint": "cloud_recommender.api.routes.databricks.list_databricks_connections",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": true
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/databricks/connections/test",
+   "endpoint": "cloud_recommender.api.routes.databricks.test_databricks_connection_payload",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "R",
+   "category": "credential_management",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/databricks/connections",
+   "endpoint": "cloud_recommender.api.routes.databricks.save_databricks_connection",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "R",
+   "category": "credential_management",
+   "daemon_allowed": false
+  },
+  {
+   "method": "PUT",
+   "path": "/api/v1/databricks/connections/{connection_id}/credentials",
+   "endpoint": "cloud_recommender.api.routes.databricks.update_databricks_credentials",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "R",
+   "category": "credential_management",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/databricks/connections/{connection_id}",
+   "endpoint": "cloud_recommender.api.routes.databricks.get_databricks_connection",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/databricks/connections/{connection_id}/test",
+   "endpoint": "cloud_recommender.api.routes.databricks.test_databricks_connection",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "credential_management",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/databricks/connections/{connection_id}/discovery",
+   "endpoint": "cloud_recommender.api.routes.databricks.get_workspace_discovery",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/databricks/connections/{connection_id}/discovery/refresh",
+   "endpoint": "cloud_recommender.api.routes.databricks.refresh_workspace_discovery",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/databricks/connections/{connection_id}/health",
+   "endpoint": "cloud_recommender.api.routes.databricks.get_workspace_health",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": true
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/databricks/connections/{connection_id}/categories/{category}",
+   "endpoint": "cloud_recommender.api.routes.databricks.get_workspace_category_resources",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/databricks/connections/{connection_id}/unity-catalog",
+   "endpoint": "cloud_recommender.api.routes.databricks.get_workspace_unity_catalog",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/databricks/connections/{connection_id}/system-tables",
+   "endpoint": "cloud_recommender.api.routes.databricks.get_workspace_system_tables",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/databricks/connections/{connection_id}/system-tables/verification-plan",
+   "endpoint": "cloud_recommender.api.routes.databricks.get_system_tables_verification_plan",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/databricks/connections/{connection_id}/query-history",
+   "endpoint": "cloud_recommender.api.routes.databricks.get_workspace_query_history",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/databricks/connections/{connection_id}/jobs-intelligence",
+   "endpoint": "cloud_recommender.api.routes.databricks.get_workspace_jobs_intelligence",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/databricks/connections/{connection_id}/jobs-intelligence/refresh",
+   "endpoint": "cloud_recommender.api.routes.databricks.refresh_workspace_jobs_intelligence",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "R",
+   "category": "customer_administrator",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/databricks/connections/{connection_id}/jobs/{job_id}",
+   "endpoint": "cloud_recommender.api.routes.databricks.get_workspace_job_detail",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/databricks/connections/{connection_id}/jobs/{job_id}/runs/{run_id}",
+   "endpoint": "cloud_recommender.api.routes.databricks.get_workspace_job_run_detail",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/databricks/connections/{connection_id}/source-intelligence",
+   "endpoint": "cloud_recommender.api.routes.databricks.get_workspace_source_intelligence",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/databricks/connections/{connection_id}/source-intelligence/refresh",
+   "endpoint": "cloud_recommender.api.routes.databricks.refresh_workspace_source_intelligence",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "R",
+   "category": "customer_administrator",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/databricks/connections/{connection_id}/jobs/{job_id}/source",
+   "endpoint": "cloud_recommender.api.routes.databricks.get_workspace_job_source",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/databricks/connections/{connection_id}/source-intelligence/findings",
+   "endpoint": "cloud_recommender.api.routes.databricks.list_workspace_source_findings",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/databricks/connections/{connection_id}/compute-performance",
+   "endpoint": "cloud_recommender.api.routes.databricks.get_workspace_compute_performance",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/databricks/connections/{connection_id}/compute-performance/refresh",
+   "endpoint": "cloud_recommender.api.routes.databricks.refresh_workspace_compute_performance",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "R",
+   "category": "customer_administrator",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/databricks/connections/{connection_id}/cost-analysis",
+   "endpoint": "cloud_recommender.api.routes.databricks.get_workspace_cost_analysis",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/databricks/connections/{connection_id}/cost-analysis/refresh",
+   "endpoint": "cloud_recommender.api.routes.databricks.refresh_workspace_cost_analysis",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "R",
+   "category": "customer_administrator",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/databricks/connections/{connection_id}/optimization-recommendations",
+   "endpoint": "cloud_recommender.api.routes.databricks.get_workspace_optimization_recommendations",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/databricks/connections/{connection_id}/optimization-recommendations/generate",
+   "endpoint": "cloud_recommender.api.routes.databricks.generate_workspace_optimization_recommendations",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "R",
+   "category": "customer_administrator",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/databricks/connections/{connection_id}/optimization-recommendations/enrich",
+   "endpoint": "cloud_recommender.api.routes.databricks.enrich_workspace_optimization_recommendations",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "R",
+   "category": "customer_administrator",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/databricks/connections/{connection_id}/optimization-roadmap",
+   "endpoint": "cloud_recommender.api.routes.databricks.get_workspace_optimization_roadmap",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/databricks/connections/{connection_id}/jobs/{job_id}/optimize",
+   "endpoint": "cloud_recommender.api.routes.databricks.optimize_single_databricks_job",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "R",
+   "category": "customer_administrator",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/finops/overview",
+   "endpoint": "cloud_recommender.api.routes.finops.get_overview",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/finops/cost-explorer",
+   "endpoint": "cloud_recommender.api.routes.finops.get_cost_explorer",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/finops/query-history",
+   "endpoint": "cloud_recommender.api.routes.finops.get_query_history",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/finops/system-tables",
+   "endpoint": "cloud_recommender.api.routes.finops.get_system_tables",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/finops/cost-explorer/csv",
+   "endpoint": "cloud_recommender.api.routes.finops.export_cost_explorer_csv",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/finops/cost-allocation",
+   "endpoint": "cloud_recommender.api.routes.finops.get_cost_allocation",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/finops/compute-warehouses",
+   "endpoint": "cloud_recommender.api.routes.finops.get_compute_warehouses",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/finops/ai-economics",
+   "endpoint": "cloud_recommender.api.routes.finops.get_ai_economics",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/finops/data-storage",
+   "endpoint": "cloud_recommender.api.routes.finops.get_data_storage",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/finops/network-cloud",
+   "endpoint": "cloud_recommender.api.routes.finops.get_network_cloud",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/finops/optimization-advisor",
+   "endpoint": "cloud_recommender.api.routes.finops.get_optimization_advisor",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/finops/optimization-advisor/{decision_id}/action",
+   "endpoint": "cloud_recommender.api.routes.finops.record_decision_action",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/finops/forecast-budgets",
+   "endpoint": "cloud_recommender.api.routes.finops.get_forecast_budgets",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/finops/forecast-budgets/simulate",
+   "endpoint": "cloud_recommender.api.routes.finops.simulate_scenario",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "authenticated_application",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/finops/anomaly-detection",
+   "endpoint": "cloud_recommender.api.routes.finops.get_anomaly_detection",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/finops/anomalies/{anomaly_id}/status",
+   "endpoint": "cloud_recommender.api.routes.finops.update_finops_anomaly_status",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/finops/governance-policies",
+   "endpoint": "cloud_recommender.api.routes.finops.get_governance_policies",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/finops/showback-chargeback",
+   "endpoint": "cloud_recommender.api.routes.finops.get_showback_chargeback",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/finops/workload-economics",
+   "endpoint": "cloud_recommender.api.routes.finops.get_workload_economics",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/finops/reports-audit",
+   "endpoint": "cloud_recommender.api.routes.finops.get_reports_audit",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/finops/settings-integrations",
+   "endpoint": "cloud_recommender.api.routes.finops.get_settings_integrations",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/finops/kpis/{metric_id}",
+   "endpoint": "cloud_recommender.api.routes.finops.get_canonical_kpi",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/finops/ai-analysis/{module_id}",
+   "endpoint": "cloud_recommender.api.routes.finops.get_finops_ai_analysis",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/finops/ingestion/status",
+   "endpoint": "cloud_recommender.api.routes.finops.get_ingestion_status",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": true
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/finops/ingestion/runs",
+   "endpoint": "cloud_recommender.api.routes.finops.get_ingestion_runs",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": true
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/finops/ingestion/validate",
+   "endpoint": "cloud_recommender.api.routes.finops.validate_ingestion",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "authenticated_application",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/finops/ingestion/preview",
+   "endpoint": "cloud_recommender.api.routes.finops.preview_ingestion",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "authenticated_application",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/finops/ingestion/run",
+   "endpoint": "cloud_recommender.api.routes.finops.execute_ingestion_run",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "R",
+   "category": "customer_administrator",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/finops/ingestion/approval-token",
+   "endpoint": "cloud_recommender.api.routes.finops.issue_approval_token",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "R",
+   "category": "customer_administrator",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/finops/ingestion/approve-and-run",
+   "endpoint": "cloud_recommender.api.routes.finops.approve_and_run_ingestion",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "R",
+   "category": "customer_administrator",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/finops/billing/summary",
+   "endpoint": "cloud_recommender.api.routes.finops.get_billing_summary",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/finops/billing/usage",
+   "endpoint": "cloud_recommender.api.routes.finops.get_billing_usage",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/finops/billing/pricing",
+   "endpoint": "cloud_recommender.api.routes.finops.get_billing_pricing",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/finops/billing/reconciliation",
+   "endpoint": "cloud_recommender.api.routes.finops.get_billing_reconciliation",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/finops/billing/checkpoint",
+   "endpoint": "cloud_recommender.api.routes.finops.get_billing_checkpoint",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/analysis/requirements",
+   "endpoint": "cloud_recommender.api.routes.analysis.analyze_requirements",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "authenticated_application",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/architecture/generate",
+   "endpoint": "cloud_recommender.api.routes.architecture.generate_architecture",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "authenticated_application",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/pricing/simulate",
+   "endpoint": "cloud_recommender.api.routes.pricing.simulate_costs",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "authenticated_application",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/pricing/refresh",
+   "endpoint": "cloud_recommender.api.routes.pricing.refresh_prices",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "authenticated_application",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/inventory/providers/status",
+   "endpoint": "cloud_recommender.api.routes.inventory.get_providers_status",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "authenticated_application",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/inventory/azure/subscriptions",
+   "endpoint": "cloud_recommender.api.routes.inventory.list_azure_subscriptions",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/inventory/azure/subscriptions/{subscription_id}/resource-groups",
+   "endpoint": "cloud_recommender.api.routes.inventory.list_azure_resource_groups",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/inventory/azure/subscriptions/{subscription_id}/resources",
+   "endpoint": "cloud_recommender.api.routes.inventory.list_azure_resources",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/inventory/azure/analyze",
+   "endpoint": "cloud_recommender.api.routes.inventory.analyze_azure_subscription",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/inventory/gcp/projects",
+   "endpoint": "cloud_recommender.api.routes.inventory.list_gcp_projects",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/inventory/gcp/analyze",
+   "endpoint": "cloud_recommender.api.routes.inventory.analyze_gcp_project",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/inventory/aws/accounts",
+   "endpoint": "cloud_recommender.api.routes.inventory.list_aws_accounts",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/inventory/aws/analyze",
+   "endpoint": "cloud_recommender.api.routes.inventory.analyze_aws_account",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/inventory/compare",
+   "endpoint": "cloud_recommender.api.routes.inventory.compare_multi_cloud",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "authenticated_application",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/monitoring/overview",
+   "endpoint": "cloud_recommender.api.routes.monitoring.get_monitoring_overview",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/monitoring/resource",
+   "endpoint": "cloud_recommender.api.routes.monitoring.get_resource_monitoring_detail",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/monitoring/logs",
+   "endpoint": "cloud_recommender.api.routes.monitoring.search_monitoring_logs",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/monitoring/sources",
+   "endpoint": "cloud_recommender.api.routes.monitoring.get_monitoring_sources",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "authenticated_application",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/monitoring/token-economics",
+   "endpoint": "cloud_recommender.api.routes.monitoring.get_token_economics",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/azure/connections",
+   "endpoint": "cloud_recommender.api.routes.azure_live.list_azure_connections",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/azure/connections/{connection_id}",
+   "endpoint": "cloud_recommender.api.routes.azure_live.get_azure_connection",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/azure/connections",
+   "endpoint": "cloud_recommender.api.routes.azure_live.connect_azure",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "credential_management",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/azure/connections/{connection_id}/validate",
+   "endpoint": "cloud_recommender.api.routes.azure_live.validate_azure_connection",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "credential_management",
+   "daemon_allowed": false
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/v1/azure/connections/{connection_id}",
+   "endpoint": "cloud_recommender.api.routes.azure_live.disconnect_azure",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "credential_management",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/azure/connections/{connection_id}/subscriptions",
+   "endpoint": "cloud_recommender.api.routes.azure_live.list_subscriptions",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/azure/connections/{connection_id}/subscriptions/{subscription_id}/resource-groups",
+   "endpoint": "cloud_recommender.api.routes.azure_live.list_resource_groups",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/azure/connections/{connection_id}/subscriptions/{subscription_id}/resources",
+   "endpoint": "cloud_recommender.api.routes.azure_live.list_resources",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/azure/connections/{connection_id}/subscriptions/{subscription_id}/resource",
+   "endpoint": "cloud_recommender.api.routes.azure_live.get_resource_detail",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/azure/connections/{connection_id}/subscriptions/{subscription_id}/metrics/definitions",
+   "endpoint": "cloud_recommender.api.routes.azure_live.get_metric_definitions",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/azure/connections/{connection_id}/subscriptions/{subscription_id}/metrics",
+   "endpoint": "cloud_recommender.api.routes.azure_live.get_metric_values",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/azure/connections/{connection_id}/subscriptions/{subscription_id}/cost",
+   "endpoint": "cloud_recommender.api.routes.azure_live.get_cost",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/azure/connections/{connection_id}/subscriptions/{subscription_id}/billing/import-csv",
+   "endpoint": "cloud_recommender.api.routes.azure_live.import_azure_billing_csv",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "R",
+   "category": "customer_administrator",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/azure/connections/{connection_id}/subscriptions/{subscription_id}/billing/historical",
+   "endpoint": "cloud_recommender.api.routes.azure_live.get_azure_historical_billing",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/azure/connections/{connection_id}/subscriptions/{subscription_id}/billing/sync",
+   "endpoint": "cloud_recommender.api.routes.azure_live.sync_azure_billing_live",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "R",
+   "category": "customer_administrator",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/azure/connections/{connection_id}/subscriptions/{subscription_id}/billing/analyze-ai",
+   "endpoint": "cloud_recommender.api.routes.azure_live.analyze_azure_billing_with_ai",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "R",
+   "category": "customer_administrator",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/azure/connections/{connection_id}/subscriptions/{subscription_id}/tokens/summary",
+   "endpoint": "cloud_recommender.api.routes.azure_live.get_azure_token_economics_summary",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/azure/connections/{connection_id}/subscriptions/{subscription_id}/tokens/import-csv",
+   "endpoint": "cloud_recommender.api.routes.azure_live.import_azure_token_cost_details_csv",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "R",
+   "category": "customer_administrator",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/azure/connections/{connection_id}/subscriptions/{subscription_id}/billing/import-provider-export",
+   "endpoint": "cloud_recommender.api.routes.azure_live.import_azure_provider_export",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "R",
+   "category": "customer_administrator",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/azure/connections/{connection_id}/subscriptions/{subscription_id}/tokens/analyze-ai",
+   "endpoint": "cloud_recommender.api.routes.azure_live.analyze_azure_token_economics_with_ai",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "R",
+   "category": "customer_administrator",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/azure/connections/{connection_id}/subscriptions/{subscription_id}/overview",
+   "endpoint": "cloud_recommender.api.routes.azure_live.get_overview",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/gcp/connections/test",
+   "endpoint": "cloud_recommender.api.routes.gcp.test_gcp_connection",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "credential_management",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/gcp/connections",
+   "endpoint": "cloud_recommender.api.routes.gcp.create_gcp_connection",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "credential_management",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/gcp/connections",
+   "endpoint": "cloud_recommender.api.routes.gcp.list_gcp_connections",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/gcp/connections/{connection_id}",
+   "endpoint": "cloud_recommender.api.routes.gcp.get_gcp_connection",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/v1/gcp/connections/{connection_id}",
+   "endpoint": "cloud_recommender.api.routes.gcp.delete_gcp_connection",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "credential_management",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/gcp/projects",
+   "endpoint": "cloud_recommender.api.routes.gcp.list_gcp_projects",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/gcp/resources",
+   "endpoint": "cloud_recommender.api.routes.gcp.get_gcp_resources",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/gcp/services/status",
+   "endpoint": "cloud_recommender.api.routes.gcp.get_gcp_services_status",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/aws/connections/test",
+   "endpoint": "cloud_recommender.api.routes.aws.test_aws_connection",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "credential_management",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/aws/connections",
+   "endpoint": "cloud_recommender.api.routes.aws.create_aws_connection",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "credential_management",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/aws/connections",
+   "endpoint": "cloud_recommender.api.routes.aws.list_aws_connections",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/aws/connections/{connection_id}",
+   "endpoint": "cloud_recommender.api.routes.aws.get_aws_connection",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/v1/aws/connections/{connection_id}",
+   "endpoint": "cloud_recommender.api.routes.aws.delete_aws_connection",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "credential_management",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/aws/account",
+   "endpoint": "cloud_recommender.api.routes.aws.get_aws_account",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/aws/regions",
+   "endpoint": "cloud_recommender.api.routes.aws.get_aws_regions",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/aws/resources",
+   "endpoint": "cloud_recommender.api.routes.aws.get_aws_resources",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/aws/services/status",
+   "endpoint": "cloud_recommender.api.routes.aws.get_aws_services_status",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/aws/findings",
+   "endpoint": "cloud_recommender.api.routes.aws.get_aws_findings",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/aws/cost/summary",
+   "endpoint": "cloud_recommender.api.routes.aws.get_aws_cost_summary",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/aws/cost/trend",
+   "endpoint": "cloud_recommender.api.routes.aws.get_aws_cost_trend",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/aws/cost/breakdown",
+   "endpoint": "cloud_recommender.api.routes.aws.get_aws_cost_breakdown",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/aws/cost/forecast",
+   "endpoint": "cloud_recommender.api.routes.aws.get_aws_cost_forecast",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/aws/metrics/summary",
+   "endpoint": "cloud_recommender.api.routes.aws.get_aws_metrics_summary",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/aws/metrics/{resource_id}",
+   "endpoint": "cloud_recommender.api.routes.aws.get_individual_resource_metrics",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/aws/pricing/estimate",
+   "endpoint": "cloud_recommender.api.routes.aws.get_aws_pricing_estimate",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/aws/cur/readiness",
+   "endpoint": "cloud_recommender.api.routes.aws.get_aws_cur_readiness",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/aws/sync/health",
+   "endpoint": "cloud_recommender.api.routes.aws.get_aws_sync_health",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/aws/sync/preview",
+   "endpoint": "cloud_recommender.api.routes.aws.preview_aws_sync",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "R",
+   "category": "customer_administrator",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/aws/sync/approve-and-run",
+   "endpoint": "cloud_recommender.api.routes.aws.approve_and_run_aws_sync",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "R",
+   "category": "customer_administrator",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/aws/sync/history",
+   "endpoint": "cloud_recommender.api.routes.aws.get_aws_sync_history",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/aws/observability/network",
+   "endpoint": "cloud_recommender.api.routes.aws.get_aws_network_intelligence",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/aws/observability/logs",
+   "endpoint": "cloud_recommender.api.routes.aws.get_aws_logs_observability",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/aws/observability/cloudtrail",
+   "endpoint": "cloud_recommender.api.routes.aws.get_aws_cloudtrail_events",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/aws/observability/bedrock",
+   "endpoint": "cloud_recommender.api.routes.aws.get_aws_bedrock_observability",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/aws/observability/cost-plan",
+   "endpoint": "cloud_recommender.api.routes.aws.get_aws_observability_cost_plan",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/aws/databases/intelligence",
+   "endpoint": "cloud_recommender.api.routes.aws.get_aws_database_intelligence",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/aws/glue/intelligence",
+   "endpoint": "cloud_recommender.api.routes.aws.get_aws_glue_intelligence",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/aws/ai/token-economics",
+   "endpoint": "cloud_recommender.api.routes.aws.get_aws_ai_token_economics",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/aws/ai/billing/sync",
+   "endpoint": "cloud_recommender.api.routes.aws.sync_aws_ai_billing",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "R",
+   "category": "customer_administrator",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/aws/ai/billing/recover",
+   "endpoint": "cloud_recommender.api.routes.aws.recover_aws_ai_billing",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "R",
+   "category": "customer_administrator",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/aws/ai/optimization/what-if",
+   "endpoint": "cloud_recommender.api.routes.aws.get_aws_ai_what_if",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/aws/ai/metrics/plan",
+   "endpoint": "cloud_recommender.api.routes.aws.get_aws_ai_metrics_plan",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/aws/ai/metrics/retrieve",
+   "endpoint": "cloud_recommender.api.routes.aws.retrieve_aws_ai_metrics",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "R",
+   "category": "customer_administrator",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/aws/ai/recommendations",
+   "endpoint": "cloud_recommender.api.routes.aws.get_aws_ai_recommendations",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/aws/ai/recommendations/generate",
+   "endpoint": "cloud_recommender.api.routes.aws.generate_aws_ai_recommendations",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "R",
+   "category": "customer_administrator",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/aws/compute-storage/intelligence",
+   "endpoint": "cloud_recommender.api.routes.aws.get_aws_compute_storage_intelligence",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/notifications/push/config",
+   "endpoint": "cloud_recommender.api.routes.notifications.get_push_config",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "authenticated_application",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/notifications/push/subscribe",
+   "endpoint": "cloud_recommender.api.routes.notifications.subscribe_push_device",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "R",
+   "category": "customer_administrator",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/notifications/push/subscriptions",
+   "endpoint": "cloud_recommender.api.routes.notifications.list_push_subscriptions",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/v1/notifications/push/subscriptions/{subscription_id}",
+   "endpoint": "cloud_recommender.api.routes.notifications.delete_push_subscription",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "R",
+   "category": "customer_administrator",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/notifications/push/test",
+   "endpoint": "cloud_recommender.api.routes.notifications.send_or_schedule_push_test",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "R",
+   "category": "customer_administrator",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/notifications/push/test/{event_id}/cancel",
+   "endpoint": "cloud_recommender.api.routes.notifications.cancel_scheduled_push_test",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "R",
+   "category": "customer_administrator",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/notifications/history",
+   "endpoint": "cloud_recommender.api.routes.notifications.get_notification_history",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/notifications/preferences",
+   "endpoint": "cloud_recommender.api.routes.notifications.get_notification_preferences",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "PATCH",
+   "path": "/api/v1/notifications/preferences",
+   "endpoint": "cloud_recommender.api.routes.notifications.update_notification_preferences",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "R",
+   "category": "customer_administrator",
+   "daemon_allowed": false
+  },
+  {
+   "method": "PATCH",
+   "path": "/api/v1/notifications/{notification_id}/read",
+   "endpoint": "cloud_recommender.api.routes.notifications.mark_notification_read",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "R",
+   "category": "customer_administrator",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/notifications/read-all",
+   "endpoint": "cloud_recommender.api.routes.notifications.mark_all_notifications_read",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "R",
+   "category": "customer_administrator",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/workload-optimization/resource-rightsizing",
+   "endpoint": "cloud_recommender.api.routes.workload_optimization.evaluate_resource_rightsizing",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "R",
+   "category": "customer_administrator",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/workload-optimization/ai-intelligence/analyze",
+   "endpoint": "cloud_recommender.api.routes.workload_optimization.analyze_with_unified_ai",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "R",
+   "category": "customer_administrator",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/workload-optimization/capabilities",
+   "endpoint": "cloud_recommender.api.routes.workload_optimization.get_capabilities",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "authenticated_application",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/workload-optimization/workloads",
+   "endpoint": "cloud_recommender.api.routes.workload_optimization.list_workloads",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/workload-optimization/workloads/{workload_id}/permissions",
+   "endpoint": "cloud_recommender.api.routes.workload_optimization.get_workload_permissions",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/workload-optimization/workloads/{workload_id}/owner",
+   "endpoint": "cloud_recommender.api.routes.workload_optimization.get_workload_owner",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/workload-optimization/workloads/{workload_id}/check-access",
+   "endpoint": "cloud_recommender.api.routes.workload_optimization.check_workload_access",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/workload-optimization/workloads/{workload_id}",
+   "endpoint": "cloud_recommender.api.routes.workload_optimization.get_workload_detail",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/access-requests",
+   "endpoint": "cloud_recommender.api.routes.access_requests.create_access_request",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/access-requests/one-click",
+   "endpoint": "cloud_recommender.api.routes.access_requests.one_click_access_request",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/access-requests/one-click-batch",
+   "endpoint": "cloud_recommender.api.routes.access_requests.one_click_batch_access_request",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/access-requests/{request_id}/retry-email",
+   "endpoint": "cloud_recommender.api.routes.access_requests.retry_email_access_request",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/access-requests",
+   "endpoint": "cloud_recommender.api.routes.access_requests.list_access_requests",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/access-requests/{request_id}",
+   "endpoint": "cloud_recommender.api.routes.access_requests.get_access_request",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/access-requests/{request_id}/timeline",
+   "endpoint": "cloud_recommender.api.routes.access_requests.get_access_request_timeline",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/access-requests/{request_id}/approve",
+   "endpoint": "cloud_recommender.api.routes.access_requests.approve_access_request",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/access-requests/{request_id}/reject",
+   "endpoint": "cloud_recommender.api.routes.access_requests.reject_access_request",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/access-requests/{request_id}/request-information",
+   "endpoint": "cloud_recommender.api.routes.access_requests.request_more_information",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/access-requests/{request_id}/remind",
+   "endpoint": "cloud_recommender.api.routes.access_requests.remind_access_request",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/access-requests/{request_id}/cancel",
+   "endpoint": "cloud_recommender.api.routes.access_requests.cancel_access_request",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/access-requests/{request_id}/revalidate",
+   "endpoint": "cloud_recommender.api.routes.access_requests.revalidate_access_request",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/auth/microsoft/callback",
+   "endpoint": "cloud_recommender.api.routes.microsoft_auth.microsoft_oauth_callback",
+   "in_openapi": true,
+   "auth_dependency": "none",
+   "runtime_class": "P",
+   "category": "oauth_callback",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/auth/microsoft/status",
+   "endpoint": "cloud_recommender.api.routes.microsoft_auth.get_microsoft_status",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "authenticated_application",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/auth/microsoft/login",
+   "endpoint": "cloud_recommender.api.routes.microsoft_auth.initiate_microsoft_login",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "credential_management",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/auth/microsoft/disconnect",
+   "endpoint": "cloud_recommender.api.routes.microsoft_auth.disconnect_microsoft_account",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "credential_management",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/refresh/settings",
+   "endpoint": "cloud_recommender.api.routes.refresh.get_refresh_settings",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "PUT",
+   "path": "/api/v1/refresh/settings",
+   "endpoint": "cloud_recommender.api.routes.refresh.update_refresh_settings",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "R",
+   "category": "customer_administrator",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/refresh/settings/reset",
+   "endpoint": "cloud_recommender.api.routes.refresh.reset_refresh_settings",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "R",
+   "category": "customer_administrator",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/refresh/pause",
+   "endpoint": "cloud_recommender.api.routes.refresh.pause_refresh_schedule",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "R",
+   "category": "customer_administrator",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/refresh/resume",
+   "endpoint": "cloud_recommender.api.routes.refresh.resume_refresh_schedule",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "R",
+   "category": "customer_administrator",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/refresh/trigger",
+   "endpoint": "cloud_recommender.api.routes.refresh.trigger_scoped_refresh",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "R",
+   "category": "customer_administrator",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/refresh/history",
+   "endpoint": "cloud_recommender.api.routes.refresh.get_refresh_history",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/refresh/version",
+   "endpoint": "cloud_recommender.api.routes.refresh.get_data_publication_version",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/refresh/presence/heartbeat",
+   "endpoint": "cloud_recommender.api.routes.refresh.presence_heartbeat",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "POST",
+   "path": "/api/v1/refresh/presence/logout",
+   "endpoint": "cloud_recommender.api.routes.refresh.presence_logout",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/api/v1/refresh/events",
+   "endpoint": "cloud_recommender.api.routes.refresh.stream_refresh_events",
+   "in_openapi": true,
+   "auth_dependency": "enforce_route_policy",
+   "runtime_class": "U",
+   "category": "tenant_scoped_resource",
+   "daemon_allowed": false
+  },
+  {
+   "method": "GET",
+   "path": "/",
+   "endpoint": "cloud_recommender.main.create_app.<locals>.root",
+   "in_openapi": true,
+   "auth_dependency": "none",
+   "runtime_class": "P",
+   "category": "minimal_health",
+   "daemon_allowed": false
+  }
+ ]
+}

@@ -2,9 +2,12 @@
 
 import { CloudProviderIcon } from "./shared/CloudProviderIcon";
 import { AwsConnectionWizard } from "./AwsConnectionWizard";
+import { CustomerOnboardingWizard } from "./CustomerOnboardingWizard";
 import { DatabricksConnectionModal } from "./DatabricksConnectionModal";
 import { ResourceStatusIndicator, ResourceStatus, toResourceStatus } from "./shared/ResourceStatusIndicator";
 import { permissionHealth } from "@/lib/configurationSummary";
+import { RefreshButton } from "@/components/shared/RefreshControls";
+import { useRefreshManager } from "@/lib/refreshCoordinator";
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import {
   CloudConnection,
@@ -32,6 +35,7 @@ import {
   Trash2,
   Edit3,
   Plus,
+  Shield,
   Check,
   X,
   Copy,
@@ -101,6 +105,7 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
   const [editModalConnection, setEditModalConnection] =
     useState<CloudConnection | null>(null);
   const [isAddConnectionOpen, setIsAddConnectionOpen] = useState<boolean>(false);
+  const [isGuidedOnboardingOpen, setIsGuidedOnboardingOpen] = useState<boolean>(false);
 
   // Add Connection Form States
   const [addEcosystem, setAddEcosystem] = useState<"azure" | "gcp" | "aws">("azure");
@@ -171,6 +176,14 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
   useEffect(() => {
     refreshConnections();
   }, [refreshConnections]);
+
+  const connectionsRefresh = useRefreshManager({
+    scopeKey: "connect-cloud:connections",
+    provider: providerFilter === "all" ? null : providerFilter,
+    dataSources: ["resource_inventory", "workspace_discovery"],
+    triggerType: "MANUAL_PAGE",
+    onRefresh: refreshConnections,
+  });
 
   useEffect(() => {
     if (currentActiveConnectionId) {
@@ -674,6 +687,16 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
               </button>
             )}
 
+            <RefreshButton
+              onClick={connectionsRefresh.refreshNow}
+              isRefreshing={isLoading || connectionsRefresh.isRefreshing}
+              label="Refresh"
+              lastUpdatedAt={connectionsRefresh.lastUpdatedAt}
+              nextScheduledAt={connectionsRefresh.nextScheduledAt}
+              autoRefreshEnabled={connectionsRefresh.autoRefreshEnabled}
+              error={connectionsRefresh.error}
+              testId="connections-refresh-btn"
+            />
             <button
               type="button"
               data-testid="add-databricks-workspace-btn"
@@ -686,6 +709,15 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Add Databricks Workspace</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setIsGuidedOnboardingOpen(true)}
+              className="px-3.5 py-1.5 rounded-lg border border-brand-200 bg-brand-50 hover:bg-brand-100 text-brand-800 text-xs font-semibold flex items-center gap-1.5 transition shadow-2xs"
+            >
+              <Shield className="w-3.5 h-3.5" />
+              <span>Guided Onboarding Wizard</span>
             </button>
 
             <button
@@ -2015,6 +2047,15 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
           setActionSuccessMessage(
             `Databricks workspace '${saved.workspace_name}' updated (${saved.auth_method === "pat" ? "PAT" : "CLI OAuth"}).`
           );
+          await refreshConnections();
+        }}
+      />
+
+      <CustomerOnboardingWizard
+        open={isGuidedOnboardingOpen}
+        onClose={() => setIsGuidedOnboardingOpen(false)}
+        onSuccess={async (msg) => {
+          setActionSuccessMessage(msg);
           await refreshConnections();
         }}
       />

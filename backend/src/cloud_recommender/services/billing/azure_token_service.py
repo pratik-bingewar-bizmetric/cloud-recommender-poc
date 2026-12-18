@@ -415,8 +415,8 @@ async def get_azure_token_summary(
         rows = list((await db.execute(sub_stmt)).scalars().all())
 
     portal_steps = [
-        "Open Azure Portal -> Cost Management + Billing -> Subscriptions -> Microsoft Azure India (9636348b-8445-4441-94d2-f6191f131721).",
-        "Select Cost Management -> Exports or Usage + charges -> Download -> Usage details (CSV) for 2026-01-01 to 2026-12-07.",
+        f"Open Azure Portal -> Cost Management + Billing -> Subscriptions -> {subscription_id}.",
+        "Select Cost Management -> Exports or Usage + charges -> Download -> Usage details (CSV) for the target billing period.",
         "Ensure columns include Date, SubscriptionId, ResourceId, MeterCategory, MeterName, UnitOfMeasure, Quantity, CostInBillingCurrency, Currency, AdditionalInfo.",
         "Upload the downloaded Cost Details CSV here via 'Import Cost Details CSV' to recover billed AI token quantities without fabricating telemetry.",
     ]
@@ -424,11 +424,10 @@ async def get_azure_token_summary(
     diagnostic = {
         "subscription_id": subscription_id,
         "eligible_ai_resources_count": 0,
-        "total_arm_resources_verified": 21,
         "root_causes": [
-            "0 Microsoft.CognitiveServices/accounts, OpenAI, or Microsoft Foundry resources currently exist in subscription 9636348b-8445-4441-94d2-f6191f131721.",
-            "Configured Service Principal secret in .env failed Entra ID validation (AADSTS7000215); Cost Management Query API 2026-06-01 returned 401 RBACAccessDenied via CLI fallback.",
-            "Supplied cost-analysis.csv contains subscription-level monthly totals only (no MeterName, ResourceId, Quantity, or UnitOfMeasure columns).",
+            f"0 Microsoft.CognitiveServices/accounts, OpenAI, or Microsoft Foundry resources currently discovered in subscription {subscription_id}.",
+            "Service Principal or Cost Management RBAC permissions may require Cost Management Reader on the subscription scope.",
+            "Exported cost-analysis summaries without MeterName, ResourceId, Quantity, or UnitOfMeasure columns cannot be used for token attribution.",
         ],
     }
 
@@ -670,15 +669,31 @@ async def analyze_azure_tokens_with_ai(
         )
 
     evidence = redact_secrets(json.dumps(summary.model_dump(mode="json"), indent=2))
-    res = await client.complete_structured(
-        system_prompt=(
-            "You are a FinOps Azure AI Token Economics analyst. Cite ONLY verified numbers from the JSON. "
-            "Never invent token counts, model usage, or savings."
-        ),
-        user_prompt=f"Analyze this Azure Token Economics dataset:\n\n{evidence}",
-        schema=AzureTokenAiSchema,
-    )
-    parsed: AzureTokenAiSchema = res.payload  # type: ignore[assignment]
+    try:
+        res = await client.complete_structured(
+            system_prompt=(
+                "You are a FinOps Azure AI Token Economics analyst. Cite ONLY verified numbers from the JSON. "
+                "Never invent token counts, model usage, or savings."
+            ),
+            user_prompt=f"Analyze this Azure Token Economics dataset:\n\n{evidence}",
+            schema=AzureTokenAiSchema,
+            tag="azure_token_evidence",
+        )
+        parsed: AzureTokenAiSchema = res.payload  # type: ignore[assignment]
+    except Exception as exc:
+        logger.warning("azure_token_ai_fallback", error_type=type(exc).__name__, subscription_id=subscription_id)
+        return AzureTokenAiResponse(
+            status="DISABLED",
+            connection_id=connection_id,
+            subscription_id=subscription_id,
+            date_preset=date_preset,
+            cache_key=cache_key,
+            generated_at=datetime.now(UTC).isoformat(),
+            message=(
+                f"AI token analysis unavailable ({type(exc).__name__}); "
+                "deterministic telemetry metrics remain preserved."
+            ),
+        )
     out = AzureTokenAiResponse(
         status="READY",
         connection_id=connection_id,

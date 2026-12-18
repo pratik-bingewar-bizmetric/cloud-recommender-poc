@@ -34,9 +34,10 @@ from cloud_recommender.core.app_user_auth import (
 from cloud_recommender.core.auth import (
     RESTRICTED_ROLES,
     AuthenticatedUser,
-    get_current_user,
+    enforce_route_policy,
 )
 from cloud_recommender.core.config import Settings, get_settings
+from cloud_recommender.core.machine_identity import find_provisioned_machine_identity
 from cloud_recommender.db.session import get_db_session
 from cloud_recommender.schemas.auth import (
     LogoutResponse,
@@ -60,6 +61,12 @@ logger = structlog.get_logger(__name__)
 
 router = APIRouter(prefix="/auth", tags=["Authentication & Application Sessions"])
 
+# This router is mounted WITHOUT the router-level policy because POST /connect, POST /login and
+# GET /me must be reachable before a session exists (they are the login endpoints). Every other
+# operation here depends on ``enforce_route_policy`` directly, so it gets the same client/scope,
+# daemon and FinOpsAdmin checks as the protected routers (Phase 05.8-H.1).
+PolicyUser = Annotated[AuthenticatedUser, Depends(enforce_route_policy)]
+
 
 def get_auth_attempt_limiter(
     settings: Settings = Depends(get_settings),
@@ -82,12 +89,34 @@ async def connect(
     limiter: Annotated[SlidingWindowLimiter, Depends(get_auth_attempt_limiter)],
     transport: Annotated[httpx.AsyncBaseTransport | None, Depends(get_azure_http_transport)],
 ) -> ServicePrincipalConnectResponse:
-    """Validate Service Principal credentials with Microsoft Entra ID, verify subscription
-    access with Azure Resource Manager, and issue a cryptographically secure application session token.
+    """Machine login for an explicitly provisioned service principal (Phase 05.8-H.2, D1).
+
+    The service principal must be listed in ``SERVICE_PRINCIPAL_LOGIN_IDENTITIES_JSON`` (bound to
+    one organization with scoped, non-admin roles). Unknown service principals are rejected with
+    403 before any call to Entra ID / ARM. Valid cloud credentials alone never grant an
+    application session, organization membership or role; the session's roles and tenant come
+    only from the provisioning record.
     """
     # Rate limit by client_id + tenant_id
     rate_key = f"{payload.tenant_id}:{payload.client_id}"
     limiter.check(rate_key)
+
+    identity = find_provisioned_machine_identity(
+        settings, tenant_id=payload.tenant_id, client_id=payload.client_id
+    )
+    if identity is None:
+        logger.warning("service_principal_login_rejected_not_provisioned")
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "error_code": "SERVICE_PRINCIPAL_NOT_PROVISIONED",
+                "message": (
+                    "This service principal is not provisioned for application sign-in. Cloud "
+                    "credentials do not grant application access; ask an administrator to "
+                    "provision the identity for your organization, or sign in as a user."
+                ),
+            },
+        )
 
     # 1. Acquire ARM token directly from Microsoft Entra ID
     try:
@@ -191,12 +220,14 @@ async def connect(
         subscription_name=subscription_name,
         client_id=payload.client_id,
         connection_id=azure_session.connection_id,
-        roles=["FinOpsAdmin"],
+        roles=list(identity.roles),
         permissions=permissions,
+        organization=identity.organization,
     )
 
-    # Re-bind azure session store entry to the session's official owner_key: tenant_id:account_id
-    official_owner = f"{payload.tenant_id}:{app_session.account_id}"
+    # Re-bind the azure session store entry to the session's owner key: organization:account_id
+    # (the application tenant is the provisioned organization, not the cloud credential tenant).
+    official_owner = f"{identity.organization}:{app_session.account_id}"
     azure_store.discard(azure_session.connection_id)
     azure_store.create(
         owner_key=official_owner,
@@ -224,6 +255,7 @@ async def connect(
         subscription_id=app_session.subscription_id,
         subscription_name=app_session.subscription_name,
         roles=app_session.roles,
+        organization=app_session.organization,
         permissions=app_session.permissions,
         created_at=app_session.created_at,
         expires_at=app_session.expires_at,
@@ -236,7 +268,7 @@ async def connect(
     summary="Get details of the currently active application session",
 )
 async def get_session(
-    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
+    user: PolicyUser,
     app_store: Annotated[AppSessionStore, Depends(get_app_session_store)],
 ) -> SessionInfoResponse:
     """Retrieve metadata and permissions for the authenticated session."""
@@ -276,7 +308,7 @@ async def get_session(
             claims.get("subscription_id") or "00000000-0000-0000-0000-000000000000"
         ),
         subscription_name=str(claims.get("subscription_name") or "Enterprise Subscription"),
-        roles=user.roles or ["FinOpsAdmin"],
+        roles=list(user.roles),  # never implied: no roles means viewer
         permissions=claims.get("permissions")
         or {
             "reader": True,
@@ -297,7 +329,7 @@ async def get_session(
 async def logout(
     request: Request,
     response: Response,
-    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
+    user: PolicyUser,
     settings: Annotated[Settings, Depends(get_settings)],
     app_store: Annotated[AppSessionStore, Depends(get_app_session_store)],
     azure_store: Annotated[AzureSessionStore, Depends(get_session_store)],
@@ -450,12 +482,22 @@ async def app_me(
 @router.post("/users", status_code=status.HTTP_201_CREATED)
 async def provision_user(
     payload: CreateUserRequest,
-    admin: Annotated[AuthenticatedUser, Depends(get_current_user)],
+    admin: PolicyUser,
     db: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> dict[str, object]:
-    """Admin-controlled user provisioning (no public self-registration)."""
+    """Admin-controlled user provisioning (no public self-registration).
+
+    The new account is bound to the administrator's own organization (tenant), derived from the
+    validated identity; it can never be created in another organization.
+    """
     if not any(r in RESTRICTED_ROLES for r in (admin.roles or [])):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail={"error_code": "ADMIN_REQUIRED", "message": "Admin role required."})
+    organization = admin.tid or ("bizmetric" if admin.is_development_identity else None)
+    if not organization:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"error_code": "TENANT_CONTEXT_REQUIRED", "message": "Missing tenant context."},
+        )
     await ensure_auth_tables(db)
     user = await create_user_account(
         db,
@@ -463,6 +505,7 @@ async def provision_user(
         email=payload.email,
         display_name=payload.display_name,
         password=payload.password,
+        organization=organization,
         roles=payload.roles,
     )
     return {
@@ -476,7 +519,7 @@ async def provision_user(
 
 @router.post("/bootstrap", status_code=status.HTTP_200_OK)
 async def bootstrap_admin_check(
-    admin: Annotated[AuthenticatedUser, Depends(get_current_user)],
+    admin: PolicyUser,
     settings: Annotated[Settings, Depends(get_settings)],
     db: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> dict[str, object]:
