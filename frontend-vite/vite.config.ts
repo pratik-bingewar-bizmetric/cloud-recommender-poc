@@ -20,6 +20,38 @@ export default defineConfig(({ mode }) => {
       },
     },
     preview: { port: 4173 },
-    build: { outDir: "dist", sourcemap: false },
+    build: {
+      outDir: "dist",
+      sourcemap: false,
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (!id.includes("node_modules")) return;
+            if (
+              id.includes("react-dom") ||
+              id.includes("react-router") ||
+              /[/\\]node_modules[/\\]react[/\\]/.test(id)
+            ) {
+              return "vendor-react";
+            }
+            if (id.includes("lucide-react")) {
+              return "vendor-icons";
+            }
+            if (id.includes("recharts")) {
+              return "vendor-charts";
+            }
+            if (/[/\\]node_modules[/\\]cytoscape/.test(id)) {
+              return "vendor-cytoscape";
+            }
+            if (/[/\\]node_modules[/\\]mermaid[/\\]dist[/\\]mermaid\.core\./.test(id)) {
+              return "vendor-mermaid";
+            }
+            if (id.includes("xlsx") || id.includes("jspdf")) {
+              return "vendor-export";
+            }
+          },
+        },
+      },
+    },
   };
 });

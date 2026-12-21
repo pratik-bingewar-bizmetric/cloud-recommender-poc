@@ -9,6 +9,6 @@ import { LoadingState } from "../components/LoadingState";
 export function LoginRoute() {
   const { status, setAuthenticated } = useAuth();
   if (status === "checking") return <LoadingState label="Checking session…" />;
-  if (status === "authenticated") return <Navigate to="/dashboard" replace />;
+  if (status === "authenticated") return <Navigate to="/connections" replace />;
   return <LoginPage onLoginSuccess={(u) => setAuthenticated(u)} />;
 }

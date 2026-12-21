@@ -1,10 +1,12 @@
 """API routes for centralized infrastructure monitoring, historical telemetry, and log intelligence."""
 
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, status
 from pydantic import BaseModel, Field
 
+from cloud_recommender.api.connection_deps import get_connection_manager
+from cloud_recommender.core.auth import AuthenticatedUser, get_current_user, owner_key_for
 from cloud_recommender.core.config import Settings, get_settings
 from cloud_recommender.schemas.common import CloudProvider
 from cloud_recommender.schemas.monitoring import (
@@ -16,6 +18,7 @@ from cloud_recommender.schemas.monitoring import (
     TimeWindowPreset,
 )
 from cloud_recommender.schemas.token_economics import TokenEconomicsSummary
+from cloud_recommender.services.connections.connection_manager import ConnectionManager
 from cloud_recommender.services.inventory.aws_inventory import AwsInventoryService
 from cloud_recommender.services.inventory.azure_inventory import AzureInventoryService
 from cloud_recommender.services.inventory.gcp_inventory import GcpInventoryService
@@ -23,6 +26,9 @@ from cloud_recommender.services.monitoring.capability_probe import probe_azure_m
 from cloud_recommender.services.monitoring.monitoring_service import CentralizedMonitoringService
 
 router = APIRouter(prefix="/monitoring", tags=["Centralized Monitoring & Telemetry"])
+
+CurrentUser = Annotated[AuthenticatedUser, Depends(get_current_user)]
+Manager = Annotated[ConnectionManager, Depends(get_connection_manager)]
 
 
 def get_monitoring_service(
@@ -46,6 +52,9 @@ class LogSearchRequest(BaseModel):
         default=CloudProvider.AZURE, description="Target cloud provider."
     )
     scope_id: str = Field(..., description="Target subscription ID or GCP project ID.")
+    connection_id: str | None = Field(
+        default=None, description="Optional authorized cloud connection ID."
+    )
     query: str | None = Field(default=None, description="Search query string.")
     severity: LogSeverity | None = Field(default=None, description="Filter by log severity.")
     resource_id: str | None = Field(default=None, description="Filter by resource ID.")
@@ -64,10 +73,17 @@ class LogSearchRequest(BaseModel):
 )
 async def get_monitoring_overview(
     request: MonitoringQueryRequest,
+    user: CurrentUser,
+    manager: Manager,
     service: CentralizedMonitoringService = Depends(get_monitoring_service),
 ) -> MonitoringOverviewResponse:
     """Return high-level infrastructure monitoring overview with KPI strip and timeseries."""
-    return await service.get_monitoring_overview(request)
+    return await service.get_monitoring_overview(
+        request,
+        owner_key=owner_key_for(user),
+        user=user,
+        manager=manager,
+    )
 
 
 @router.post(
@@ -78,10 +94,17 @@ async def get_monitoring_overview(
 )
 async def get_resource_monitoring_detail(
     request: MonitoringQueryRequest,
+    user: CurrentUser,
+    manager: Manager,
     service: CentralizedMonitoringService = Depends(get_monitoring_service),
 ) -> ResourceDetailMonitoringResponse:
     """Return comprehensive 7-tab operational and FinOps deep dive for an individual cloud service."""
-    return await service.get_resource_monitoring_detail(request)
+    return await service.get_resource_monitoring_detail(
+        request,
+        owner_key=owner_key_for(user),
+        user=user,
+        manager=manager,
+    )
 
 
 @router.post(
@@ -92,6 +115,8 @@ async def get_resource_monitoring_detail(
 )
 async def search_monitoring_logs(
     request: LogSearchRequest,
+    user: CurrentUser,
+    manager: Manager,
     service: CentralizedMonitoringService = Depends(get_monitoring_service),
 ) -> LogSearchResponse:
     """Search and filter historical logs with credentials and secrets automatically sanitized."""
@@ -104,6 +129,10 @@ async def search_monitoring_logs(
         time_window=request.time_window,
         page=request.page,
         page_size=request.page_size,
+        connection_id=request.connection_id,
+        owner_key=owner_key_for(user),
+        user=user,
+        manager=manager,
     )
 
 

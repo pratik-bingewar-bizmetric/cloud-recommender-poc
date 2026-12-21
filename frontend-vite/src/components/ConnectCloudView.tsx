@@ -881,7 +881,7 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
       )}
 
       {/* Account Cards Grid — Responsive full-width multi-column layout */}
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4">
         {filteredConnections.map((conn) => {
           const isActive = conn.id === activeConnectionId;
           const isAzure = conn.provider === "azure";
@@ -1065,7 +1065,7 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
               </span>
             </h3>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4">
             {filteredDatabricksWorkspaces.map((ws) => {
               const isAwsDbx = ws.cloud === "aws";
               const authBadge =

@@ -499,6 +499,58 @@ def get_compute_warehouses(
     )
 
 
+def _fetch_latest_ai_activity_at_sync(
+    tenant_id: str | None,
+    workspace_id: str | None,
+    connection_id: str,
+) -> str | None:
+    """Return ISO timestamp of latest actual AI token telemetry from databricks_ai_invocation_records."""
+    try:
+        asyncio.get_running_loop()
+        return None
+    except RuntimeError:
+        pass
+
+    async def _query() -> str | None:
+        from sqlalchemy import func, or_, select
+        from sqlalchemy.ext.asyncio import create_async_engine
+
+        from cloud_recommender.db.models import DatabricksAiInvocationRecordModel
+
+        settings = get_settings()
+        if not settings.database_url:
+            return None
+        engine = create_async_engine(settings.database_url, pool_pre_ping=True)
+        try:
+            async with engine.connect() as conn:
+                stmt = select(func.max(DatabricksAiInvocationRecordModel.created_at)).where(
+                    or_(
+                        DatabricksAiInvocationRecordModel.total_tokens > 0,
+                        DatabricksAiInvocationRecordModel.prompt_tokens > 0,
+                        DatabricksAiInvocationRecordModel.completion_tokens > 0,
+                    )
+                )
+                if tenant_id:
+                    stmt = stmt.where(DatabricksAiInvocationRecordModel.tenant_id == tenant_id)
+                if workspace_id and workspace_id != "all":
+                    wids = [w.strip() for w in workspace_id.split(",") if w.strip()]
+                    if wids:
+                        stmt = stmt.where(DatabricksAiInvocationRecordModel.workspace_id.in_(wids))
+                elif connection_id:
+                    stmt = stmt.where(
+                        DatabricksAiInvocationRecordModel.connection_id == connection_id
+                    )
+                latest_dt = (await conn.execute(stmt)).scalar_one_or_none()
+                return latest_dt.isoformat() if latest_dt is not None else None
+        finally:
+            await engine.dispose()
+
+    try:
+        return asyncio.run(_query())
+    except Exception:
+        return None
+
+
 @router.get("/ai-economics", response_model=AiEconomicsResponse)
 def get_ai_economics(
     connection_id: str = Query("databricks-azure-dev", description="Connection identifier"),
@@ -519,6 +571,8 @@ def get_ai_economics(
     p = _as_str(period, "month") or "month"
     s_date = _as_str(start_date)
     e_date = _as_str(end_date)
+    tenant_id = _tenant_id_for(current_user) if isinstance(current_user, AuthenticatedUser) else None
+    latest_ai_activity_at = _fetch_latest_ai_activity_at_sync(tenant_id, ws_id, cid)
 
     def _compute() -> AiEconomicsResponse:
         return service.get_ai_economics(
@@ -529,6 +583,7 @@ def get_ai_economics(
             period=p,
             start_date=s_date,
             end_date=e_date,
+            latest_ai_activity_at=latest_ai_activity_at,
         )
 
     if isinstance(current_user, AuthenticatedUser):

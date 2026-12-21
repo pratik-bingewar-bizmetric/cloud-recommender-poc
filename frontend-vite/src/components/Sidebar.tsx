@@ -300,9 +300,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
   };
 
   const handleSubTabClick = (tabId: MonitoringSubTab) => {
-    onViewChange("monitoring");
     if (onSelectMonitoringTab) {
       onSelectMonitoringTab(tabId);
+    } else {
+      onViewChange("monitoring");
     }
     if (isMobileOpen && onCloseMobile) {
       onCloseMobile();
@@ -310,9 +311,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
   };
 
   const handleFinOpsModuleClick = (moduleId: FinOpsModule) => {
-    onViewChange("finops");
     if (onSelectFinOpsModule) {
       onSelectFinOpsModule(moduleId);
+    } else {
+      onViewChange("finops");
     }
     if (isMobileOpen && onCloseMobile) {
       onCloseMobile();
@@ -320,9 +322,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
   };
 
   const handleDatabricksModuleClick = (moduleId: DatabricksModuleId) => {
-    onViewChange("databricks");
     if (onSelectDatabricksModule) {
       onSelectDatabricksModule(moduleId);
+    } else {
+      onViewChange("databricks");
     }
     if (isMobileOpen && onCloseMobile) {
       onCloseMobile();

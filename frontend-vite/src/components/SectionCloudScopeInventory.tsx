@@ -150,6 +150,7 @@ export function SectionCloudScopeInventory() {
       } else if (activeProvider === "aws") {
         const res = await analyzeAwsAccount({
           scope_id: selectedScopeId || null,
+          connection_id: activeConnection?.id || null,
           metric_window_days: metricWindowDays,
         });
         setAnalysis(res);

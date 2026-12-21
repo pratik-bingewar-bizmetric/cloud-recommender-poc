@@ -8,7 +8,7 @@ navigation wired: Configuration↔Monitoring/Databricks, Connections↔Config/Fi
 Databricks↔FinOps, Dashboard→Architect/Inventory/Monitoring/Compare, Settings→Monitoring.
 Context providers (`ActiveCloudContext`, `useDatabricksConnection`) shared via `ProtectedRoute`.
 ESLint 0 warnings (resolved all 14 `react-refresh` warnings via `allowExportNames`).
-Authenticated browser render verification deferred to 06.5 cutover (requires seeded test users).
+**06.5–07 status (21 Dec 2026):** All 25 parity rows are routed, live-validated (`http://localhost:5173`), and covered by `30/30` Vitest suites (`216/216` tests passing, 28 migrated from `frontend/test/`). Authenticated live validation passed: `/auth/me` 200, `/refresh/events` SSE 200, AWS & Azure Databricks live PAT auth `success=true`, PostgreSQL billing baseline reconciled (`80,475` rows, `0` drift), and all 5 FinOps dashboards verified.
 
 | # | Module | Primary files (`frontend/src/`) | Port effort | Notes |
 |---|---|---|---|---|

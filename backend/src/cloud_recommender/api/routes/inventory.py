@@ -1,8 +1,12 @@
 """API endpoints for subscription/project-level cloud inventory, cost rollups, and multi-cloud comparison."""
 
+from typing import Annotated
+
 import structlog
 from fastapi import APIRouter, Depends, status
 
+from cloud_recommender.api.connection_deps import get_connection_manager
+from cloud_recommender.core.auth import AuthenticatedUser, get_current_user, owner_key_for
 from cloud_recommender.core.config import Settings, get_settings
 from cloud_recommender.schemas.azure_discovery import (
     AzureResourceGroupsResponse,
@@ -17,6 +21,7 @@ from cloud_recommender.schemas.inventory import (
     SubscriptionOrProjectAnalysis,
 )
 from cloud_recommender.services.azure.discovery_service import AzureDiscoveryService
+from cloud_recommender.services.connections.connection_manager import ConnectionManager
 from cloud_recommender.services.inventory.aws_inventory import AwsInventoryService
 from cloud_recommender.services.inventory.azure_inventory import AzureInventoryService
 from cloud_recommender.services.inventory.gcp_inventory import GcpInventoryService
@@ -27,6 +32,9 @@ from cloud_recommender.services.inventory.multi_cloud_comparator import (
 logger = structlog.get_logger(__name__)
 
 router = APIRouter(prefix="/inventory", tags=["Subscription & Project Inventory"])
+
+CurrentUser = Annotated[AuthenticatedUser, Depends(get_current_user)]
+Manager = Annotated[ConnectionManager, Depends(get_connection_manager)]
 
 
 def get_azure_inventory_service(
@@ -170,10 +178,15 @@ async def analyze_gcp_project(
     summary="List accessible AWS accounts",
 )
 async def list_aws_accounts(
+    user: CurrentUser,
+    manager: Manager,
     aws_service: AwsInventoryService = Depends(get_aws_inventory_service),
 ) -> list[CloudScopeSummary]:
     """Return accessible AWS accounts or verified benchmark account."""
-    return await aws_service.list_accounts()
+    return await aws_service.list_accounts(
+        owner_key=owner_key_for(user),
+        manager=manager,
+    )
 
 
 @router.post(
@@ -184,13 +197,19 @@ async def list_aws_accounts(
 )
 async def analyze_aws_account(
     request: ScopeAnalysisRequest,
+    user: CurrentUser,
+    manager: Manager,
     aws_service: AwsInventoryService = Depends(get_aws_inventory_service),
 ) -> SubscriptionOrProjectAnalysis:
     """Analyze AWS account resources, regional groups, and deterministic pricing costs."""
     return await aws_service.analyze_account(
-        account_id=request.scope_id or "435305479688",
+        account_id=request.scope_id or "",
         assumptions=request.workload_assumptions,
         metric_window_days=request.metric_window_days or 30,
+        connection_id=request.connection_id,
+        owner_key=owner_key_for(user),
+        user=user,
+        manager=manager,
     )
 
 

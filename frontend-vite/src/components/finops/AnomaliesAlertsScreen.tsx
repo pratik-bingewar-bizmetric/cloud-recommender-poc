@@ -123,7 +123,7 @@ export const AnomaliesAlertsScreen: React.FC<AnomaliesAlertsScreenProps> = ({
   }, [anomalies, historicalAnomalies, category, severityFilter, statusFilter, searchTerm]);
 
   const activeCountKpi = kpis.active_anomalies ?? Object.values(kpis)[0];
-  const impactKpi = kpis.estimated_impact ?? kpis.financial_impact;
+  const impactKpi = kpis.potential_exposure ?? kpis.estimated_impact ?? kpis.financial_impact;
 
   const activeCountResolved = resolveMetric({
     value: isLoading && !anomalyData ? null : activeCountKpi?.value ?? activeAnomalies.length,

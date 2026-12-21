@@ -493,6 +493,7 @@ export type ResourceHealthState =
 export interface MonitoringQueryRequest {
   provider: CloudProvider;
   scope_id: string;
+  connection_id?: string | null;
   resource_id?: string | null;
   resource_group_filter?: string | null;
   time_window?: TimeWindowPreset;

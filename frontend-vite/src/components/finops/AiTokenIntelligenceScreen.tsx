@@ -20,8 +20,22 @@ import type {
 import { DataAvailabilityIndicator } from "../shared/DataAvailabilityIndicator";
 import { DataFreshnessIndicator } from "../shared/DataFreshnessIndicator";
 import { ProvenanceBanner } from "../shared/FinOpsProvenance";
-import { NULL_LABEL, resolveMetric } from "../../lib/availability";
+import { NULL_LABEL, resolveMetric, type DataAvailability } from "../../lib/availability";
 import { fmtMoney } from "../../lib/finopsProvenance";
+
+function mapKpiStatusToAvailability(status?: string | null): DataAvailability | null {
+  if (!status) return null;
+  const s = status.trim().toUpperCase();
+  if (s === "BLOCKED_PENDING_APPROVAL" || s === "APPROVAL_REQUIRED") return "approval_required";
+  if (s === "PERMISSION_DENIED" || s === "NOT_AUTHORIZED") return "access_denied";
+  if (s === "NO_DATA" || s === "NO_ACTIVITY" || s === "NO_DATA_AVAILABLE") return "no_data_observed";
+  if (s === "STOPPED_WAREHOUSE") return "compute_unavailable";
+  if (s === "CALCULATED" || s === "ESTIMATED") return "estimated";
+  if (s === "LIVE" || s === "AVAILABLE") return "available";
+  if (s === "PARTIAL") return "partial_data";
+  if (s === "UNAVAILABLE" || s === "SOURCE_UNAVAILABLE") return "not_queried";
+  return null;
+}
 
 export interface AiTokenIntelligenceScreenProps {
   workspaceId: string;
@@ -143,7 +157,7 @@ export const AiTokenIntelligenceScreen: React.FC<AiTokenIntelligenceScreenProps>
   const observedAt =
     Object.values(kpis).find((m) => m?.last_refreshed)?.last_refreshed ?? null;
 
-  const tokenKpi = kpis.total_tokens ?? kpis.ai_tokens ?? null;
+  const tokenKpi = kpis.total_tokens ?? kpis.ai_tokens ?? kpis.input_tokens ?? null;
   const inputKpiVal = kpis.input_tokens?.value;
   const outputKpiVal = kpis.output_tokens?.value;
   const hasInputOutputSum =
@@ -152,10 +166,23 @@ export const AiTokenIntelligenceScreen: React.FC<AiTokenIntelligenceScreenProps>
     typeof outputKpiVal === "number" &&
     Number.isFinite(outputKpiVal);
   const summedTokenValue = hasInputOutputSum ? inputKpiVal + outputKpiVal : null;
-  const resolvedTokenValue = tokenKpi?.value ?? summedTokenValue ?? totals.totalTokens;
+  const resolvedTokenValue =
+    kpis.total_tokens?.value ?? kpis.ai_tokens?.value ?? summedTokenValue ?? totals.totalTokens;
 
   const costKpi =
-    kpis.ai_spend_mtd ?? kpis.token_cost ?? kpis.total_ai_cost ?? kpis.ai_spend ?? null;
+    kpis.token_cost ?? kpis.ai_spend_mtd ?? kpis.total_ai_cost ?? kpis.ai_spend ?? null;
+  const tokenCostKpi = kpis.token_cost ?? kpis.ai_spend_mtd ?? kpis.total_ai_cost ?? null;
+  const dbuSpendKpi = kpis.ai_spend ?? null;
+  const hasTokenAttributedCost =
+    (typeof tokenCostKpi?.value === "number" && Number.isFinite(tokenCostKpi.value)) ||
+    (totals.cost !== null && totals.totalTokens !== null && totals.totalTokens > 0);
+  const isDbuComputeOnlyCost =
+    !hasTokenAttributedCost &&
+    typeof dbuSpendKpi?.value === "number" &&
+    Number.isFinite(dbuSpendKpi.value);
+
+  const tokenUnavailableState =
+    mapKpiStatusToAvailability(tokenKpi?.status) ?? "no_data_observed";
 
   const totalTokensResolved = resolveMetric({
     value: isLoading && !aiData ? null : resolvedTokenValue,
@@ -166,7 +193,7 @@ export const AiTokenIntelligenceScreen: React.FC<AiTokenIntelligenceScreenProps>
         ? "verified_zero"
         : resolvedTokenValue !== null
         ? "available"
-        : "no_data_observed",
+        : tokenUnavailableState,
     observedAt,
     reason: tokenKpi?.reason ?? "No AI token consumption telemetry recorded for this period.",
   });
@@ -180,33 +207,55 @@ export const AiTokenIntelligenceScreen: React.FC<AiTokenIntelligenceScreenProps>
         ? "verified_zero"
         : (kpis.total_requests?.value ?? totals.requests) !== null
         ? "available"
-        : "no_data_observed",
+        : mapKpiStatusToAvailability(kpis.total_requests?.status) ?? tokenUnavailableState,
     observedAt,
-    reason: kpis.total_requests?.reason ?? "Model serving request counts not observed.",
+    reason:
+      kpis.total_requests?.reason ??
+      tokenKpi?.reason ??
+      "Model serving request counts not observed.",
   });
+
+  const resolvedCostValue = hasTokenAttributedCost
+    ? tokenCostKpi?.value ?? totals.cost
+    : isDbuComputeOnlyCost
+    ? dbuSpendKpi?.value ?? null
+    : null;
 
   const aiCostResolved = resolveMetric({
-    value: isLoading && !aiData ? null : costKpi?.value ?? totals.cost,
+    value: isLoading && !aiData ? null : resolvedCostValue,
     state:
       isLoading && !aiData
         ? "loading"
-        : (costKpi?.value ?? totals.cost) !== null
+        : resolvedCostValue !== null
         ? "estimated"
-        : "no_data_observed",
+        : mapKpiStatusToAvailability(costKpi?.status) ?? tokenUnavailableState,
     observedAt,
-    reason: costKpi?.reason ?? "Estimated from observed token volume and model rate cards.",
+    reason: isDbuComputeOnlyCost
+      ? costKpi?.caveats ??
+        "DBU compute billing only (LIST_PRICE_ESTIMATE); no token-level attribution."
+      : costKpi?.reason ??
+        costKpi?.caveats ??
+        "Estimated from observed token volume and model rate cards.",
   });
 
+  const verifiedCostPer1M =
+    kpis.cost_per_1m_tokens?.value ??
+    (totalTokensResolved.value !== null && totalTokensResolved.value > 0
+      ? totals.costPer1M
+      : null);
+
   const costPer1MResolved = resolveMetric({
-    value: isLoading && !aiData ? null : totals.costPer1M,
+    value: isLoading && !aiData ? null : verifiedCostPer1M,
     state:
       isLoading && !aiData
         ? "loading"
-        : totals.costPer1M !== null
+        : verifiedCostPer1M !== null
         ? "estimated"
-        : "no_data_observed",
+        : mapKpiStatusToAvailability(kpis.cost_per_1m_tokens?.status) ?? tokenUnavailableState,
     observedAt,
-    reason: "Calculated as Estimated Token Cost ÷ Total Tokens × 1,000,000.",
+    reason:
+      kpis.cost_per_1m_tokens?.reason ??
+      "Requires verified positive token volume (NULL when token telemetry is missing).",
   });
 
   const unusualAiAnomalies = useMemo(() => {
@@ -230,17 +279,21 @@ export const AiTokenIntelligenceScreen: React.FC<AiTokenIntelligenceScreenProps>
     | (AiEconomicsData & {
         data_freshness?: { latest_usage_date?: string | null; earliest_usage_date?: string | null } | null;
         applied_filters?: {
+          latest_activity_at?: string | null;
           latest_available_date?: string | null;
+          token_telemetry_status?: string | null;
           period_start?: string | null;
           period_end?: string | null;
         } | null;
       })
     | null;
 
-  const latestActiveDate =
+  const rawLatestActivity =
+    aiMeta?.applied_filters?.latest_activity_at ??
     aiMeta?.applied_filters?.latest_available_date ??
-    aiMeta?.data_freshness?.latest_usage_date ??
     null;
+  const latestActiveDate = rawLatestActivity ? rawLatestActivity.slice(0, 10) : null;
+  const tokenTelemetryStatus = aiMeta?.applied_filters?.token_telemetry_status ?? null;
 
   const isTokenTelemetryEmpty =
     !isLoading &&
@@ -273,10 +326,20 @@ export const AiTokenIntelligenceScreen: React.FC<AiTokenIntelligenceScreenProps>
           <div className="flex items-start gap-2.5">
             <Calendar className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
             <div>
-              <div className="font-bold">No recent AI token telemetry in the selected period</div>
+              <div className="font-bold">
+                {tokenTelemetryStatus === "PERMISSION_DENIED"
+                  ? "Missing SELECT permission for AI token telemetry"
+                  : tokenTelemetryStatus === "APPROVAL_REQUIRED"
+                  ? "SQL approval required for AI token telemetry"
+                  : "No recent AI token telemetry in the selected period"}
+              </div>
               <div className="text-amber-800 mt-0.5">
                 {latestActiveDate
-                  ? `Latest historical activity date reported: ${latestActiveDate}. Switch the global period to inspect historical usage.`
+                  ? `Latest AI token telemetry activity reported: ${latestActiveDate}. Switch the global period to inspect historical usage.`
+                  : tokenTelemetryStatus === "PERMISSION_DENIED"
+                  ? "SELECT permission on system.serving.endpoint_usage / system.ai_gateway.usage is denied for this connection."
+                  : tokenTelemetryStatus === "APPROVAL_REQUIRED"
+                  ? "Approved SQL execution on system.serving / system.ai_gateway tables is required to retrieve token counts."
                   : periodFilter && periodFilter !== "all"
                   ? "No token consumption was recorded in the current window. Switch to historical data to inspect prior activity."
                   : "No token consumption telemetry has been recorded for this workspace yet."}
@@ -355,16 +418,18 @@ export const AiTokenIntelligenceScreen: React.FC<AiTokenIntelligenceScreenProps>
           </div>
         </button>
 
-        {/* Estimated Token Cost */}
+        {/* Estimated Token Cost or AI/Model Serving DBU Compute Spend */}
         <button
           type="button"
           onClick={() => {
-            if (costKpi) onSelectKpi("ai_spend_mtd", costKpi);
+            if (costKpi) onSelectKpi(isDbuComputeOnlyCost ? "ai_spend" : "ai_spend_mtd", costKpi);
           }}
           className="text-left rounded-2xl border border-[#e5eaf1] bg-white p-4 shadow-2xs hover:border-brand-300 transition space-y-2"
         >
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-[#667085]">Estimated Token Cost</span>
+            <span className="text-xs font-semibold text-[#667085]">
+              {isDbuComputeOnlyCost ? "AI / Model Serving DBU Spend" : "Estimated Token Cost"}
+            </span>
             <DollarSign className="w-4 h-4 text-emerald-600" />
           </div>
           {aiCostResolved.state === "loading" ? (
@@ -378,7 +443,11 @@ export const AiTokenIntelligenceScreen: React.FC<AiTokenIntelligenceScreenProps>
             </div>
           )}
           <div className="text-[11px] text-[#667085]">
-            <DataFreshnessIndicator observedAt={observedAt} />
+            {isDbuComputeOnlyCost ? (
+              <span>DBU compute billing (LIST_PRICE_ESTIMATE) · No token attribution</span>
+            ) : (
+              <DataFreshnessIndicator observedAt={observedAt} />
+            )}
           </div>
         </button>
 

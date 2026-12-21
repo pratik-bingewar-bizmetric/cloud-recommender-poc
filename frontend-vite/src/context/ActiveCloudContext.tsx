@@ -35,6 +35,7 @@ export interface ActiveCloudContextValue {
    */
   switchConnection: (connection: CloudConnection | null) => Promise<void>;
   updateCloudScope: (newScope: Partial<CloudScope>) => void;
+  clearActiveSelection: () => void;
   getAbortSignal: () => AbortSignal;
   isGenerationCurrent: (gen: number) => boolean;
 }
@@ -257,6 +258,49 @@ export const ActiveCloudContextProvider: React.FC<{ children: ReactNode }> = ({
     []
   );
 
+  const clearActiveSelection = useCallback(() => {
+    const nextGen = generationRef.current + 1;
+    generationRef.current = nextGen;
+    setContextGeneration(nextGen);
+
+    abortControllerRef.current.abort();
+    abortControllerRef.current = new AbortController();
+
+    setActiveConnection(null);
+    setActiveCloudScope(DEFAULT_SCOPE);
+
+    if (typeof window !== "undefined") {
+      try {
+        const keysToRemove: string[] = [];
+        for (let i = 0; i < sessionStorage.length; i++) {
+          const k = sessionStorage.key(i);
+          if (k && (k.startsWith("finops_active_") || k.startsWith("finops_scope_"))) {
+            keysToRemove.push(k);
+          }
+        }
+        for (const k of keysToRemove) {
+          sessionStorage.removeItem(k);
+        }
+      } catch (err) {
+        console.warn("Could not clear active selection from sessionStorage", err);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onAuthChanged = (event: Event) => {
+      const detail = (event as CustomEvent<{ authenticated?: boolean }>).detail;
+      if (detail?.authenticated === false) {
+        clearActiveSelection();
+      }
+    };
+    window.addEventListener("finops:auth-changed", onAuthChanged);
+    return () => {
+      window.removeEventListener("finops:auth-changed", onAuthChanged);
+    };
+  }, [clearActiveSelection]);
+
   return (
     <ActiveCloudContext.Provider
       value={{
@@ -268,6 +312,7 @@ export const ActiveCloudContextProvider: React.FC<{ children: ReactNode }> = ({
         isRestoring: !restoreChecked,
         switchConnection,
         updateCloudScope,
+        clearActiveSelection,
         getAbortSignal,
         isGenerationCurrent,
       }}

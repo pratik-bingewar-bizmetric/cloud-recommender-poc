@@ -12,7 +12,7 @@ export function OAuthCallbackRoute() {
   useEffect(() => {
     let active = true;
     void refresh().then(() => {
-      if (active) navigate("/dashboard", { replace: true });
+      if (active) navigate("/connections", { replace: true });
     });
     return () => {
       active = false;

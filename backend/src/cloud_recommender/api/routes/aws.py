@@ -19,7 +19,6 @@ Strict Security Invariants:
 4. Billing is explicitly DEFERRED or READ-ONLY.
 """
 
-import os
 import secrets
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -100,7 +99,10 @@ from cloud_recommender.services.aws.cloudwatch_service import (
 from cloud_recommender.services.aws.compute_storage_service import AwsComputeStorageLambdaService
 from cloud_recommender.services.aws.connectivity_service import (
     AwsConnectivityService,
+    build_aws_credentials_from_record,
     get_aws_connectivity_service,
+    resolve_authorized_aws_connection_and_credentials,
+    resolve_authorized_aws_credentials,
 )
 from cloud_recommender.services.aws.cost_explorer_service import (
     AwsCostExplorerService,
@@ -308,26 +310,34 @@ async def get_aws_account(
     user: CurrentUser,
     manager: Manager,
     service: Annotated[AwsConnectivityService, Depends(get_connectivity_service)],
-    connection_id: str = Query(..., description="ID of configured AWS connection."),
+    connection_id: str | None = Query(default=None, description="Optional ID of configured AWS connection."),
+    account_id: str | None = Query(default=None, description="Optional AWS account ID."),
 ) -> AwsAccountIdentity:
     """Retrieve caller identity and account metadata using stored credentials."""
-    record, sec_dict = await manager.decrypt_aws_secret(owner_key_for(user), connection_id)
-    creds = _build_aws_credentials_from_record(record, sec_dict, service.auth_service)
+    creds, record = await resolve_authorized_aws_connection_and_credentials(
+        manager=manager,
+        owner_key=owner_key_for(user),
+        connection_id=connection_id,
+        account_id=account_id,
+        user=user,
+        auth_service=service.auth_service,
+    )
+    default_region = (getattr(record, "credential_tenant_id", None) if record else None) or "eu-north-1"
+    scope_id = (getattr(record, "scope_id", None) if record else None) or creds.account_id
     async with httpx.AsyncClient(
         transport=service.transport, timeout=service.timeout_seconds
     ) as client:
-        _, identity = await service.check_sts(
-            client, creds, record.credential_tenant_id or "eu-north-1"
-        )
+        _, identity = await service.check_sts(client, creds, default_region)
     if identity:
         return identity
 
     return AwsAccountIdentity(
-        account_id=record.scope_id,
-        arn=record.credential_client_id or f"arn:aws:iam::{record.scope_id}:caller",
-        user_id=record.scope_id,
-        default_region=record.credential_tenant_id or "eu-north-1",
-        auth_method=record.auth_method,
+        account_id=scope_id,
+        arn=(getattr(record, "credential_client_id", None) if record else None)
+        or f"arn:aws:iam::{scope_id}:caller",
+        user_id=scope_id,
+        default_region=default_region,
+        auth_method=(getattr(record, "auth_method", None) if record else None) or creds.auth_method,
     )
 
 
@@ -341,71 +351,24 @@ async def get_aws_regions(
     user: CurrentUser,
     manager: Manager,
     service: Annotated[AwsConnectivityService, Depends(get_connectivity_service)],
-    connection_id: str = Query(..., description="ID of configured AWS connection."),
+    connection_id: str | None = Query(default=None, description="Optional ID of configured AWS connection."),
+    account_id: str | None = Query(default=None, description="Optional AWS account ID."),
 ) -> list[AwsRegionInfo]:
     """Retrieve list of enabled and available AWS regions."""
-    record, sec_dict = await manager.decrypt_aws_secret(owner_key_for(user), connection_id)
-    creds = _build_aws_credentials_from_record(record, sec_dict, service.auth_service)
+    creds, record = await resolve_authorized_aws_connection_and_credentials(
+        manager=manager,
+        owner_key=owner_key_for(user),
+        connection_id=connection_id,
+        account_id=account_id,
+        user=user,
+        auth_service=service.auth_service,
+    )
+    default_region = (getattr(record, "credential_tenant_id", None) if record else None) or "eu-north-1"
     async with httpx.AsyncClient(
         transport=service.transport, timeout=service.timeout_seconds
     ) as client:
-        _, regions = await service.check_ec2(
-            client, creds, record.credential_tenant_id or "eu-north-1"
-        )
+        _, regions = await service.check_ec2(client, creds, default_region)
     return regions
-
-
-def _build_aws_credentials_from_record(
-    record: Any,
-    sec_dict: dict[str, Any],
-    auth_service: Any,
-) -> AwsCredentials:
-    """Resolve live AwsCredentials from a saved connection without fake placeholder keys."""
-    cfg = record.integration_config or {}
-    if record.auth_method == "profile":
-        p_name = cfg.get("profile_name") or "finops-dev"
-        parsed = auth_service.parse_profile_credentials(p_name)
-        ak = parsed.get("aws_access_key_id") or cfg.get("access_key_id") or os.environ.get("AWS_ACCESS_KEY_ID", "")
-        sk = parsed.get("aws_secret_access_key") or sec_dict.get("secret_access_key") or os.environ.get("AWS_SECRET_ACCESS_KEY", "")
-        st = parsed.get("aws_session_token") or sec_dict.get("session_token") or os.environ.get("AWS_SESSION_TOKEN")
-        if not ak or not sk:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail={
-                    "error_code": "AUTHENTICATION_EXPIRED",
-                    "message": (
-                        f"AWS session credentials for profile '{p_name}' could not be resolved. "
-                        f"Run 'aws login --profile {p_name}' to refresh your credentials."
-                    ),
-                },
-            )
-        return AwsCredentials(
-            access_key_id=ak,
-            secret_access_key=sk,
-            session_token=st,
-            account_id=record.scope_id,
-            auth_method=record.auth_method,
-            ca_bundle=parsed.get("ca_bundle"),
-        )
-
-    ak = sec_dict.get("access_key_id") or cfg.get("access_key_id") or ""
-    sk = sec_dict.get("secret_access_key") or ""
-    st = sec_dict.get("session_token")
-    if not ak or not sk:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail={
-                "error_code": "MISSING_CREDENTIALS",
-                "message": "AWS credentials are missing for this connection.",
-            },
-        )
-    return AwsCredentials(
-        access_key_id=ak,
-        secret_access_key=sk,
-        session_token=st,
-        account_id=record.scope_id,
-        auth_method=record.auth_method,
-    )
 
 
 @router.get(
@@ -418,16 +381,25 @@ async def get_aws_resources(
     user: CurrentUser,
     manager: Manager,
     service: Annotated[AwsConnectivityService, Depends(get_connectivity_service)],
-    connection_id: str = Query(..., description="ID of configured AWS connection."),
+    connection_id: str | None = Query(default=None, description="Optional ID of configured AWS connection."),
+    account_id: str | None = Query(default=None, description="Optional AWS account ID."),
     region: str | None = Query(default=None, description="Optional region filter."),
 ) -> AwsDiscoveryResponse:
     """Execute live read-only resource discovery using the connection's authorized credentials."""
-    record, sec_dict = await manager.decrypt_aws_secret(owner_key_for(user), connection_id)
-    creds = _build_aws_credentials_from_record(record, sec_dict, service.auth_service)
+    creds, record = await resolve_authorized_aws_connection_and_credentials(
+        manager=manager,
+        owner_key=owner_key_for(user),
+        connection_id=connection_id,
+        account_id=account_id,
+        user=user,
+        auth_service=service.auth_service,
+    )
+    target_account = (getattr(record, "scope_id", None) if record else None) or creds.account_id
+    default_region = (getattr(record, "credential_tenant_id", None) if record else None) or "eu-north-1"
     custom_regions = [region] if region else None
     return await service.discover_resources(
-        account_id=record.scope_id,
-        default_region=record.credential_tenant_id or "eu-north-1",
+        account_id=target_account,
+        default_region=default_region,
         creds=creds,
         custom_regions=custom_regions,
     )
@@ -443,22 +415,36 @@ async def get_aws_services_status(
     user: CurrentUser,
     manager: Manager,
     service: Annotated[AwsConnectivityService, Depends(get_connectivity_service)],
-    connection_id: str = Query(..., description="ID of configured AWS connection."),
+    connection_id: str | None = Query(default=None, description="Optional ID of configured AWS connection."),
+    account_id: str | None = Query(default=None, description="Optional AWS account ID."),
 ) -> list[AwsServiceStatus]:
     """Probe all core AWS services and return independent status results."""
-    record, sec_dict = await manager.decrypt_aws_secret(owner_key_for(user), connection_id)
-    cfg = record.integration_config or {}
+    creds, record = await resolve_authorized_aws_connection_and_credentials(
+        manager=manager,
+        owner_key=owner_key_for(user),
+        connection_id=connection_id,
+        account_id=account_id,
+        user=user,
+        auth_service=service.auth_service,
+    )
+    cfg = (getattr(record, "integration_config", None) or {}) if record else {}
+    target_account = (getattr(record, "scope_id", None) if record else None) or creds.account_id
+    default_region = (getattr(record, "credential_tenant_id", None) if record else None) or "eu-north-1"
+    raw_method = (getattr(record, "auth_method", None) if record else None) or creds.auth_method
+    effective_method = (
+        "access_keys"
+        if raw_method in ("cross_account_role", "role_arn", "workload_identity")
+        else raw_method
+    )
     test_res = await service.test_connection(
-        account_id=record.scope_id,
-        default_region=record.credential_tenant_id or "eu-north-1",
-        auth_method=record.auth_method,
+        account_id=target_account,
+        default_region=default_region,
+        auth_method=effective_method,
         profile_name=cfg.get("profile_name"),
-        role_arn=cfg.get("role_arn"),
-        external_id=cfg.get("external_id"),
-        access_key_id=cfg.get("access_key_id"),
-        secret_access_key=sec_dict.get("secret_access_key"),
-        session_token=sec_dict.get("session_token"),
-        connection_name=record.name,
+        access_key_id=creds.access_key_id,
+        secret_access_key=creds.secret_access_key,
+        session_token=creds.session_token,
+        connection_name=(getattr(record, "name", None) if record else None) or "AWS Connection",
     )
     return test_res.services
 
@@ -473,7 +459,8 @@ async def get_aws_findings(
     user: CurrentUser,
     manager: Manager,
     service: Annotated[AwsConnectivityService, Depends(get_connectivity_service)],
-    connection_id: str = Query(..., description="ID of configured AWS connection."),
+    connection_id: str | None = Query(default=None, description="Optional ID of configured AWS connection."),
+    account_id: str | None = Query(default=None, description="Optional AWS account ID."),
 ) -> list[AwsFindingItem]:
     """Return all detected architectural and FinOps findings."""
     discovery = await get_aws_resources(
@@ -481,6 +468,7 @@ async def get_aws_findings(
         manager=manager,
         service=service,
         connection_id=connection_id,
+        account_id=account_id,
         region=None,
     )
     return discovery.findings
@@ -496,28 +484,16 @@ async def _resolve_connection_creds(
     user: AuthenticatedUser,
     connection_id: str | None,
     auth_service: Any,
+    account_id: str | None = None,
 ) -> AwsCredentials:
-    """Resolve credentials from persisted connection or local finops-dev profile."""
-    if connection_id and connection_id != "default":
-        record, sec_dict = await manager.decrypt_aws_secret(owner_key_for(user), connection_id)
-        return _build_aws_credentials_from_record(record, sec_dict, auth_service)
-
-    parsed = auth_service.parse_profile_credentials("finops-dev")
-    if parsed and parsed.get("aws_access_key_id"):
-        return AwsCredentials(
-            account_id=parsed.get("account_id") or "435305479688",
-            access_key_id=parsed["aws_access_key_id"],
-            secret_access_key=parsed.get("aws_secret_access_key") or "",
-            session_token=parsed.get("aws_session_token"),
-            auth_method="profile",
-            ca_bundle=parsed.get("ca_bundle"),
-        )
-    raise HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail={
-            "error_code": "AUTHENTICATION_EXPIRED",
-            "message": "AWS credentials could not be resolved for profile 'finops-dev'.",
-        },
+    """Resolve credentials from an authorized saved connection (or dev profile if none exist)."""
+    return await resolve_authorized_aws_credentials(
+        manager=manager,
+        owner_key=owner_key_for(user),
+        connection_id=connection_id,
+        account_id=account_id,
+        user=user,
+        auth_service=auth_service,
     )
 
 
@@ -532,13 +508,16 @@ async def get_aws_cost_summary(
     manager: Manager,
     cost_service: Annotated[AwsCostExplorerService, Depends(get_cost_service)],
     connection_id: str | None = Query(default=None, description="Optional connection ID."),
+    account_id: str | None = Query(default=None, description="Optional AWS account ID."),
     metric: AwsCostMetricType = Query(
         default=AwsCostMetricType.UNBLENDED_COST,
         description="Cost metric: UnblendedCost, AmortizedCost, NetUnblendedCost, NetAmortizedCost.",
     ),
 ) -> AwsCostSummary:
     """Retrieve MTD spend, MoM trend, daily time-series, top services, and forecast."""
-    creds = await _resolve_connection_creds(manager, user, connection_id, cost_service.auth_service)
+    creds = await _resolve_connection_creds(
+        manager, user, connection_id, cost_service.auth_service, account_id=account_id
+    )
     async with httpx.AsyncClient(transport=cost_service.transport) as client:
         return await cost_service.get_cost_summary(client=client, creds=creds, metric=metric)
 
@@ -672,11 +651,19 @@ async def get_aws_metrics_summary(
     conn_service: Annotated[AwsConnectivityService, Depends(get_connectivity_service)],
     cloudwatch_service: Annotated[AwsCloudWatchMetricsService, Depends(get_cloudwatch_service)],
     connection_id: str | None = Query(default=None),
+    account_id: str | None = Query(default=None),
     lookback_hours: int = Query(default=24, ge=1, le=720),
 ) -> AwsResourceUtilizationSummary:
     """Evaluate CloudWatch historical metrics for all active discovered resources."""
-    creds = await _resolve_connection_creds(manager, user, connection_id, conn_service.auth_service)
-    target_region = "eu-north-1"
+    creds, record = await resolve_authorized_aws_connection_and_credentials(
+        manager=manager,
+        owner_key=owner_key_for(user),
+        connection_id=connection_id,
+        account_id=account_id,
+        user=user,
+        auth_service=conn_service.auth_service,
+    )
+    target_region = (getattr(record, "credential_tenant_id", None) if record else None) or "eu-north-1"
     summary = AwsResourceUtilizationSummary(
         account_id=creds.account_id,
         region=target_region,
@@ -815,9 +802,12 @@ async def get_aws_sync_health(
     manager: Manager,
     conn_service: Annotated[AwsConnectivityService, Depends(get_connectivity_service)],
     connection_id: str | None = Query(default=None),
+    account_id: str | None = Query(default=None),
 ) -> AwsSyncHealthStatus:
     """Return synchronization health and telemetry freshness."""
-    creds = await _resolve_connection_creds(manager, user, connection_id, conn_service.auth_service)
+    creds = await _resolve_connection_creds(
+        manager, user, connection_id, conn_service.auth_service, account_id=account_id
+    )
     return AwsSyncHealthStatus(
         account_id=creds.account_id,
         last_sync_time=datetime.now(UTC),
@@ -1054,7 +1044,7 @@ async def get_aws_network_intelligence(
     creds: AwsCredentials | None = None
     try:
         _, sec_dict = await manager.decrypt_aws_secret(owner_key_for(user), connection_id)
-        creds = _build_aws_credentials_from_record(record, sec_dict, auth_service.auth_service)
+        creds = await build_aws_credentials_from_record(record, sec_dict, auth_service.auth_service)
     except (HTTPException, AwsAuthenticationError):
         if refresh:
             raise
@@ -1093,7 +1083,7 @@ async def get_aws_logs_observability(
     limit: int = Query(default=50, ge=1, le=100),
 ) -> AwsLogsResponse:
     record, sec_dict = await manager.decrypt_aws_secret(owner_key_for(user), connection_id)
-    creds = _build_aws_credentials_from_record(record, sec_dict, auth_service.auth_service)
+    creds = await build_aws_credentials_from_record(record, sec_dict, auth_service.auth_service)
     reg_list = [r.strip() for r in regions.split(",") if r.strip()] if regions else None
     return await obs.get_logs(
         creds,
@@ -1126,7 +1116,7 @@ async def get_aws_cloudtrail_events(
     max_results: int = Query(default=25, ge=1, le=50),
 ) -> AwsCloudTrailResponse:
     record, sec_dict = await manager.decrypt_aws_secret(owner_key_for(user), connection_id)
-    creds = _build_aws_credentials_from_record(record, sec_dict, auth_service.auth_service)
+    creds = await build_aws_credentials_from_record(record, sec_dict, auth_service.auth_service)
     reg_list = [r.strip() for r in regions.split(",") if r.strip()] if regions else None
     return await obs.get_cloudtrail_events(
         db,
@@ -1154,7 +1144,7 @@ async def get_aws_bedrock_observability(
     region: str = Query(default="eu-north-1"),
 ) -> AwsBedrockObservabilityResponse:
     record, sec_dict = await manager.decrypt_aws_secret(owner_key_for(user), connection_id)
-    creds = _build_aws_credentials_from_record(record, sec_dict, auth_service.auth_service)
+    creds = await build_aws_credentials_from_record(record, sec_dict, auth_service.auth_service)
     return await obs.get_bedrock_observability(creds, connection_id=connection_id, region=region)
 
 
@@ -1205,7 +1195,7 @@ async def get_aws_database_intelligence(
     creds: AwsCredentials | None = None
     try:
         _, sec_dict = await manager.decrypt_aws_secret(owner_key_for(user), connection_id)
-        creds = _build_aws_credentials_from_record(record, sec_dict, auth_service.auth_service)
+        creds = await build_aws_credentials_from_record(record, sec_dict, auth_service.auth_service)
     except (HTTPException, AwsAuthenticationError):
         if refresh:
             raise
@@ -1252,7 +1242,7 @@ async def get_aws_glue_intelligence(
     creds: AwsCredentials | None = None
     try:
         _, sec_dict = await manager.decrypt_aws_secret(owner_key_for(user), connection_id)
-        creds = _build_aws_credentials_from_record(record, sec_dict, auth_service.auth_service)
+        creds = await build_aws_credentials_from_record(record, sec_dict, auth_service.auth_service)
     except (HTTPException, AwsAuthenticationError):
         if refresh:
             raise
@@ -1301,7 +1291,7 @@ async def get_aws_ai_token_economics(
     creds: AwsCredentials | None = None
     try:
         _, sec_dict = await manager.decrypt_aws_secret(owner_key_for(user), connection_id)
-        creds = _build_aws_credentials_from_record(record, sec_dict, auth_service.auth_service)
+        creds = await build_aws_credentials_from_record(record, sec_dict, auth_service.auth_service)
     except (HTTPException, AwsAuthenticationError):
         if refresh:
             raise
@@ -1344,7 +1334,7 @@ async def sync_aws_ai_billing(
             detail="Explicit human approval (approved=true) is required before executing Cost Explorer GetCostAndUsage.",
         )
     record, sec_dict = await manager.decrypt_aws_secret(owner_key_for(user), req.connection_id)
-    creds = _build_aws_credentials_from_record(record, sec_dict, auth_service.auth_service)
+    creds = await build_aws_credentials_from_record(record, sec_dict, auth_service.auth_service)
     return await token_svc.sync_approved_ai_billing(
         db,
         creds,
@@ -1380,7 +1370,7 @@ async def recover_aws_ai_billing(
             detail="Explicit human approval (approved=true) is required before executing Cost Explorer recovery.",
         )
     record, sec_dict = await manager.decrypt_aws_secret(owner_key_for(user), req.connection_id)
-    creds = _build_aws_credentials_from_record(record, sec_dict, auth_service.auth_service)
+    creds = await build_aws_credentials_from_record(record, sec_dict, auth_service.auth_service)
     logger.info("aws_ai_billing_recovery_requested", connection_id=req.connection_id, max_requests=req.max_requests)
     return await token_svc.recover_historical_ai_billing(
         db,
@@ -1490,7 +1480,7 @@ async def retrieve_aws_ai_metrics(
             detail="Explicit human approval (approved=true) is required before executing CloudWatch GetMetricData.",
         )
     record, sec_dict = await manager.decrypt_aws_secret(owner_key_for(user), req.connection_id)
-    creds = _build_aws_credentials_from_record(record, sec_dict, auth_service.auth_service)
+    creds = await build_aws_credentials_from_record(record, sec_dict, auth_service.auth_service)
     try:
         return await token_svc.retrieve_approved_metrics(
             creds,
@@ -1614,7 +1604,7 @@ async def get_aws_compute_storage_intelligence(
     creds: AwsCredentials | None = None
     try:
         _, sec_dict = await manager.decrypt_aws_secret(owner_key_for(user), connection_id)
-        creds = _build_aws_credentials_from_record(record, sec_dict, auth_service.auth_service)
+        creds = await build_aws_credentials_from_record(record, sec_dict, auth_service.auth_service)
     except (HTTPException, AwsAuthenticationError):
         if refresh:
             raise

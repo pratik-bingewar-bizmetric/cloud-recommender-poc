@@ -1,21 +1,46 @@
-import { useCallback, useState } from "react";
-import { useNavigate, useLocation } from "react-router-dom";
+import { useCallback, useMemo } from "react";
+import { useNavigate, useLocation, useSearchParams } from "react-router-dom";
 import { FinOpsCommandCenterView } from "../components/FinOpsCommandCenterView";
 import { useActiveCloudContext } from "../context/ActiveCloudContext";
 import { useDatabricksConnection } from "../lib/useDatabricksConnection";
-import type { CloudScope, DatabricksModuleId } from "../types/navigation";
+import type { CloudScope } from "../types/navigation";
 import type { FinOpsModule } from "../types";
+
+const VALID_FINOPS_MODULES: FinOpsModule[] = [
+  "overview",
+  "cost",
+  "compute",
+  "allocation",
+  "chargeback",
+  "data",
+  "network",
+  "workloads",
+  "ai",
+  "recommend",
+  "forecast",
+  "anomaly",
+  "governance",
+  "reports",
+  "settings",
+];
 
 export function FinOpsPage() {
   const navigate = useNavigate();
   const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { activeCloudScope, updateCloudScope } = useActiveCloudContext();
 
   const dbx = useDatabricksConnection(activeCloudScope.workspace_id, true);
 
-  const initialModule =
-    (location.state as { module?: FinOpsModule } | null)?.module ?? "overview";
-  const [activeModule, setActiveModule] = useState<FinOpsModule>(initialModule);
+  const activeModule = useMemo<FinOpsModule>(() => {
+    const param = (searchParams.get("module") ??
+      searchParams.get("tab") ??
+      (location.state as { module?: FinOpsModule } | null)?.module) as
+      | FinOpsModule
+      | null
+      | undefined;
+    return param && VALID_FINOPS_MODULES.includes(param) ? param : "overview";
+  }, [searchParams, location.state]);
 
   const handleSelectModule = useCallback(
     (mod: FinOpsModule) => {
@@ -32,14 +57,12 @@ export function FinOpsPage() {
         "audit",
       ];
       if (opsModules.includes(mod)) {
-        navigate("/databricks", {
-          state: { moduleId: mod as DatabricksModuleId },
-        });
+        navigate(`/databricks?module=${encodeURIComponent(mod)}`);
       } else {
-        setActiveModule(mod);
+        setSearchParams({ module: mod });
       }
     },
-    [navigate],
+    [navigate, setSearchParams],
   );
 
   const handleSelectScope = useCallback(

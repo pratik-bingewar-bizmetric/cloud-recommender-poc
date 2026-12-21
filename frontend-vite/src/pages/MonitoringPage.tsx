@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   SectionCentralizedMonitoring,
@@ -23,14 +23,12 @@ export function MonitoringPage() {
   const { activeConnection } = useActiveCloudContext();
 
   const tabParam = searchParams.get("tab") as MonitoringSubTab | null;
-  const initialTab =
+  const activeTab: MonitoringSubTab =
     tabParam && VALID_TABS.includes(tabParam) ? tabParam : "overview";
-  const [activeTab, setActiveTab] = useState<MonitoringSubTab>(initialTab);
 
   const handleTabChange = useCallback(
     (tab: MonitoringSubTab) => {
-      setActiveTab(tab);
-      setSearchParams({ tab }, { replace: true });
+      setSearchParams({ tab });
     },
     [setSearchParams],
   );

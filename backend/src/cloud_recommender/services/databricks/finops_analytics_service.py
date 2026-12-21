@@ -2312,6 +2312,7 @@ class FinOpsAnalyticsService:
         period: str = "month",
         start_date: str | None = None,
         end_date: str | None = None,
+        latest_ai_activity_at: str | None = None,
     ) -> AiEconomicsResponse:
         resolved_period = self._normalize_period(period, start_date, end_date)
         ws = self._primary_workspace(workspace_id, connection_id=connection_id)
@@ -2328,12 +2329,60 @@ class FinOpsAnalyticsService:
             "connection_id": connection_id,
             "resource_id": resource_id,
             "resource_type": resource_type,
+            "latest_activity_at": latest_ai_activity_at,
+            "latest_available_date": latest_ai_activity_at[:10] if latest_ai_activity_at else None,
         }
+
+        ai_token_tables = {
+            "system.serving.endpoint_usage",
+            "system.serving.served_entities",
+            "system.ai_gateway.usage",
+            "system.ai_gateway.external_model_spend",
+        }
+        st = self.workspace_service._system_tables_cache.get(connection_id)
+        ai_sys_tables = [t for t in (st.tables if st else []) if t.full_name in ai_token_tables]
+        wh_state = self._warehouse_state(connection_id)
+        has_denied_select = any(t.select_grant_verified is False for t in ai_sys_tables) and not any(
+            t.select_grant_verified is True for t in ai_sys_tables
+        )
+        has_verified_select = bool(ai_sys_tables) and all(
+            t.select_grant_verified is True for t in ai_sys_tables
+        )
+
+        if is_unknown:
+            token_status = KpiStatus.NO_DATA
+            token_state_code = "NO_DATA"
+            token_msg = "Unknown or unconfigured workspace/resource scope."
+            token_req: str | None = None
+        elif has_denied_select:
+            token_status = KpiStatus.PERMISSION_DENIED
+            token_state_code = "PERMISSION_DENIED"
+            token_msg = (
+                "Missing SELECT privilege on system.serving.endpoint_usage / system.ai_gateway.usage."
+            )
+            token_req = "Grant SELECT on system.serving and system.ai_gateway tables."
+        elif has_verified_select and wh_state == "RUNNING":
+            token_status = KpiStatus.NO_DATA
+            token_state_code = "NO_ACTIVITY"
+            token_msg = "SQL access is verified, but no token telemetry records were observed for this period."
+            token_req = None
+        else:
+            token_status = KpiStatus.BLOCKED_PENDING_APPROVAL
+            token_state_code = "APPROVAL_REQUIRED"
+            token_msg = (
+                "Token counts, request counts and latency require approved SQL execution on "
+                "system.serving / system.ai_gateway tables."
+            )
+            token_req = (
+                "Approval to start the SQL warehouse; SELECT on system.serving / system.ai_gateway tables."
+            )
+
+        applied_filters["token_telemetry_status"] = token_state_code
         usage_prov = SectionProvenance(
-            classification=KpiStatus.BLOCKED_PENDING_APPROVAL,
+            classification=token_status,
             source="system.serving.endpoint_usage / system.ai_gateway.usage",
-            message="Token counts, request counts and latency are only exposed through system tables (SQL).",
-            requirement="Approval to start the SQL warehouse; SELECT on system.serving / system.ai_gateway tables.",
+            message=token_msg,
+            requirement=token_req,
             retrieved_at=self._now_iso(),
         )
         prov = {
@@ -2388,7 +2437,7 @@ class FinOpsAnalyticsService:
             )
             applied_filters["period_start"] = s_str
             applied_filters["period_end"] = e_str
-            applied_filters["latest_available_date"] = l_date
+            applied_filters["latest_billing_date"] = l_date
         else:
             scoped_rows = []
         ai_rows = [r for r in scoped_rows if self._is_ai(r)]
@@ -2396,17 +2445,25 @@ class FinOpsAnalyticsService:
         ai_status = (
             KpiStatus.CALCULATED
             if ai_total is not None
-            else (KpiStatus.NO_DATA if raw_all_rows else KpiStatus.BLOCKED_PENDING_APPROVAL)
+            else (KpiStatus.NO_DATA if raw_all_rows else token_status)
         )
 
-        def blocked(mid: str, unit: str, currency: str | None = None) -> KpiMetric:
+        def token_unavailable(
+            mid: str,
+            unit: str,
+            currency: str | None = None,
+            *,
+            formula: str | None = None,
+            caveats: str | None = None,
+        ) -> KpiMetric:
             return self._mk_kpi(
                 mid,
                 unit,
-                KpiStatus.BLOCKED_PENDING_APPROVAL,
+                token_status,
                 currency=currency,
                 source=usage_prov.source,
-                caveats=usage_prov.message,
+                formula=formula,
+                caveats=caveats or usage_prov.message,
                 **common,
             )
 
@@ -2433,15 +2490,39 @@ class FinOpsAnalyticsService:
                 "USD",
                 ai_status,
                 value=ai_total,
-                source="system.billing.usage x list prices",
+                source="system.billing.usage x list prices (DBU compute only)",
                 record_count=len(ai_rows),
-                caveats="DBU compute cost only; token-priced external models are not included.",
+                caveats=(
+                    "Model-serving / AI_FUNCTIONS / AI_GATEWAY DBU compute billing only; "
+                    "no token-level attribution. Token counts are never derived from DBU spend."
+                ),
                 **common,
             ),
-            "input_tokens": blocked("input_tokens", "tokens"),
-            "output_tokens": blocked("output_tokens", "tokens"),
-            "cached_tokens": blocked("cached_tokens", "tokens"),
-            "cost_per_1k_tokens": blocked("cost_per_1k_tokens", "USD", "USD"),
+            "token_cost": token_unavailable(
+                "token_cost",
+                "USD",
+                "USD",
+                caveats=(
+                    "Token-attributed spend requires system.serving.endpoint_usage / "
+                    "system.ai_gateway.usage or external_model_spend; DBU compute billing "
+                    "is reported separately in ai_spend."
+                ),
+            ),
+            "input_tokens": token_unavailable("input_tokens", "tokens"),
+            "output_tokens": token_unavailable("output_tokens", "tokens"),
+            "cached_tokens": token_unavailable("cached_tokens", "tokens"),
+            "cost_per_1k_tokens": token_unavailable(
+                "cost_per_1k_tokens",
+                "USD",
+                "USD",
+                formula="token_cost / total_tokens * 1000 (NULL when verified positive token volume is missing)",
+            ),
+            "cost_per_1m_tokens": token_unavailable(
+                "cost_per_1m_tokens",
+                "USD",
+                "USD",
+                formula="token_cost / total_tokens * 1000000 (NULL when verified positive token volume is missing)",
+            ),
             "cost_per_task": self._mk_kpi(
                 "cost_per_task",
                 "USD",

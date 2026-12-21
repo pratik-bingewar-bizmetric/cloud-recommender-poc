@@ -148,7 +148,6 @@ export const AwsResourceDiscoveryView: React.FC = () => {
     connectionId: null,
     dataSources: awsTabSources,
     triggerType: "MANUAL_TAB",
-    onRefresh: loadAwsData,
   });
 
   // Load individual resource details
@@ -469,7 +468,7 @@ export const AwsResourceDiscoveryView: React.FC = () => {
           ========================================================================= */}
       {activeTab === "overview" && (
         <div className="space-y-6">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
             {/* Financial Health Summary */}
             <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-xs space-y-3">
               <div className="flex items-center justify-between">

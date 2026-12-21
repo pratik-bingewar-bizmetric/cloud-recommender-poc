@@ -170,3 +170,6 @@ frontend/e2e/artifacts/*.png
 
 # Runtime server logs from local deploy smoke (not committed)
 docs/evidence/**/*.log
+
+# Local FinOps launcher owned PID registry
+.finops-pids.json

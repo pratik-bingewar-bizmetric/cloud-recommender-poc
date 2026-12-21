@@ -5,13 +5,19 @@ evidence-backed failure and alert analysis, and integration with FinOps waste an
 Strictly read-only and zero-execution.
 """
 
+from __future__ import annotations
+
 import re
 from datetime import UTC, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
-from typing import Any, Literal, cast
+from typing import TYPE_CHECKING, Any, Literal, cast
 
 import structlog
 from fastapi import HTTPException
+
+if TYPE_CHECKING:
+    from cloud_recommender.core.auth import AuthenticatedUser
+    from cloud_recommender.services.connections.connection_manager import ConnectionManager
 
 from cloud_recommender.core.config import Settings, get_settings
 from cloud_recommender.schemas.common import CloudProvider, ServiceCategory
@@ -150,10 +156,18 @@ class CentralizedMonitoringService:
         return start, now, eff_interval, window_days
 
     async def get_monitoring_overview(
-        self, request: MonitoringQueryRequest
+        self,
+        request: MonitoringQueryRequest,
+        *,
+        owner_key: str | None = None,
+        user: AuthenticatedUser | None = None,
+        manager: ConnectionManager | None = None,
     ) -> MonitoringOverviewResponse:
         """Generate high-level monitoring dashboard overview for an Azure subscription or GCP project."""
-        cache_key = f"overview_{request.provider}_{request.scope_id}_{request.resource_group_filter}_{request.time_window}_{request.interval}"
+        cache_key = (
+            f"overview_{request.provider}_{request.scope_id}_{request.connection_id}_"
+            f"{owner_key}_{request.resource_group_filter}_{request.time_window}_{request.interval}"
+        )
         if not request.force_refresh and cache_key in self._cache:
             cached_time, cached_val = self._cache[cache_key]
             if datetime.now(UTC) - cached_time < self._cache_ttl:
@@ -253,6 +267,10 @@ class CentralizedMonitoringService:
             aws_analysis = await self.aws_service.analyze_account(
                 account_id=request.scope_id,
                 metric_window_days=window_days,
+                connection_id=request.connection_id,
+                owner_key=owner_key,
+                user=user,
+                manager=manager,
             )
             resources = aws_analysis.resources
             scope_name = aws_analysis.scope_name
@@ -425,7 +443,12 @@ class CentralizedMonitoringService:
         return response
 
     async def get_resource_monitoring_detail(
-        self, request: MonitoringQueryRequest
+        self,
+        request: MonitoringQueryRequest,
+        *,
+        owner_key: str | None = None,
+        user: AuthenticatedUser | None = None,
+        manager: ConnectionManager | None = None,
     ) -> ResourceDetailMonitoringResponse:
         """Generate comprehensive 7-tab operational and FinOps deep dive for an individual cloud service."""
         if not request.resource_id:
@@ -455,6 +478,10 @@ class CentralizedMonitoringService:
             aws_analysis = await self.aws_service.analyze_account(
                 account_id=request.scope_id,
                 metric_window_days=window_days,
+                connection_id=request.connection_id,
+                owner_key=owner_key,
+                user=user,
+                manager=manager,
             )
             all_resources = aws_analysis.resources
             waste_findings = aws_analysis.waste_findings
@@ -621,6 +648,11 @@ class CentralizedMonitoringService:
         time_window: TimeWindowPreset = "7d",
         page: int = 1,
         page_size: int = 50,
+        *,
+        connection_id: str | None = None,
+        owner_key: str | None = None,
+        user: AuthenticatedUser | None = None,
+        manager: ConnectionManager | None = None,
     ) -> LogSearchResponse:
         """Search and filter historical logs across the cloud scope."""
         start_time, end_time, _, _ = self._calculate_time_window(time_window, None, None, None)
@@ -629,7 +661,13 @@ class CentralizedMonitoringService:
             az_analysis = await self.azure_service.analyze_subscription(scope_id)
             resources = az_analysis.resources
         elif provider == CloudProvider.AWS:
-            aws_analysis = await self.aws_service.analyze_account(scope_id)
+            aws_analysis = await self.aws_service.analyze_account(
+                scope_id,
+                connection_id=connection_id,
+                owner_key=owner_key,
+                user=user,
+                manager=manager,
+            )
             resources = aws_analysis.resources
         else:
             gcp_analysis = await self.gcp_service.analyze_project(scope_id)

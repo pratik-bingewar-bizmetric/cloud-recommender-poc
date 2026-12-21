@@ -23,15 +23,21 @@ Strict Guardrails:
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import re
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import httpx
 import structlog
+from fastapi import HTTPException, status
+
+if TYPE_CHECKING:
+    from cloud_recommender.core.auth import AuthenticatedUser
+    from cloud_recommender.services.connections.connection_manager import ConnectionManager
 
 from cloud_recommender.schemas.aws import (
     AwsAccountIdentity,
@@ -1292,3 +1298,339 @@ def get_aws_connectivity_service() -> AwsConnectivityService:
     if _connectivity_service is None:
         _connectivity_service = AwsConnectivityService()
     return _connectivity_service
+
+
+async def build_aws_credentials_from_record(
+    record: Any,
+    sec_dict: dict[str, Any],
+    auth_service: AwsAuthService | None = None,
+    *,
+    timeout_seconds: float = 12.0,
+    transport: httpx.AsyncBaseTransport | None = None,
+) -> AwsCredentials:
+    """Build live ``AwsCredentials`` from an authorized saved connection record.
+
+    Supports ``access_keys`` (with optional ``session_token``), ``cross_account_role``
+    (``role_arn`` + ``external_id``), ``workload_identity``, and dev-only ``profile``.
+    """
+    svc = auth_service or get_aws_auth_service()
+    cfg = record.integration_config or {}
+    method = str(getattr(record, "auth_method", None) or cfg.get("auth_method") or "access_keys").strip().lower()
+    region = str(getattr(record, "credential_tenant_id", None) or cfg.get("region") or "eu-north-1").strip() or "eu-north-1"
+    scope_id = str(getattr(record, "scope_id", "") or "").strip()
+
+    if method in ("profile", "aws_profile"):
+        is_prod = os.environ.get("APP_ENV", "").strip().lower() in ("production", "prod")
+        if is_prod:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail={
+                    "error_code": "PROFILE_DISABLED_IN_PRODUCTION",
+                    "message": "Local AWS profile authentication is disabled in production. Renew the connection with IAM role or access keys.",
+                },
+            )
+        p_name = cfg.get("profile_name") or "finops-dev"
+        parsed = svc.parse_profile_credentials(p_name)
+        ak = (parsed.get("aws_access_key_id") or cfg.get("access_key_id") or "").strip()
+        sk = (parsed.get("aws_secret_access_key") or sec_dict.get("secret_access_key") or "").strip()
+        st = (parsed.get("aws_session_token") or sec_dict.get("session_token") or "").strip() or None
+        if not ak or not sk:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail={
+                    "error_code": "CREDENTIALS_EXPIRED",
+                    "message": "AWS session credentials for this connection have expired or could not be resolved. Renew the connection credentials.",
+                },
+            )
+        return AwsCredentials(
+            access_key_id=ak,
+            secret_access_key=sk,
+            session_token=st,
+            account_id=scope_id,
+            auth_method=record.auth_method,
+            ca_bundle=parsed.get("ca_bundle"),
+        )
+
+    if method in ("cross_account_role", "role_arn"):
+        role_arn = str(cfg.get("role_arn") or sec_dict.get("role_arn") or "").strip()
+        external_id = str(cfg.get("external_id") or sec_dict.get("external_id") or "").strip() or None
+        if not role_arn:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail={
+                    "error_code": "MISSING_CREDENTIALS",
+                    "message": "IAM Role ARN is missing for this cross-account AWS connection.",
+                },
+            )
+
+        from cloud_recommender.core.config import get_settings
+        from cloud_recommender.services.aws.autonomous_auth import (
+            resolve_platform_bootstrap_credentials,
+        )
+
+        boot_ak, boot_sk, boot_st, _ = resolve_platform_bootstrap_credentials(
+            get_settings(),
+            access_key_id=(sec_dict.get("access_key_id") or cfg.get("access_key_id") or "").strip() or None,
+            secret_access_key=(sec_dict.get("secret_access_key") or "").strip() or None,
+            session_token=(sec_dict.get("session_token") or "").strip() or None,
+        )
+        if boot_ak and boot_sk:
+            base_creds = AwsCredentials(
+                access_key_id=boot_ak,
+                secret_access_key=boot_sk,
+                session_token=boot_st,
+                account_id=scope_id,
+                auth_method=method,
+            )
+            client_kwargs: dict[str, Any] = {"timeout": timeout_seconds}
+            if transport is not None:
+                client_kwargs["transport"] = transport
+            try:
+                async with httpx.AsyncClient(**client_kwargs) as client:
+                    return await svc.assume_role(
+                        client,
+                        base_creds,
+                        role_arn=role_arn,
+                        external_id=external_id,
+                        region=region,
+                    )
+            except AwsAuthenticationError as exc:
+                http_code = (
+                    status.HTTP_403_FORBIDDEN
+                    if exc.error_code in ("PERMISSION_DENIED", "ACCESS_DENIED", "AWS_ACCESS_DENIED")
+                    else status.HTTP_401_UNAUTHORIZED
+                )
+                raise HTTPException(
+                    status_code=http_code,
+                    detail={"error_code": exc.error_code, "message": _sanitize_aws_error(exc.message)},
+                ) from exc
+
+        # Fall back to deployment workload identity (boto3 default credential chain) for AssumeRole
+        def _assume_via_boto3() -> AwsCredentials:
+            import boto3  # type: ignore[import-untyped]
+            from botocore.exceptions import BotoCoreError, ClientError  # type: ignore[import-untyped]
+
+            session = boto3.Session(region_name=region)
+            sts_client = session.client("sts", region_name=region)
+            kwargs: dict[str, Any] = {
+                "RoleArn": role_arn,
+                "RoleSessionName": f"FinOpsDiscovery-{(getattr(record, 'id', '') or 'conn')[:16]}",
+                "DurationSeconds": 3600,
+            }
+            if external_id:
+                kwargs["ExternalId"] = external_id
+            try:
+                assumed = sts_client.assume_role(**kwargs)
+            except (ClientError, BotoCoreError) as exc:
+                raise AwsAuthenticationError(
+                    f"STS AssumeRole failed for connection: {type(exc).__name__}",
+                    "ASSUME_ROLE_FAILED",
+                ) from exc
+            creds_data = assumed["Credentials"]
+            exp = creds_data.get("Expiration")
+            return AwsCredentials(
+                access_key_id=creds_data["AccessKeyId"],
+                secret_access_key=creds_data["SecretAccessKey"],
+                session_token=creds_data.get("SessionToken"),
+                expiration=exp.astimezone(UTC) if isinstance(exp, datetime) else None,
+                account_id=scope_id or role_arn.split(":")[4],
+                arn=assumed.get("AssumedRoleUser", {}).get("Arn", role_arn),
+                auth_method=method,
+            )
+
+        try:
+            return await asyncio.to_thread(_assume_via_boto3)
+        except AwsAuthenticationError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail={"error_code": exc.error_code, "message": _sanitize_aws_error(exc.message)},
+            ) from exc
+
+    if method == "workload_identity":
+        def _resolve_workload_identity() -> AwsCredentials:
+            import boto3  # type: ignore[import-untyped]
+
+            session = boto3.Session(region_name=region)
+            raw_creds = session.get_credentials()
+            if raw_creds is None:
+                raise AwsAuthenticationError(
+                    "AWS workload identity credentials are not available in this runtime.",
+                    "MISSING_CREDENTIALS",
+                )
+            frozen = raw_creds.get_frozen_credentials()
+            if not frozen.access_key or not frozen.secret_key:
+                raise AwsAuthenticationError(
+                    "AWS workload identity credentials are incomplete.",
+                    "MISSING_CREDENTIALS",
+                )
+            return AwsCredentials(
+                access_key_id=frozen.access_key,
+                secret_access_key=frozen.secret_key,
+                session_token=frozen.token,
+                account_id=scope_id,
+                auth_method="workload_identity",
+            )
+
+        try:
+            return await asyncio.to_thread(_resolve_workload_identity)
+        except AwsAuthenticationError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail={"error_code": exc.error_code, "message": _sanitize_aws_error(exc.message)},
+            ) from exc
+
+    # Default: access_keys (with optional session_token)
+    ak = str(sec_dict.get("access_key_id") or cfg.get("access_key_id") or "").strip()
+    sk = str(sec_dict.get("secret_access_key") or "").strip()
+    st = str(sec_dict.get("session_token") or "").strip() or None
+    if not ak or not sk:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={
+                "error_code": "MISSING_CREDENTIALS",
+                "message": "AWS credentials are missing for this connection.",
+            },
+        )
+    if ak.startswith("ASIA") and not st:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={
+                "error_code": "CREDENTIALS_EXPIRED",
+                "message": "Temporary AWS credentials require a valid session token. Renew the connection credentials.",
+            },
+        )
+    return AwsCredentials(
+        access_key_id=ak,
+        secret_access_key=sk,
+        session_token=st,
+        account_id=scope_id,
+        auth_method=record.auth_method,
+    )
+
+
+async def resolve_authorized_aws_connection_and_credentials(
+    manager: ConnectionManager,
+    owner_key: str,
+    connection_id: str | None = None,
+    account_id: str | None = None,
+    user: AuthenticatedUser | None = None,
+    auth_service: AwsAuthService | None = None,
+) -> tuple[AwsCredentials, Any]:
+    """Resolve an authorized AWS connection and decrypted ``AwsCredentials``.
+
+    Rules:
+    - If ``connection_id`` is provided, authorize via ``resolve_authorized_connection``
+      (when ``user`` is supplied), decrypt via ``manager.decrypt_aws_secret``, and return
+      ``(creds, record)``. Never falls back to another tenant or local CLI profile.
+    - If ``connection_id`` is omitted, look up the caller's saved AWS connections from
+      ``manager.list(owner_key)`` matching ``account_id`` (or the sole saved AWS connection
+      when ``account_id`` is omitted).
+    - Never substitutes ``account_id`` for ``connection_id``, never crosses tenants, and never
+      silently falls back to ``finops-dev`` or env vars when a saved connection exists or
+      ``connection_id`` / ``account_id`` is specified.
+    """
+    svc = auth_service or get_aws_auth_service()
+    clean_conn_id = (connection_id or "").strip() or None
+    if clean_conn_id == "default":
+        clean_conn_id = None
+    clean_account_id = (account_id or "").strip() or None
+
+    async def _authorize_and_decrypt(target_owner: str, target_cid: str) -> tuple[AwsCredentials, Any]:
+        real_owner = target_owner
+        resolved_cid = target_cid
+        if user is not None:
+            from cloud_recommender.services.connections.authorization import (
+                ConnectionPermission,
+                resolve_authorized_connection,
+            )
+
+            auth_ctx = await resolve_authorized_connection(
+                user, target_cid, ConnectionPermission.READ
+            )
+            real_owner = auth_ctx.owner_key
+            resolved_cid = auth_ctx.connection_id
+
+        record, sec_dict = await manager.decrypt_aws_secret(real_owner, resolved_cid)
+        creds = await build_aws_credentials_from_record(record, sec_dict, svc)
+        return creds, record
+
+    if clean_conn_id is not None:
+        return await _authorize_and_decrypt(owner_key, clean_conn_id)
+
+    connections = await manager.list(owner_key)
+    aws_conns = [
+        c
+        for c in connections
+        if str(getattr(getattr(c, "provider", ""), "value", getattr(c, "provider", ""))).lower()
+        == "aws"
+    ]
+
+    if clean_account_id is not None:
+        matching = [c for c in aws_conns if (getattr(c, "scope_id", "") or "").strip() == clean_account_id]
+        if matching:
+            return await _authorize_and_decrypt(owner_key, matching[0].id)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={
+                "error_code": "MISSING_CREDENTIALS",
+                "message": f"No authorized AWS connection found for account '{clean_account_id}'. Connect your AWS account to continue.",
+            },
+        )
+
+    if len(aws_conns) == 1:
+        return await _authorize_and_decrypt(owner_key, aws_conns[0].id)
+
+    if len(aws_conns) > 1:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={
+                "error_code": "AMBIGUOUS_AWS_CONNECTION",
+                "message": "Multiple AWS connections are configured. Specify a connection_id.",
+            },
+        )
+
+    # No saved AWS connections exist for this owner and no connection_id/account_id was specified.
+    # Allow explicit dev/testing profile mock fallback only in non-production environments.
+    app_env = os.environ.get("APP_ENV", "development").strip().lower()
+    if app_env in ("development", "testing"):
+        parsed = svc.parse_profile_credentials("finops-dev")
+        if parsed and parsed.get("aws_access_key_id"):
+            return (
+                AwsCredentials(
+                    account_id=parsed.get("account_id") or "435305479688",
+                    access_key_id=parsed["aws_access_key_id"],
+                    secret_access_key=parsed.get("aws_secret_access_key") or "",
+                    session_token=parsed.get("aws_session_token"),
+                    auth_method="profile",
+                    ca_bundle=parsed.get("ca_bundle"),
+                ),
+                None,
+            )
+
+    raise HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail={
+            "error_code": "MISSING_CREDENTIALS",
+            "message": "No authorized AWS connection found. Connect an AWS account to continue.",
+        },
+    )
+
+
+async def resolve_authorized_aws_credentials(
+    manager: ConnectionManager,
+    owner_key: str,
+    connection_id: str | None = None,
+    account_id: str | None = None,
+    user: AuthenticatedUser | None = None,
+    auth_service: AwsAuthService | None = None,
+) -> AwsCredentials:
+    """Resolve and return ``AwsCredentials`` for an authorized AWS connection."""
+    creds, _ = await resolve_authorized_aws_connection_and_credentials(
+        manager=manager,
+        owner_key=owner_key,
+        connection_id=connection_id,
+        account_id=account_id,
+        user=user,
+        auth_service=auth_service,
+    )
+    return creds

@@ -7,10 +7,14 @@ import {
   ShieldAlert,
   WifiOff,
   Radio,
+  Clock,
 } from "lucide-react";
 
 export type ConnectionStatusType =
+  | "not_checked"
+  | "checking"
   | "connected"
+  | "partially_connected"
   | "connecting"
   | "discovering"
   | "loading"
@@ -18,7 +22,10 @@ export type ConnectionStatusType =
   | "completed"
   | "failed"
   | "auth_failed"
+  | "authentication_failed"
   | "permission_denied"
+  | "permission_required"
+  | "timeout"
   | "connection_error"
   | "unavailable"
   | "ready_to_connect"
@@ -53,6 +60,42 @@ export const ConnectionStatusIndicator: React.FC<ConnectionStatusIndicatorProps>
           dot: "bg-emerald-500",
           icon: <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />,
           defaultLabel: "Connected",
+        };
+      case "checking":
+        return {
+          bg: "bg-blue-50",
+          text: "text-blue-700",
+          border: "border-blue-200",
+          dot: "bg-blue-500 animate-pulse",
+          icon: <RefreshCw className="w-3.5 h-3.5 text-blue-600 animate-spin shrink-0" />,
+          defaultLabel: "Checking...",
+        };
+      case "not_checked":
+        return {
+          bg: "bg-slate-100",
+          text: "text-slate-600",
+          border: "border-slate-300",
+          dot: "bg-slate-400",
+          icon: <WifiOff className="w-3.5 h-3.5 text-slate-500 shrink-0" />,
+          defaultLabel: "Not Checked",
+        };
+      case "partially_connected":
+        return {
+          bg: "bg-amber-50",
+          text: "text-amber-800",
+          border: "border-amber-300",
+          dot: "bg-amber-500",
+          icon: <ShieldAlert className="w-3.5 h-3.5 text-amber-600 shrink-0" />,
+          defaultLabel: "Partially Connected",
+        };
+      case "timeout":
+        return {
+          bg: "bg-rose-50",
+          text: "text-rose-700",
+          border: "border-rose-200",
+          dot: "bg-rose-500",
+          icon: <Clock className="w-3.5 h-3.5 text-rose-600 shrink-0" />,
+          defaultLabel: "Timed Out",
         };
       case "connecting":
         return {

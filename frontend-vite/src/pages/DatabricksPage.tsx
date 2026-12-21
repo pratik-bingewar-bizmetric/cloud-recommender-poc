@@ -1,27 +1,45 @@
-import { useCallback, useState } from "react";
-import { useNavigate, useLocation } from "react-router-dom";
+import { useCallback, useMemo } from "react";
+import { useNavigate, useLocation, useSearchParams } from "react-router-dom";
 import { DatabricksWorkspaceDetailView } from "../components/DatabricksWorkspaceDetailView";
 import { useActiveCloudContext } from "../context/ActiveCloudContext";
 import { useDatabricksConnection } from "../lib/useDatabricksConnection";
 import type { CloudScope, DatabricksModuleId, ChildResourceScope } from "../types/navigation";
 import type { DatabricksConnection, FinOpsModule } from "../types";
 
+const VALID_DATABRICKS_MODULES: DatabricksModuleId[] = [
+  "overview",
+  "clusters",
+  "warehouses",
+  "jobs",
+  "pipelines",
+  "serving",
+  "catalog",
+  "apps",
+  "system_tables",
+  "query_history",
+  "audit",
+];
+
 export function DatabricksPage() {
   const navigate = useNavigate();
   const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { activeCloudScope, updateCloudScope } = useActiveCloudContext();
 
   const dbx = useDatabricksConnection(activeCloudScope.workspace_id, true);
 
-  const initialModuleId =
-    (location.state as { moduleId?: DatabricksModuleId } | null)?.moduleId ??
-    "overview";
-  const [activeModuleId, setActiveModuleId] =
-    useState<DatabricksModuleId>(initialModuleId);
+  const activeModuleId = useMemo<DatabricksModuleId>(() => {
+    const param = (searchParams.get("module") ??
+      (location.state as { moduleId?: DatabricksModuleId } | null)?.moduleId) as
+      | DatabricksModuleId
+      | null
+      | undefined;
+    return param && VALID_DATABRICKS_MODULES.includes(param) ? param : "overview";
+  }, [searchParams, location.state]);
 
-  const matchedConn = dbx.connections.find(
-    (c) => c.connection_id === dbx.connectionId,
-  );
+  const matchedConn =
+    dbx.connections.find((c) => c.connection_id === dbx.connectionId) ??
+    dbx.connections[0];
 
   const handleSelectModule = useCallback(
     (mod: DatabricksModuleId) => {
@@ -43,12 +61,12 @@ export function DatabricksPage() {
         reports: "reports",
       };
       if (mod in finopsMap) {
-        navigate("/finops", { state: { module: finopsMap[mod] } });
+        navigate(`/finops?module=${encodeURIComponent(finopsMap[mod])}`);
       } else {
-        setActiveModuleId(mod);
+        setSearchParams({ module: mod });
       }
     },
-    [navigate],
+    [navigate, setSearchParams],
   );
 
   const handleSelectScope = useCallback(

@@ -202,7 +202,7 @@ export function SectionCentralizedMonitoring({
   onTabChange,
   onSwitchConnection,
 }: SectionCentralizedMonitoringProps) {
-  const { activeConnection, activeCloudScope } = useActiveCloudContext();
+  const { activeConnection, activeCloudScope, isRestoring } = useActiveCloudContext();
   const currentConnection = initialConnection ?? activeConnection;
   const resolveProvider = (p: string | undefined): CloudProvider => {
     if (p === "aws" || p === "gcp") return p;
@@ -282,11 +282,11 @@ export function SectionCentralizedMonitoring({
       onTabChange(newTab);
     } else {
       setInternalSubTab(newTab);
-    }
-    if (typeof window !== "undefined") {
-      const url = new URL(window.location.href);
-      url.searchParams.set("tab", newTab);
-      window.history.replaceState({}, "", url.toString());
+      if (typeof window !== "undefined") {
+        const url = new URL(window.location.href);
+        url.searchParams.set("tab", newTab);
+        window.history.replaceState({}, "", url.toString());
+      }
     }
   };
 
@@ -355,13 +355,16 @@ export function SectionCentralizedMonitoring({
   const [logResults, setLogResults] = useState<LogSearchResponse | null>(null);
   const [isSearchingLogs, setIsSearchingLogs] = useState<boolean>(false);
 
-  // 1. Load Available Scopes
+  // 1. Load Available Scopes (sequenced + gated on ActiveCloudContext restoration)
+  const loadScopesSeqRef = useRef<number>(0);
   const loadScopes = useCallback(
     async (targetProvider: CloudProvider, preferredScopeId?: string) => {
+      const seq = ++loadScopesSeqRef.current;
       setErrorMsg(null);
       try {
         if (targetProvider === "azure") {
           const azSubs = await listAzureSubscriptions();
+          if (seq !== loadScopesSeqRef.current) return;
           setScopes(azSubs);
           if (azSubs.length > 0) {
             const match = preferredScopeId
@@ -373,6 +376,7 @@ export function SectionCentralizedMonitoring({
           }
         } else if (targetProvider === "gcp") {
           const gcpProjs = await listGcpProjects();
+          if (seq !== loadScopesSeqRef.current) return;
           setScopes(gcpProjs);
           if (gcpProjs.length > 0) {
             const match = preferredScopeId
@@ -384,6 +388,7 @@ export function SectionCentralizedMonitoring({
           }
         } else if (targetProvider === "aws") {
           const awsAccs = await listAwsAccounts();
+          if (seq !== loadScopesSeqRef.current) return;
           setScopes(awsAccs);
           if (awsAccs.length > 0) {
             const match = preferredScopeId
@@ -411,6 +416,7 @@ export function SectionCentralizedMonitoring({
           }
         }
       } catch (err: unknown) {
+        if (seq !== loadScopesSeqRef.current) return;
         setErrorMsg(
           err instanceof Error ? err.message : "Failed to load cloud scopes."
         );
@@ -420,8 +426,10 @@ export function SectionCentralizedMonitoring({
   );
 
   useEffect(() => {
-    loadScopes(provider);
-  }, [provider, loadScopes]);
+    if (!isRestoring) {
+      loadScopes(provider, currentConnection?.scope_id ?? activeCloudScope.scope_id ?? undefined);
+    }
+  }, [isRestoring, provider, currentConnection?.scope_id, activeCloudScope.scope_id, loadScopes]);
 
   // 2. Fetch Monitoring Overview with Request Sequencing & Stale Cancellation
   const overviewSeqRef = useRef<number>(0);
@@ -435,7 +443,7 @@ export function SectionCentralizedMonitoring({
 
   const fetchOverview = useCallback(
     async (forceRefresh = false) => {
-      if (!selectedScopeId) return;
+      if (isRestoring || !selectedScopeId) return;
       overviewAbortRef.current?.abort();
       const abortController = new AbortController();
       overviewAbortRef.current = abortController;
@@ -452,6 +460,7 @@ export function SectionCentralizedMonitoring({
           {
             provider,
             scope_id: selectedScopeId,
+            connection_id: activeConnection?.id || null,
             resource_group_filter: selectedGroupFilter || undefined,
             time_window: timeWindow,
             interval: metricInterval,
@@ -484,8 +493,10 @@ export function SectionCentralizedMonitoring({
       }
     },
     [
+      isRestoring,
       provider,
       selectedScopeId,
+      activeConnection?.id,
       selectedGroupFilter,
       timeWindow,
       metricInterval,
@@ -1236,7 +1247,7 @@ export function SectionCentralizedMonitoring({
       </div>
 
       {/* 4. KPI STRIP (Interactive: click to switch tabs & set filters) */}
-      {isLoading && !overview && monitoringSubTab !== "tokens" && (
+      {isLoading && !overview && monitoringSubTab === "overview" && (
         <DashboardSkeleton kpis={4} charts={2} tableRows={4} />
       )}
 
@@ -1755,7 +1766,29 @@ export function SectionCentralizedMonitoring({
       )}
 
       {/* 6. SUB-TAB 2: Resources List */}
-      {monitoringSubTab === "resources" && overview && (
+      {monitoringSubTab === "resources" && (
+        !overview ? (
+          <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                  <Layers className="w-4 h-4 text-brand-600" />
+                  Discovered Cloud Resources &amp; Services
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Loading inventory of infrastructure resources, enabled API services, and configurations...
+                </p>
+              </div>
+            </div>
+            {isLoading ? (
+              <DashboardSkeleton kpis={2} charts={0} tableRows={5} />
+            ) : (
+              <div className="text-xs text-slate-500 py-6 text-center">
+                {errorMsg || "No resource inventory available for the selected scope."}
+              </div>
+            )}
+          </div>
+        ) : (
         <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs space-y-4">
           <div className="flex items-center justify-between pb-3 border-b border-slate-100">
             <div>
@@ -1863,10 +1896,30 @@ export function SectionCentralizedMonitoring({
             </table>
           </div>
         </div>
+        )
       )}
 
       {/* 7. SUB-TAB 3: Service Health Breakdown */}
-      {monitoringSubTab === "health" && overview && (
+      {monitoringSubTab === "health" && (
+        !overview ? (
+          <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs space-y-4">
+            <div className="pb-3 border-b border-slate-100">
+              <h3 className="text-sm font-bold text-slate-900">
+                Service Health Breakdown &amp; Root Causes
+              </h3>
+              <p className="text-xs text-slate-500">
+                Loading resource health diagnostics...
+              </p>
+            </div>
+            {isLoading ? (
+              <DashboardSkeleton kpis={4} charts={0} tableRows={4} />
+            ) : (
+              <div className="text-xs text-slate-500 py-6 text-center">
+                {errorMsg || "No health diagnostics available for the selected scope."}
+              </div>
+            )}
+          </div>
+        ) : (
         <div className="space-y-4">
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div className="p-4 bg-emerald-50/40 rounded-xl border border-emerald-200">
@@ -1952,10 +2005,31 @@ export function SectionCentralizedMonitoring({
             </div>
           </div>
         </div>
+        )
       )}
 
       {/* 8. SUB-TAB 4: Active Alerts */}
-      {monitoringSubTab === "alerts" && overview && (
+      {monitoringSubTab === "alerts" && (
+        !overview ? (
+          <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs space-y-4">
+            <div className="pb-3 border-b border-slate-100">
+              <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                <BellRing className="w-4 h-4 text-amber-600" />
+                Active Operational Alerts
+              </h3>
+              <p className="text-xs text-slate-500">
+                Loading active operational alerts...
+              </p>
+            </div>
+            {isLoading ? (
+              <DashboardSkeleton kpis={2} charts={0} tableRows={4} />
+            ) : (
+              <div className="text-xs text-slate-500 py-6 text-center">
+                {errorMsg || "No active alerts data available for the selected scope."}
+              </div>
+            )}
+          </div>
+        ) : (
         <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs space-y-4">
           <div className="flex items-center justify-between pb-3 border-b border-slate-100">
             <div>
@@ -2037,6 +2111,7 @@ export function SectionCentralizedMonitoring({
               ))}
           </div>
         </div>
+        )
       )}
 
       {/* 9. SUB-TAB 5: Resources & Hierarchy Explorer (U6.3). Rows come from the same records as the KPIs. */}

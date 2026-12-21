@@ -11,12 +11,17 @@ from __future__ import annotations
 
 import os
 from decimal import Decimal
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 import structlog
 from fastapi import HTTPException
 
+from cloud_recommender.core.auth import owner_key_for
 from cloud_recommender.core.config import Settings, get_settings
+
+if TYPE_CHECKING:
+    from cloud_recommender.core.auth import AuthenticatedUser
+    from cloud_recommender.services.connections.connection_manager import ConnectionManager
 from cloud_recommender.schemas.analysis import WorkloadAssumptions
 from cloud_recommender.schemas.aws import AwsResourceItem
 from cloud_recommender.schemas.common import CloudProvider, ServiceCategory
@@ -29,10 +34,11 @@ from cloud_recommender.schemas.inventory import (
     SubscriptionRecommendation,
 )
 from cloud_recommender.schemas.recommendation import CostBreakdown
-from cloud_recommender.services.aws.auth_service import AwsAuthenticationError
+from cloud_recommender.services.aws.auth_service import AwsAuthenticationError, AwsCredentials
 from cloud_recommender.services.aws.connectivity_service import (
     AwsConnectivityService,
     get_aws_connectivity_service,
+    resolve_authorized_aws_connection_and_credentials,
 )
 from cloud_recommender.services.aws.pricing_service import (
     AwsPricingService,
@@ -236,8 +242,43 @@ class AwsInventoryService:
         lines.append("  end")
         return "\n".join(lines)
 
-    async def list_accounts(self) -> list[CloudScopeSummary]:
-        """List accessible AWS accounts via configured identity or return reference benchmark account if demo fixtures allowed."""
+    async def list_accounts(
+        self,
+        *,
+        owner_key: str | None = None,
+        manager: ConnectionManager | None = None,
+    ) -> list[CloudScopeSummary]:
+        """List accessible AWS accounts from saved authorized connections or dev/benchmark fixtures."""
+        if manager is not None and owner_key is not None:
+            saved_conns = await manager.list(owner_key)
+            aws_scopes: list[CloudScopeSummary] = []
+            for conn in saved_conns:
+                prov = str(getattr(getattr(conn, "provider", ""), "value", getattr(conn, "provider", ""))).lower()
+                if prov != "aws":
+                    continue
+                raw_state = str(getattr(conn, "status", None) or getattr(conn, "state", "connected") or "connected").lower()
+                scope_state = (
+                    "Enabled"
+                    if raw_state in ("connected", "enabled", "active", "partially_connected", "partially connected")
+                    else str(getattr(conn, "status", None) or getattr(conn, "state", "Enabled"))
+                )
+                aws_scopes.append(
+                    CloudScopeSummary(
+                        provider=CloudProvider.AWS,
+                        scope_id=conn.scope_id,
+                        display_name=conn.name or f"AWS Account ({conn.scope_id})",
+                        state=scope_state,
+                        data_source="live_authenticated",
+                        tenant_or_org_id=(
+                            getattr(conn, "tenant_or_org_id", None)
+                            or getattr(conn, "credential_tenant_id", None)
+                            or "aws-global"
+                        ),
+                    )
+                )
+            if aws_scopes:
+                return aws_scopes
+
         try:
             env_profile = os.environ.get("AWS_PROFILE", "").strip()
             app_env = os.environ.get("APP_ENV", "development").strip().lower()
@@ -287,7 +328,10 @@ class AwsInventoryService:
 
         raise HTTPException(
             status_code=401,
-            detail="AWS authentication required: no valid AWS credentials or IAM session found. Configure AWS credentials or local AWS profile.",
+            detail={
+                "error_code": "MISSING_CREDENTIALS",
+                "message": "AWS authentication required: no authorized AWS connection found. Connect an AWS account to continue.",
+            },
         )
 
     def _build_benchmark_resources(self, account_id: str, region: str) -> list[DiscoveredResource]:
@@ -396,9 +440,16 @@ class AwsInventoryService:
         default_region: str = "eu-north-1",
         assumptions: WorkloadAssumptions | None = None,
         metric_window_days: int = 30,
+        *,
+        connection_id: str | None = None,
+        owner_key: str | None = None,
+        user: AuthenticatedUser | None = None,
+        manager: ConnectionManager | None = None,
     ) -> SubscriptionOrProjectAnalysis:
         """Analyze AWS account inventory, price resources, and evaluate waste findings."""
-        clean_account = account_id.strip() or "smart-expense-aws-prod"
+        clean_account = account_id.strip()
+        if not clean_account and not connection_id and manager is None:
+            clean_account = "smart-expense-aws-prod"
         clean_region = default_region.strip() or "eu-north-1"
         assumptions = assumptions or WorkloadAssumptions(target_region=clean_region)
 
@@ -414,23 +465,80 @@ class AwsInventoryService:
             data_source: Literal["live_authenticated", "mock_fixture"] = "mock_fixture"
         else:
             # 2. Genuine discovery for real AWS accounts
+            creds: AwsCredentials | None = None
+            if manager is not None and (owner_key is not None or user is not None):
+                eff_owner = owner_key or (owner_key_for(user) if user is not None else "")
+                creds, record = await resolve_authorized_aws_connection_and_credentials(
+                    manager=manager,
+                    owner_key=eff_owner,
+                    connection_id=connection_id,
+                    account_id=clean_account or None,
+                    user=user,
+                    auth_service=self.connectivity_service.auth_service,
+                )
+                if record is not None:
+                    if not clean_account and getattr(record, "scope_id", None):
+                        clean_account = str(record.scope_id).strip()
+                    if getattr(record, "credential_tenant_id", None) and default_region == "eu-north-1":
+                        clean_region = str(record.credential_tenant_id).strip() or clean_region
+                elif creds is not None and not clean_account and creds.account_id:
+                    clean_account = creds.account_id
+
             try:
                 discovery = await self.connectivity_service.discover_resources(
                     account_id=clean_account,
                     default_region=clean_region,
+                    creds=creds,
                 )
                 raw_resources = discovery.resources
                 is_live = True
                 data_source = "live_authenticated"
             except AwsAuthenticationError as auth_err:
-                if auth_err.error_code in ("ACCESS_DENIED", "FORBIDDEN", "PERMISSION_DENIED"):
+                if auth_err.error_code in (
+                    "ACCESS_DENIED",
+                    "FORBIDDEN",
+                    "PERMISSION_DENIED",
+                    "AWS_ACCESS_DENIED",
+                ):
                     raise HTTPException(
                         status_code=403,
-                        detail=f"AWS permission denied for account '{clean_account}'. Required read-only IAM permissions: ec2:Describe*, s3:List*, rds:Describe*.",
+                        detail={
+                            "error_code": "INSUFFICIENT_PERMISSIONS",
+                            "message": f"AWS permission denied for account '{clean_account}'. Required read-only IAM permissions: ec2:Describe*, s3:List*, rds:Describe*.",
+                        },
+                    ) from auth_err
+                if auth_err.error_code in (
+                    "AUTHENTICATION_EXPIRED",
+                    "AWS_SESSION_EXPIRED",
+                    "AWS_STATIC_STS_EXPIRED",
+                    "CREDENTIALS_EXPIRED",
+                ):
+                    raise HTTPException(
+                        status_code=401,
+                        detail={
+                            "error_code": "CREDENTIALS_EXPIRED",
+                            "message": f"AWS credentials for account '{clean_account}' have expired. Renew your connection credentials to continue.",
+                        },
+                    ) from auth_err
+                if auth_err.error_code in (
+                    "MISSING_CREDENTIALS",
+                    "AWS_INVALID_CREDENTIALS",
+                    "AWS_SIGNATURE_INVALID",
+                    "AWS_SESSION_TOKEN_MISSING",
+                ):
+                    raise HTTPException(
+                        status_code=401,
+                        detail={
+                            "error_code": auth_err.error_code,
+                            "message": f"AWS credentials for account '{clean_account}' are missing or invalid. Update your saved connection credentials.",
+                        },
                     ) from auth_err
                 raise HTTPException(
                     status_code=401,
-                    detail=f"AWS authentication failed for account '{clean_account}'. Verify credentials or IAM assume-role trust.",
+                    detail={
+                        "error_code": auth_err.error_code,
+                        "message": f"AWS authentication failed for account '{clean_account}'. Verify your saved connection credentials or IAM role trust.",
+                    },
                 ) from auth_err
             except Exception as exc:
                 logger.warning(

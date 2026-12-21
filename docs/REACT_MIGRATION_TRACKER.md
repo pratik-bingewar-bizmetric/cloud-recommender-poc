@@ -4,7 +4,7 @@
 progress · ☑ done. **06.0 audit ☑, 06.1 foundation ☑, 06.2 auth+shell+routing ☑, 06.3 modules ☑
 complete** (all 12 placeholder routes replaced with real migrated business views, 0/12 placeholders
 remaining; ESLint 0 warnings; P62 10/10 + P63 17/17 browser acceptance — see
-`docs/REACT_PHASE_06_3_ACCEPTANCE.md`). **06.4+ not started** (owner gate).
+`docs/REACT_PHASE_06_3_ACCEPTANCE.md`). **06.4-C/D ☑, 06.5 ☑, 06.6 ☑, 06.7 ☑, 06.8 ☑, 06.9 ☑, 07 ☑ complete (21 Dec 2026).** Ported hotfixes (`236aa2c`/`92e1ef5`), implemented route-level `React.lazy` + vendor `manualChunks` (`116.52 kB` / `29.17 kB` gzip entry JS, `-92.4%`), created `scripts/start-finops.ps1` / `stop-finops.ps1` / `check-finops-health.ps1` + `docs/REACT_CUTOVER_RUNBOOK.md`, migrated all 28 unit test suites to Vitest (`30/30` files, `216/216` tests green), and verified all 5 FinOps dashboards (`docs/DASHBOARD_PHASE_07_ACCEPTANCE.md`). Proposed RC tag: `v06.9-react-freeze-rc1`.
 
 ## Strategy
 

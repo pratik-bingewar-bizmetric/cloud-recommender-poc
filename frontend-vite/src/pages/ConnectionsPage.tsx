@@ -35,7 +35,6 @@ export function ConnectionsPage() {
       currentActiveConnectionId={activeConnection?.id ?? ""}
       onConnectionSelected={handleConnectionSelected}
       onDatabricksSelected={handleDatabricksSelected}
-      onCancel={() => navigate("/configuration")}
     />
   );
 }

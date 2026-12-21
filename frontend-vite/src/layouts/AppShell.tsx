@@ -1,10 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Outlet, useLocation, useNavigate } from "react-router-dom";
+import { Outlet, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { LogOut } from "lucide-react";
 import { Sidebar } from "../components/Sidebar";
 import type { ViewMode } from "../components/Sidebar";
+import type { MonitoringSubTab } from "../components/SectionCentralizedMonitoring";
+import type { DatabricksModuleId } from "../types/navigation";
+import type { FinOpsModule } from "../types";
 import { TopNav } from "../components/TopNav";
 import { useAuth } from "../context/AuthContext";
+import { useActiveCloudContext } from "../context/ActiveCloudContext";
 import { useLogoutPresence } from "../lib/refreshCoordinator";
+import { useDatabricksConnection } from "../lib/useDatabricksConnection";
 import { checkBackendHealth } from "../lib/api";
 
 const VIEWS: ViewMode[] = [
@@ -22,6 +28,49 @@ const VIEWS: ViewMode[] = [
   "settings",
 ];
 
+const VALID_MONITORING_TABS: MonitoringSubTab[] = [
+  "overview",
+  "resources",
+  "health",
+  "alerts",
+  "hierarchy",
+  "logs",
+  "tokens",
+  "cost_waste",
+];
+
+const VALID_DATABRICKS_MODULES: DatabricksModuleId[] = [
+  "overview",
+  "clusters",
+  "warehouses",
+  "jobs",
+  "pipelines",
+  "serving",
+  "catalog",
+  "apps",
+  "system_tables",
+  "query_history",
+  "audit",
+];
+
+const VALID_FINOPS_MODULES: FinOpsModule[] = [
+  "overview",
+  "cost",
+  "compute",
+  "allocation",
+  "chargeback",
+  "data",
+  "network",
+  "workloads",
+  "ai",
+  "recommend",
+  "forecast",
+  "anomaly",
+  "governance",
+  "reports",
+  "settings",
+];
+
 function viewFromPath(pathname: string): ViewMode {
   const seg = pathname.replace(/^\/+/, "").split("/")[0];
   return (VIEWS as string[]).includes(seg) ? (seg as ViewMode) : "dashboard";
@@ -32,8 +81,17 @@ function viewFromPath(pathname: string): ViewMode {
 export function AppShell() {
   const location = useLocation();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { user, logout } = useAuth();
+  const { activeConnection, activeCloudScope } = useActiveCloudContext();
   const stopPresence = useLogoutPresence();
+
+  const hasPlatformSelection = Boolean(activeConnection || activeCloudScope.workspace_id);
+  const showSidebar = hasPlatformSelection && location.pathname !== "/connections";
+  const dbx = useDatabricksConnection(
+    activeCloudScope.workspace_id,
+    Boolean(showSidebar && activeCloudScope.workspace_id),
+  );
 
   const [isCollapsed, setCollapsed] = useState(false);
   const [isMobileOpen, setMobileOpen] = useState(false);
@@ -42,6 +100,33 @@ export function AppShell() {
   const [backendStatus, setBackendStatus] = useState<"checking" | "online" | "offline">("checking");
 
   const currentView = useMemo(() => viewFromPath(location.pathname), [location.pathname]);
+
+  const currentMonitoringTab = useMemo<MonitoringSubTab>(() => {
+    if (currentView !== "monitoring") return "overview";
+    const tab = searchParams.get("tab") as MonitoringSubTab | null;
+    return tab && VALID_MONITORING_TABS.includes(tab) ? tab : "overview";
+  }, [currentView, searchParams]);
+
+  const currentDatabricksModule = useMemo<DatabricksModuleId>(() => {
+    if (currentView !== "databricks") return "overview";
+    const mod = (searchParams.get("module") ??
+      (location.state as { moduleId?: DatabricksModuleId } | null)?.moduleId) as
+      | DatabricksModuleId
+      | null
+      | undefined;
+    return mod && VALID_DATABRICKS_MODULES.includes(mod) ? mod : "overview";
+  }, [currentView, searchParams, location.state]);
+
+  const currentFinOpsModule = useMemo<FinOpsModule>(() => {
+    if (currentView !== "finops") return "overview";
+    const mod = (searchParams.get("module") ??
+      searchParams.get("tab") ??
+      (location.state as { module?: FinOpsModule } | null)?.module) as
+      | FinOpsModule
+      | null
+      | undefined;
+    return mod && VALID_FINOPS_MODULES.includes(mod) ? mod : "overview";
+  }, [currentView, searchParams, location.state]);
 
   useEffect(() => {
     let active = true;
@@ -61,7 +146,32 @@ export function AppShell() {
     [navigate],
   );
 
+  const onSelectMonitoringTab = useCallback(
+    (tab: MonitoringSubTab) => {
+      setMobileOpen(false);
+      navigate(`/monitoring?tab=${encodeURIComponent(tab)}`);
+    },
+    [navigate],
+  );
+
+  const onSelectDatabricksModule = useCallback(
+    (mod: DatabricksModuleId) => {
+      setMobileOpen(false);
+      navigate(`/databricks?module=${encodeURIComponent(mod)}`);
+    },
+    [navigate],
+  );
+
+  const onSelectFinOpsModule = useCallback(
+    (mod: FinOpsModule) => {
+      setMobileOpen(false);
+      navigate(`/finops?module=${encodeURIComponent(mod)}`);
+    },
+    [navigate],
+  );
+
   const onLogout = useCallback(async () => {
+    setMenuOpen(false);
     // Stop the active-session presence lease first (still authenticated) so automatic refresh
     // stops immediately, then clear the session.
     await stopPresence();
@@ -71,17 +181,27 @@ export function AppShell() {
 
   return (
     <div className="flex min-h-dvh bg-background font-sans text-foreground">
-      <Sidebar
-        currentView={currentView}
-        onViewChange={onViewChange}
-        isCollapsed={isCollapsed}
-        onToggleCollapse={() => setCollapsed((c) => !c)}
-        isMobileOpen={isMobileOpen}
-        onCloseMobile={() => setMobileOpen(false)}
-        onOpenSettings={() => navigate("/settings")}
-      />
+      {showSidebar ? (
+        <Sidebar
+          currentView={currentView}
+          onViewChange={onViewChange}
+          currentMonitoringTab={currentMonitoringTab}
+          onSelectMonitoringTab={onSelectMonitoringTab}
+          currentDatabricksModule={currentDatabricksModule}
+          onSelectDatabricksModule={onSelectDatabricksModule}
+          currentFinOpsModule={currentFinOpsModule}
+          onSelectFinOpsModule={onSelectFinOpsModule}
+          activeScope={activeCloudScope}
+          connectionView={dbx.view}
+          isCollapsed={isCollapsed}
+          onToggleCollapse={() => setCollapsed((c) => !c)}
+          isMobileOpen={isMobileOpen}
+          onCloseMobile={() => setMobileOpen(false)}
+          onOpenSettings={() => navigate("/settings")}
+        />
+      ) : null}
       <div className={`flex min-w-0 flex-1 flex-col transition-all duration-200 ${
-        isCollapsed ? "sm:pl-16" : "sm:pl-64"
+        showSidebar ? (isCollapsed ? "sm:pl-16" : "sm:pl-64") : ""
       }`}>
         <div className="flex items-center gap-2 border-b border-navy-100 bg-surface">
           <div className="min-w-0 flex-1">
@@ -95,9 +215,11 @@ export function AppShell() {
               searchQuery={searchQuery}
               onSearchChange={setSearchQuery}
               connectedScope={null}
+              showSearch={showSidebar}
+              showMobileMenu={showSidebar}
             />
           </div>
-          <div className="relative shrink-0 pr-3">
+          <div className="relative flex shrink-0 items-center gap-2 pr-3">
             <button
               type="button"
               onClick={() => setMenuOpen((o) => !o)}
@@ -111,6 +233,16 @@ export function AppShell() {
               <span className="hidden max-w-32 truncate sm:inline">
                 {user?.display_name ?? user?.username}
               </span>
+            </button>
+            <button
+              type="button"
+              onClick={onLogout}
+              aria-label="Logout"
+              title="Logout"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 px-2.5 py-1.5 text-xs font-medium text-rose-700 transition hover:bg-rose-50"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Logout</span>
             </button>
             {menuOpen ? (
               <div

@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { RefreshButton } from "./shared/RefreshControls";
 import { useRefreshManager } from "../lib/refreshCoordinator";
 import {
@@ -119,7 +119,7 @@ export const DatabricksWorkspaceDetailView: React.FC<DatabricksWorkspaceDetailVi
   const dbxRefresh = useRefreshManager({
     scopeKey: `databricks-workspace:${currentTab}`,
     provider: "databricks",
-    connectionId: connection?.workspace_id || null,
+    connectionId: connection?.connection_id || null,
     workspaceId: connection?.workspace_id || null,
     dataSources: ["resource_inventory", "workspace_discovery", "cost_billing"],
     triggerType: "MANUAL_PAGE",
@@ -219,8 +219,15 @@ export const DatabricksWorkspaceDetailView: React.FC<DatabricksWorkspaceDetailVi
     }
   };
 
+  // Prevent infinite zero-delay retry loops when a tab endpoint fails.
+  const attemptedTabsRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    attemptedTabsRef.current.clear();
+  }, [connection.connection_id]);
+
   // Fetch System Tables when tab opens
   const loadSystemTables = useCallback(async () => {
+    attemptedTabsRef.current.add("system_tables");
     setIsLoadingSystemTables(true);
     try {
       const data = await getFinOpsSystemTables(connection.connection_id, connection.workspace_id);
@@ -233,7 +240,12 @@ export const DatabricksWorkspaceDetailView: React.FC<DatabricksWorkspaceDetailVi
   }, [connection.connection_id, connection.workspace_id]);
 
   useEffect(() => {
-    if (currentTab === "system_tables" && !systemTablesData && !isLoadingSystemTables) {
+    if (
+      currentTab === "system_tables" &&
+      !systemTablesData &&
+      !isLoadingSystemTables &&
+      !attemptedTabsRef.current.has("system_tables")
+    ) {
       loadSystemTables();
     }
   }, [currentTab, systemTablesData, isLoadingSystemTables, loadSystemTables]);
@@ -295,13 +307,20 @@ export const DatabricksWorkspaceDetailView: React.FC<DatabricksWorkspaceDetailVi
   }, [connection.connection_id]);
 
   useEffect(() => {
-    if (currentTab === "jobs" && !jobIntelligenceData && !isLoadingJobIntelligence) {
+    if (
+      currentTab === "jobs" &&
+      !jobIntelligenceData &&
+      !isLoadingJobIntelligence &&
+      !attemptedTabsRef.current.has("jobs")
+    ) {
+      attemptedTabsRef.current.add("jobs");
       loadJobIntelligence();
     }
   }, [currentTab, jobIntelligenceData, isLoadingJobIntelligence, loadJobIntelligence]);
 
   // Fetch persisted Source Code Intelligence (GET never triggers live crawl)
   const loadSourceIntelligence = useCallback(async () => {
+    attemptedTabsRef.current.add("source_code");
     setIsLoadingSourceIntelligence(true);
     try {
       const data = await getDatabricksSourceIntelligence(connection.connection_id);
@@ -327,7 +346,12 @@ export const DatabricksWorkspaceDetailView: React.FC<DatabricksWorkspaceDetailVi
   }, [connection.connection_id]);
 
   useEffect(() => {
-    if (currentTab === "source_code" && !sourceIntelligenceData && !isLoadingSourceIntelligence) {
+    if (
+      currentTab === "source_code" &&
+      !sourceIntelligenceData &&
+      !isLoadingSourceIntelligence &&
+      !attemptedTabsRef.current.has("source_code")
+    ) {
       loadSourceIntelligence();
     }
   }, [currentTab, sourceIntelligenceData, isLoadingSourceIntelligence, loadSourceIntelligence]);
@@ -438,16 +462,40 @@ export const DatabricksWorkspaceDetailView: React.FC<DatabricksWorkspaceDetailVi
   }, [connection.connection_id]);
 
   useEffect(() => {
-    if (currentTab === "compute_performance" && !computePerformanceData && !isLoadingComputePerformance) {
+    if (
+      currentTab === "compute_performance" &&
+      !computePerformanceData &&
+      !isLoadingComputePerformance &&
+      !attemptedTabsRef.current.has("compute_performance")
+    ) {
+      attemptedTabsRef.current.add("compute_performance");
       loadComputePerformance();
     }
-    if (currentTab === "cost_analysis" && !costAnalysisData && !isLoadingCostAnalysis) {
+    if (
+      currentTab === "cost_analysis" &&
+      !costAnalysisData &&
+      !isLoadingCostAnalysis &&
+      !attemptedTabsRef.current.has("cost_analysis")
+    ) {
+      attemptedTabsRef.current.add("cost_analysis");
       loadCostAnalysis();
     }
-    if (currentTab === "ai_optimization" && !optimizationData && !isLoadingOptimization) {
+    if (
+      currentTab === "ai_optimization" &&
+      !optimizationData &&
+      !isLoadingOptimization &&
+      !attemptedTabsRef.current.has("ai_optimization")
+    ) {
+      attemptedTabsRef.current.add("ai_optimization");
       loadOptimization();
     }
-    if (currentTab === "optimization_roadmap" && !roadmapData && !isLoadingRoadmap) {
+    if (
+      currentTab === "optimization_roadmap" &&
+      !roadmapData &&
+      !isLoadingRoadmap &&
+      !attemptedTabsRef.current.has("optimization_roadmap")
+    ) {
+      attemptedTabsRef.current.add("optimization_roadmap");
       loadOptimizationRoadmap();
     }
   }, [
@@ -470,7 +518,14 @@ export const DatabricksWorkspaceDetailView: React.FC<DatabricksWorkspaceDetailVi
   const resources = discovery?.resources || [];
   const view = connectionView;
   const isAuthOrConnectionFailed =
-    view?.state === "AUTHENTICATION_REQUIRED" || view?.state === "ACCESS_DENIED" || view?.state === "ERROR";
+    view?.state === "AUTHENTICATION_REQUIRED" ||
+    view?.state === "AUTHENTICATION_FAILED" ||
+    view?.state === "ACCESS_DENIED" ||
+    view?.state === "PERMISSION_REQUIRED" ||
+    view?.state === "TIMEOUT" ||
+    view?.state === "UNAVAILABLE" ||
+    view?.state === "ERROR";
+  const isPartiallyConnected = view?.state === "PARTIALLY_CONNECTED";
   const effectiveErrorMessage =
     view?.reason ||
     connectionHealth?.last_error ||
@@ -485,8 +540,8 @@ export const DatabricksWorkspaceDetailView: React.FC<DatabricksWorkspaceDetailVi
     checking: "bg-blue-50 text-blue-700 border-blue-200",
   };
   const statusBadgeInfo = {
-    label: view?.label ?? "Checking",
-    classes: toneClasses[view?.tone ?? "checking"],
+    label: view?.label ?? (isLoading ? "Checking" : "Not checked"),
+    classes: toneClasses[view?.tone ?? (isLoading ? "checking" : "neutral")],
   };
   // Inventory counts are only real when discovery produced a result; otherwise "-" (never 0).
   const inventoryKnown = !!discovery && discovery.overall_status !== "failed";
@@ -709,14 +764,14 @@ export const DatabricksWorkspaceDetailView: React.FC<DatabricksWorkspaceDetailVi
                   </span>
                 )}
               </div>
-              <div className="flex items-center gap-3 mt-1 text-xs text-slate-500">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-xs text-slate-500 min-w-0">
                 <span className="font-mono">ID: {connection.workspace_id}</span>
                 <span>•</span>
                 <a
                   href={connection.workspace_url}
                   target="_blank"
                   rel="noreferrer"
-                  className="text-brand-600 hover:underline flex items-center gap-1 font-mono text-[11px]"
+                  className="text-brand-600 hover:underline flex items-center gap-1 font-mono text-[11px] break-all min-w-0"
                 >
                   {connection.workspace_url}
                   <ExternalLink className="w-3 h-3" />
@@ -725,7 +780,7 @@ export const DatabricksWorkspaceDetailView: React.FC<DatabricksWorkspaceDetailVi
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
             {availableConnections.length > 1 && onSelectScope && activeScope && (
               <select
                 aria-label="Select Databricks workspace"
@@ -742,7 +797,7 @@ export const DatabricksWorkspaceDetailView: React.FC<DatabricksWorkspaceDetailVi
                     });
                   }
                 }}
-                className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 text-xs font-medium"
+                className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 text-xs font-medium max-w-full min-w-0"
               >
                 {availableConnections.map((ws) => (
                   <option key={ws.connection_id} value={ws.workspace_id}>
@@ -812,6 +867,19 @@ export const DatabricksWorkspaceDetailView: React.FC<DatabricksWorkspaceDetailVi
               <p className="text-[11px] text-rose-800">
                 {effectiveErrorMessage ||
                   "Unable to authenticate or reach the selected Databricks workspace. Verify Service Principal workspace assignment and credentials."}
+              </p>
+            </div>
+          </div>
+        )}
+        {isPartiallyConnected && effectiveErrorMessage && (
+          <div className="mt-4 p-3 rounded-lg border border-amber-200 bg-amber-50/70 text-xs text-amber-900 flex items-start gap-2.5">
+            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+            <div className="space-y-0.5">
+              <p className="font-bold">
+                Workspace partially connected (historical dashboards remain available)
+              </p>
+              <p className="text-[11px] text-amber-800">
+                {effectiveErrorMessage}
               </p>
             </div>
           </div>

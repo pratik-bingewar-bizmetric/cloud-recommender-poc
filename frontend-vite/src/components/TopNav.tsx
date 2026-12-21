@@ -24,6 +24,8 @@ interface TopNavProps {
   onSearchChange: (q: string) => void;
   connectedScope?: { provider: CloudProvider; name: string; id: string } | null;
   onSwitchConnection?: () => void;
+  showSearch?: boolean;
+  showMobileMenu?: boolean;
 }
 
 export const TopNav: React.FC<TopNavProps> = ({
@@ -37,30 +39,36 @@ export const TopNav: React.FC<TopNavProps> = ({
   onSearchChange,
   connectedScope,
   onSwitchConnection,
+  showSearch = true,
+  showMobileMenu = true,
 }) => {
   return (
     <header className="topbar-surface sticky top-0 z-30 h-14 px-4 sm:px-6 flex items-center justify-between gap-3">
       {/* Left: Mobile Menu & Search Input */}
       <div className="flex items-center gap-2 sm:gap-3 flex-1 min-w-0 max-w-md">
-        <button
-          type="button"
-          onClick={onOpenMobileMenu}
-          className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg text-slate-600 hover:text-navy-900 hover:bg-slate-100 sm:hidden transition shrink-0"
-          aria-label="Open mobile navigation menu"
-        >
-          <Menu className="w-5 h-5" />
-        </button>
+        {showMobileMenu && (
+          <button
+            type="button"
+            onClick={onOpenMobileMenu}
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg text-slate-600 hover:text-navy-900 hover:bg-slate-100 sm:hidden transition shrink-0"
+            aria-label="Open mobile navigation menu"
+          >
+            <Menu className="w-5 h-5" />
+          </button>
+        )}
 
-        <div className="relative w-full">
-          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Search resources, subscriptions, metrics..."
-            className="w-full pl-8 pr-3 py-1.5 text-xs bg-slate-50 hover:bg-slate-100/80 focus:bg-white border border-slate-200 rounded-lg text-navy-900 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-brand-500 transition"
-          />
-        </div>
+        {showSearch && (
+          <div className="relative w-full">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => onSearchChange(e.target.value)}
+              placeholder="Search resources, subscriptions, metrics..."
+              className="w-full pl-8 pr-3 py-1.5 text-xs bg-slate-50 hover:bg-slate-100/80 focus:bg-white border border-slate-200 rounded-lg text-navy-900 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-brand-500 transition"
+            />
+          </div>
+        )}
       </div>
 
       {/* Right: Region Selector, Status Indicators & Live Cost */}

@@ -59,13 +59,13 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
       {/* Left Panel: Premium Blue Theme + Bizmetric Branding (50% edge-to-edge on desktop, compact header on mobile) */}
       <div className="bg-gradient-to-br from-navy-950 via-navy-900 to-brand-700 text-white px-6 py-8 sm:px-10 sm:py-12 lg:px-14 lg:py-16 flex flex-col justify-between">
         <div className="space-y-5 lg:space-y-8 max-w-xl">
-          <div className="inline-flex items-center bg-white/95 px-3.5 py-2 rounded-xl shadow-sm">
+          <div className="inline-flex items-center bg-white/95 px-2.5 py-1.5 rounded-xl shadow-sm">
             <img
               src="/bizmetric-logo.png"
               alt="Bizmetric Logo"
-              width={136}
-              height={38}
-              className="h-8 w-auto object-contain"
+              width={168}
+              height={136}
+              className="w-[120px] sm:w-[148px] lg:w-[168px] h-auto object-contain"
             />
           </div>
 
