@@ -1,0 +1,23 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "useDefineForClassFields": true,
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "skipLibCheck": true,
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": false,
+    "resolveJsonModule": true,
+    "allowJs": true,
+    "checkJs": false,
+    "isolatedModules": true,
+    "moduleDetection": "force",
+    "noEmit": true,
+    "jsx": "react-jsx",
+    "strict": true,
+    "noFallthroughCasesInSwitch": true,
+    "types": ["vite/client", "node"]
+  },
+  "//": "No `paths` aliases by convention (relative imports only). `strict` stays on; verbatimModuleSyntax/noUnusedLocals are intentionally off to match the frozen frontend so migrated modules compile with only their imports rewritten to relative paths.",
+  "include": ["src", "vite.config.ts", "vitest.config.ts", "playwright.config.ts", "scripts"]
+}
