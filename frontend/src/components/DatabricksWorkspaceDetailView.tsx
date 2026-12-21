@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { RefreshButton } from "@/components/shared/RefreshControls";
 import { useRefreshManager } from "@/lib/refreshCoordinator";
 import {
@@ -120,7 +120,7 @@ export const DatabricksWorkspaceDetailView: React.FC<DatabricksWorkspaceDetailVi
   const dbxRefresh = useRefreshManager({
     scopeKey: `databricks-workspace:${currentTab}`,
     provider: "databricks",
-    connectionId: connection?.workspace_id || null,
+    connectionId: connection?.connection_id || null,
     workspaceId: connection?.workspace_id || null,
     dataSources: ["resource_inventory", "workspace_discovery", "cost_billing"],
     triggerType: "MANUAL_PAGE",
@@ -220,8 +220,15 @@ export const DatabricksWorkspaceDetailView: React.FC<DatabricksWorkspaceDetailVi
     }
   };
 
+  // Prevent infinite zero-delay retry loops when a tab endpoint fails.
+  const attemptedTabsRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    attemptedTabsRef.current.clear();
+  }, [connection.connection_id]);
+
   // Fetch System Tables when tab opens
   const loadSystemTables = useCallback(async () => {
+    attemptedTabsRef.current.add("system_tables");
     setIsLoadingSystemTables(true);
     try {
       const data = await getFinOpsSystemTables(connection.connection_id, connection.workspace_id);
@@ -234,7 +241,12 @@ export const DatabricksWorkspaceDetailView: React.FC<DatabricksWorkspaceDetailVi
   }, [connection.connection_id, connection.workspace_id]);
 
   useEffect(() => {
-    if (currentTab === "system_tables" && !systemTablesData && !isLoadingSystemTables) {
+    if (
+      currentTab === "system_tables" &&
+      !systemTablesData &&
+      !isLoadingSystemTables &&
+      !attemptedTabsRef.current.has("system_tables")
+    ) {
       loadSystemTables();
     }
   }, [currentTab, systemTablesData, isLoadingSystemTables, loadSystemTables]);
@@ -296,13 +308,20 @@ export const DatabricksWorkspaceDetailView: React.FC<DatabricksWorkspaceDetailVi
   }, [connection.connection_id]);
 
   useEffect(() => {
-    if (currentTab === "jobs" && !jobIntelligenceData && !isLoadingJobIntelligence) {
+    if (
+      currentTab === "jobs" &&
+      !jobIntelligenceData &&
+      !isLoadingJobIntelligence &&
+      !attemptedTabsRef.current.has("jobs")
+    ) {
+      attemptedTabsRef.current.add("jobs");
       loadJobIntelligence();
     }
   }, [currentTab, jobIntelligenceData, isLoadingJobIntelligence, loadJobIntelligence]);
 
   // Fetch persisted Source Code Intelligence (GET never triggers live crawl)
   const loadSourceIntelligence = useCallback(async () => {
+    attemptedTabsRef.current.add("source_code");
     setIsLoadingSourceIntelligence(true);
     try {
       const data = await getDatabricksSourceIntelligence(connection.connection_id);
@@ -328,7 +347,12 @@ export const DatabricksWorkspaceDetailView: React.FC<DatabricksWorkspaceDetailVi
   }, [connection.connection_id]);
 
   useEffect(() => {
-    if (currentTab === "source_code" && !sourceIntelligenceData && !isLoadingSourceIntelligence) {
+    if (
+      currentTab === "source_code" &&
+      !sourceIntelligenceData &&
+      !isLoadingSourceIntelligence &&
+      !attemptedTabsRef.current.has("source_code")
+    ) {
       loadSourceIntelligence();
     }
   }, [currentTab, sourceIntelligenceData, isLoadingSourceIntelligence, loadSourceIntelligence]);
@@ -439,16 +463,40 @@ export const DatabricksWorkspaceDetailView: React.FC<DatabricksWorkspaceDetailVi
   }, [connection.connection_id]);
 
   useEffect(() => {
-    if (currentTab === "compute_performance" && !computePerformanceData && !isLoadingComputePerformance) {
+    if (
+      currentTab === "compute_performance" &&
+      !computePerformanceData &&
+      !isLoadingComputePerformance &&
+      !attemptedTabsRef.current.has("compute_performance")
+    ) {
+      attemptedTabsRef.current.add("compute_performance");
       loadComputePerformance();
     }
-    if (currentTab === "cost_analysis" && !costAnalysisData && !isLoadingCostAnalysis) {
+    if (
+      currentTab === "cost_analysis" &&
+      !costAnalysisData &&
+      !isLoadingCostAnalysis &&
+      !attemptedTabsRef.current.has("cost_analysis")
+    ) {
+      attemptedTabsRef.current.add("cost_analysis");
       loadCostAnalysis();
     }
-    if (currentTab === "ai_optimization" && !optimizationData && !isLoadingOptimization) {
+    if (
+      currentTab === "ai_optimization" &&
+      !optimizationData &&
+      !isLoadingOptimization &&
+      !attemptedTabsRef.current.has("ai_optimization")
+    ) {
+      attemptedTabsRef.current.add("ai_optimization");
       loadOptimization();
     }
-    if (currentTab === "optimization_roadmap" && !roadmapData && !isLoadingRoadmap) {
+    if (
+      currentTab === "optimization_roadmap" &&
+      !roadmapData &&
+      !isLoadingRoadmap &&
+      !attemptedTabsRef.current.has("optimization_roadmap")
+    ) {
+      attemptedTabsRef.current.add("optimization_roadmap");
       loadOptimizationRoadmap();
     }
   }, [

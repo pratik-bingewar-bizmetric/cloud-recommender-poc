@@ -149,7 +149,6 @@ export const AwsResourceDiscoveryView: React.FC = () => {
     connectionId: null,
     dataSources: awsTabSources,
     triggerType: "MANUAL_TAB",
-    onRefresh: loadAwsData,
   });
 
   // Load individual resource details

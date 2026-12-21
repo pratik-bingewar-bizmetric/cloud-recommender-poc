@@ -85,9 +85,15 @@ export interface RefreshState {
 
 const RefreshCoordinatorContext = createContext<RefreshState | null>(null);
 
+const configuredApiUrl = process.env.NEXT_PUBLIC_API_URL;
 const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL ||
-  (typeof window !== "undefined" ? "/api/v1" : "http://127.0.0.1:8000/api/v1");
+  typeof window !== "undefined"
+    ? configuredApiUrl &&
+      !configuredApiUrl.startsWith("http://localhost:8000") &&
+      !configuredApiUrl.startsWith("http://127.0.0.1:8000")
+      ? configuredApiUrl
+      : "/api/v1"
+    : configuredApiUrl || "http://127.0.0.1:8000/api/v1";
 
 export function RefreshCoordinatorProvider({ children }: { children: React.ReactNode }) {
   const [publicationVersion, setPublicationVersion] = useState<number>(1);
@@ -210,9 +216,23 @@ export function RefreshCoordinatorProvider({ children }: { children: React.React
     }
   }, [acceptVersion, applyVersionInfo]);
 
-  // Customer-configured heartbeat cadence (seconds); deployment default 30s.
   const heartbeatSeconds = Math.max(10, Number(settings?.heartbeat_interval_seconds) || 30);
+  const heartbeatSecondsRef = useRef<number>(heartbeatSeconds);
+  heartbeatSecondsRef.current = heartbeatSeconds;
   const heartbeatOkRef = useRef<boolean>(false);
+  const authBlockedRef = useRef<boolean>(false);
+  const connectedSseRef = useRef<boolean>(false);
+
+  const onSignedOut = useCallback(() => {
+    if (heartbeatOkRef.current) {
+      rolesRef.current = [];
+      setRoles([]);
+    }
+    heartbeatOkRef.current = false;
+    connectedSseRef.current = false;
+    setConnectedSse(false);
+    setSignedIn(false);
+  }, []);
 
   // Active-session presence heartbeat (configured cadence while visible; none while hidden;
   // deactivate on close). While signed out NO request is sent on a timer: the tab checks the
@@ -224,19 +244,15 @@ export function RefreshCoordinatorProvider({ children }: { children: React.React
     if (!sid) return;
     let cancelled = false;
     let timer: number | undefined;
-
-    const onSignedOut = () => {
-      if (heartbeatOkRef.current) {
-        rolesRef.current = [];
-        setRoles([]);
-      }
-      heartbeatOkRef.current = false;
-      setSignedIn(false);
-    };
+    let inFlightHeartbeat = false;
 
     const pushHeartbeat = async (vis: "visible" | "hidden" | "closing"): Promise<boolean> => {
+      if (inFlightHeartbeat && vis === "visible") return heartbeatOkRef.current;
+      inFlightHeartbeat = true;
       try {
         const res = await sendPresenceHeartbeat(sid, vis);
+        if (cancelled) return false;
+        authBlockedRef.current = false;
         setActiveSessionsCount(res.active_sessions_count);
         setRefreshState(res.login_catchup_triggered ? "CATCHING_UP" : res.refresh_state);
         setNextScheduledAt(res.refresh_state === "ACTIVE" ? res.next_scheduled_refresh_at : null);
@@ -251,14 +267,26 @@ export function RefreshCoordinatorProvider({ children }: { children: React.React
         failCookieRef.current = undefined;
         setSignedIn(true);
         return true;
-      } catch {
+      } catch (err) {
         onSignedOut();
         failCountRef.current += 1;
         failCookieRef.current = csrfCookieValue();
-        nextNetworkAtRef.current =
-          Date.now() +
-          Math.min(SIGNED_OUT_MAX_BACKOFF_MS, 5000 * 2 ** Math.max(0, failCountRef.current - 1));
+        const isAuthFailure = err instanceof ApiError && (err.status === 401 || err.status === 403);
+        if (isAuthFailure) {
+          // Never continuously retry 401/403; wait for a new sign-in event or cookie.
+          authBlockedRef.current = true;
+          nextNetworkAtRef.current = Number.POSITIVE_INFINITY;
+        } else {
+          const baseDelay = Math.min(
+            SIGNED_OUT_MAX_BACKOFF_MS,
+            5000 * 2 ** Math.max(0, failCountRef.current - 1),
+          );
+          const jitter = Math.floor(Math.random() * 1000);
+          nextNetworkAtRef.current = Date.now() + baseDelay + jitter;
+        }
         return false;
+      } finally {
+        inFlightHeartbeat = false;
       }
     };
 
@@ -273,19 +301,48 @@ export function RefreshCoordinatorProvider({ children }: { children: React.React
     const tick = async () => {
       if (cancelled) return;
       if (document.visibilityState !== "visible") return; // resumed by visibilitychange
+      const cookie = csrfCookieValue();
+      // Do not fire presence heartbeat before authentication completes if no CSRF cookie exists
+      // and we haven't been notified of an authenticated session.
+      if (!heartbeatOkRef.current && !cookie && authBlockedRef.current) {
+        schedule(SIGNED_OUT_LOCAL_CHECK_MS);
+        return;
+      }
       if (!heartbeatOkRef.current && failCookieRef.current !== undefined) {
-        const cookie = csrfCookieValue();
         const newSignIn = cookie !== null && cookie !== failCookieRef.current;
-        if (!newSignIn && Date.now() < nextNetworkAtRef.current) {
+        if (newSignIn) {
+          authBlockedRef.current = false;
+        } else if (authBlockedRef.current || Date.now() < nextNetworkAtRef.current) {
           schedule(SIGNED_OUT_LOCAL_CHECK_MS);
           return;
         }
       }
       const ok = await pushHeartbeat("visible");
-      schedule(ok ? heartbeatSeconds * 1000 : SIGNED_OUT_LOCAL_CHECK_MS);
+      schedule(ok ? heartbeatSecondsRef.current * 1000 : SIGNED_OUT_LOCAL_CHECK_MS);
     };
 
-    if (document.visibilityState === "hidden") {
+    const onAuthChanged = (evt: Event) => {
+      const detail = (evt as CustomEvent<{ authenticated?: boolean }>).detail;
+      if (detail?.authenticated) {
+        authBlockedRef.current = false;
+        failCookieRef.current = undefined;
+        failCountRef.current = 0;
+        nextNetworkAtRef.current = 0;
+        if (document.visibilityState === "visible") {
+          window.clearTimeout(timer);
+          void tick();
+        }
+      } else {
+        authBlockedRef.current = true;
+        onSignedOut();
+        window.clearTimeout(timer);
+      }
+    };
+
+    // Wait for CSRF cookie or auth-changed event before starting heartbeat on boot.
+    if (!csrfCookieValue()) {
+      authBlockedRef.current = true;
+    } else if (document.visibilityState === "hidden") {
       void pushHeartbeat("hidden");
     } else {
       void tick();
@@ -309,15 +366,17 @@ export function RefreshCoordinatorProvider({ children }: { children: React.React
       if (heartbeatOkRef.current) void pushHeartbeat("closing");
     };
 
+    window.addEventListener("finops:auth-changed", onAuthChanged);
     document.addEventListener("visibilitychange", onVisibilityChange);
     window.addEventListener("pagehide", onPageHide);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
+      window.removeEventListener("finops:auth-changed", onAuthChanged);
       document.removeEventListener("visibilitychange", onVisibilityChange);
       window.removeEventListener("pagehide", onPageHide);
     };
-  }, [acceptVersion, applyVersionInfo, loadRoles, reloadSettings, heartbeatSeconds]);
+  }, [acceptVersion, applyVersionInfo, loadRoles, onSignedOut, reloadSettings]);
 
   const logoutPresence = useCallback(async () => {
     const sid = sessionIdRef.current;
@@ -356,11 +415,11 @@ export function RefreshCoordinatorProvider({ children }: { children: React.React
     };
   }, [acceptVersion]);
 
-  // SSE subscription + lightweight 5 s version poll. Both run ONLY while signed in; the poll is
-  // also skipped while the tab is hidden (presence-independent: polling never keeps presence).
+  // SSE subscription + fallback 5 s version poll (only when SSE is disconnected).
   useEffect(() => {
     if (typeof window === "undefined" || !signedIn) {
       markProbe("data-polling-active", "false");
+      connectedSseRef.current = false;
       setConnectedSse(false);
       return;
     }
@@ -369,6 +428,9 @@ export function RefreshCoordinatorProvider({ children }: { children: React.React
     let es: EventSource | null = null;
     let disposed = false;
     let reconnectTimer: number | undefined;
+    let sseFailCount = 0;
+    let checkingAuth = false;
+    let inFlightPoll = false;
 
     // The API emits unnamed `data:` frames whose JSON carries an `event` field, so they arrive
     // on `onmessage` (named addEventListener handlers never fire for them).
@@ -399,32 +461,76 @@ export function RefreshCoordinatorProvider({ children }: { children: React.React
       }
     };
 
+    const verifySessionAndReconnect = async () => {
+      if (disposed || checkingAuth) return;
+      checkingAuth = true;
+      try {
+        const res = await fetch(`${API_BASE_URL}/auth/me`, { credentials: "include" });
+        if (disposed) return;
+        if (res.status === 401 || res.status === 403) {
+          authBlockedRef.current = true;
+          onSignedOut();
+          return;
+        }
+        if (res.ok) {
+          const data = (await res.json().catch(() => null)) as { authenticated?: boolean } | null;
+          if (data && data.authenticated === false) {
+            authBlockedRef.current = true;
+            onSignedOut();
+            return;
+          }
+        }
+      } catch {
+        // Transient network error; keep session and retry SSE with backoff.
+      } finally {
+        checkingAuth = false;
+      }
+      if (disposed) return;
+      sseFailCount += 1;
+      const delay = Math.min(60_000, 2000 * 2 ** Math.min(sseFailCount - 1, 5)) + Math.floor(Math.random() * 1000);
+      window.clearTimeout(reconnectTimer);
+      reconnectTimer = window.setTimeout(connect, delay);
+    };
+
     const connect = () => {
       if (disposed) return;
+      if (es) {
+        es.close();
+        es = null;
+      }
       try {
-        es = new EventSource(`${API_BASE_URL}/refresh/events`);
-        es.onopen = () => setConnectedSse(true);
+        es = new EventSource(`${API_BASE_URL}/refresh/events`, { withCredentials: true });
+        es.onopen = () => {
+          sseFailCount = 0;
+          connectedSseRef.current = true;
+          setConnectedSse(true);
+        };
         es.onmessage = onFrame;
         es.onerror = () => {
+          connectedSseRef.current = false;
           setConnectedSse(false);
-          // A rejected stream is CLOSED and never retried by the browser; reopen it ourselves
-          // with a bounded delay while still signed in.
-          if (es && es.readyState === EventSource.CLOSED) {
+          // EventSource hides HTTP status; close the failed stream and run one /auth/me check
+          // to distinguish 401/403 (stop retrying) from transient stream drops (backoff).
+          if (es) {
             es.close();
             es = null;
-            window.clearTimeout(reconnectTimer);
-            reconnectTimer = window.setTimeout(connect, 5000);
           }
+          void verifySessionAndReconnect();
         };
       } catch {
+        connectedSseRef.current = false;
         setConnectedSse(false);
       }
     };
     connect();
 
+    // Fallback polling ONLY when SSE is not connected, tab is visible, and no poll is in flight.
     const pollTimer = window.setInterval(() => {
+      if (connectedSseRef.current) return;
       if (document.visibilityState === "hidden" || !heartbeatOkRef.current) return;
+      if (inFlightPoll) return;
       if (Date.now() - lastSharedVersionAtRef.current < VERSION_POLL_MS - 500) return;
+      inFlightPoll = true;
       pollCountRef.current += 1;
       markProbe("data-version-polls", String(pollCountRef.current));
       markProbe("data-last-poll-at", String(Date.now()));
@@ -438,17 +544,29 @@ export function RefreshCoordinatorProvider({ children }: { children: React.React
             // channel closed
           }
         })
-        .catch(() => undefined);
+        .catch((err) => {
+          if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+            authBlockedRef.current = true;
+            onSignedOut();
+          }
+        })
+        .finally(() => {
+          inFlightPoll = false;
+        });
     }, VERSION_POLL_MS);
 
     return () => {
       disposed = true;
       window.clearTimeout(reconnectTimer);
-      if (es) es.close();
+      if (es) {
+        es.close();
+        es = null;
+      }
+      connectedSseRef.current = false;
       window.clearInterval(pollTimer);
       markProbe("data-polling-active", "false");
     };
-  }, [signedIn, acceptVersion, applyVersionInfo, reloadSettings, markProbe]);
+  }, [signedIn, acceptVersion, applyVersionInfo, reloadSettings, markProbe, onSignedOut]);
 
   const triggerRefresh = useCallback(
     async (
@@ -621,31 +739,39 @@ export function useRefreshManager(opts: UseRefreshManagerOptions) {
   }, [isActive]);
 
   const [localSpinning, setLocalSpinning] = useState(false);
+  const triggerRefreshRef = useRef(ctx?.triggerRefresh);
+  triggerRefreshRef.current = ctx?.triggerRefresh;
+  const dataSourcesKey = opts.dataSources.join(",");
 
   const refreshNow = useCallback(async () => {
     setLocalSpinning(true);
     try {
-      if (ctx) {
-        await ctx.triggerRefresh({
+      if (triggerRefreshRef.current) {
+        const res = await triggerRefreshRef.current({
           provider: opts.provider,
           connection_id: opts.connectionId,
           workspace_id: opts.workspaceId,
-          data_sources: opts.dataSources,
+          data_sources: dataSourcesKey ? dataSourcesKey.split(",") : [],
           trigger_type: opts.triggerType ?? "MANUAL_PAGE",
           scope_key: opts.scopeKey,
           refresh_kind: opts.refreshKind,
         });
+        if (res && typeof res.data_publication_version === "number") {
+          lastSeenVersionRef.current = Math.max(
+            lastSeenVersionRef.current,
+            res.data_publication_version,
+          );
+        }
       }
       await onRefreshRef.current?.();
     } finally {
       setLocalSpinning(false);
     }
   }, [
-    ctx,
     opts.provider,
     opts.connectionId,
     opts.workspaceId,
-    opts.dataSources,
+    dataSourcesKey,
     opts.triggerType,
     opts.scopeKey,
     opts.refreshKind,

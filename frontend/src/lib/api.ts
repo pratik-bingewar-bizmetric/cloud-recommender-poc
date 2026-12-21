@@ -22,9 +22,15 @@ import {
 
 import { describeAuthFailure } from "./authErrors";
 
+const configuredApiUrl = process.env.NEXT_PUBLIC_API_URL;
 const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL ||
-  (typeof window !== "undefined" ? "/api/v1" : "http://127.0.0.1:8000/api/v1");
+  typeof window !== "undefined"
+    ? configuredApiUrl &&
+      !configuredApiUrl.startsWith("http://localhost:8000") &&
+      !configuredApiUrl.startsWith("http://127.0.0.1:8000")
+      ? configuredApiUrl
+      : "/api/v1"
+    : configuredApiUrl || "http://127.0.0.1:8000/api/v1";
 
 export class ApiError extends Error {
   status: number;
@@ -38,10 +44,21 @@ export class ApiError extends Error {
   }
 }
 
-async function appFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+const DEFAULT_FETCH_TIMEOUT_MS = 30_000;
+const inFlightGets = new Map<string, Promise<Response>>();
+
+interface AppFetchInit extends RequestInit {
+  timeoutMs?: number;
+}
+
+async function appFetch(input: RequestInfo | URL, init?: AppFetchInit): Promise<Response> {
   const finish = globalLoadingManager.startRequest();
-  try {
-    const method = (init?.method || "GET").toUpperCase();
+  const method = (init?.method || "GET").toUpperCase();
+  const timeoutMs = init?.timeoutMs ?? DEFAULT_FETCH_TIMEOUT_MS;
+  const callerSignal = init?.signal;
+  const urlKey = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+
+  const runFetch = async (withTimeoutSignal?: AbortSignal): Promise<Response> => {
     const headers = new Headers(init?.headers);
     if (
       typeof document !== "undefined" &&
@@ -56,8 +73,73 @@ async function appFetch(input: RequestInfo | URL, init?: RequestInit): Promise<R
     const res = await fetch(input, {
       ...init,
       headers,
+      signal: withTimeoutSignal,
       credentials: init?.credentials ?? "include",
     });
+    return res;
+  };
+
+  try {
+    let res: Response;
+    if (method === "GET") {
+      let shared = inFlightGets.get(urlKey);
+      if (!shared) {
+        const controller = new AbortController();
+        const timer =
+          timeoutMs > 0
+            ? setTimeout(() => controller.abort(new DOMException("Request timed out", "TimeoutError")), timeoutMs)
+            : null;
+        shared = runFetch(controller.signal).finally(() => {
+          if (timer !== null) clearTimeout(timer);
+          inFlightGets.delete(urlKey);
+        });
+        inFlightGets.set(urlKey, shared);
+      }
+
+      if (callerSignal) {
+        if (callerSignal.aborted) {
+          throw callerSignal.reason ?? new DOMException("Aborted", "AbortError");
+        }
+        const raw = await new Promise<Response>((resolve, reject) => {
+          const onAbort = () => reject(callerSignal.reason ?? new DOMException("Aborted", "AbortError"));
+          callerSignal.addEventListener("abort", onAbort, { once: true });
+          shared!.then(
+            (r) => {
+              callerSignal.removeEventListener("abort", onAbort);
+              resolve(r);
+            },
+            (err) => {
+              callerSignal.removeEventListener("abort", onAbort);
+              reject(err);
+            },
+          );
+        });
+        res = raw.clone();
+      } else {
+        const raw = await shared;
+        res = raw.clone();
+      }
+    } else {
+      const controller = new AbortController();
+      const onCallerAbort = () => controller.abort(callerSignal?.reason);
+      if (callerSignal) {
+        if (callerSignal.aborted) {
+          throw callerSignal.reason ?? new DOMException("Aborted", "AbortError");
+        }
+        callerSignal.addEventListener("abort", onCallerAbort, { once: true });
+      }
+      const timer =
+        timeoutMs > 0
+          ? setTimeout(() => controller.abort(new DOMException("Request timed out", "TimeoutError")), timeoutMs)
+          : null;
+      try {
+        res = await runFetch(controller.signal);
+      } finally {
+        if (timer !== null) clearTimeout(timer);
+        callerSignal?.removeEventListener("abort", onCallerAbort);
+      }
+    }
+
     if (!res.ok) {
       globalLoadingManager.finishRequest(true, `HTTP ${res.status}`);
     } else {
@@ -689,6 +771,7 @@ export async function testDatabricksConnectionPayload(
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
+    timeoutMs: 25_000,
   });
   return handleResponse<import("@/types").DatabricksConnectionTestResponse>(res);
 }

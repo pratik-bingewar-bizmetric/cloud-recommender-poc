@@ -84,6 +84,7 @@ export const useDatabricksConnection = (
   idRef.current = connectionId;
   const loadGenRef = useRef(0);
   const pendingWorkspaceRunRef = useRef(false);
+  const stopOperationalPollRef = useRef(false);
 
   const controller = useMemo(
     () =>
@@ -100,11 +101,16 @@ export const useDatabricksConnection = (
               getWorkspaceHealth(id),
             ]);
             if (idRef.current !== id) return; // workspace changed while in flight: drop result
+            stopOperationalPollRef.current = false;
             setDiscovery(disc);
             setHealth(h);
             setError(null);
             setLastSuccessAt(Date.now());
           } catch (err) {
+            const status = (err as { status?: number } | null)?.status;
+            if (status === 401 || status === 403 || status === 404) {
+              stopOperationalPollRef.current = true;
+            }
             if (idRef.current === id) {
               setError(err instanceof Error ? err.message : "Databricks health request failed.");
             }
@@ -147,11 +153,19 @@ export const useDatabricksConnection = (
           setError(err instanceof Error ? err.message : "Databricks connection registry unavailable.");
           setRegistryLoaded(true);
           setLoading(false);
+          const status = (err as { status?: number } | null)?.status;
+          if (status === 401 || status === 403 || status === 404) {
+            clearInterval(t);
+          }
         }
       }
     };
     load();
-    const t = setInterval(load, METADATA_REFRESH_MS);
+    const t = setInterval(() => {
+      if (typeof document === "undefined" || document.visibilityState === "visible") {
+        void load();
+      }
+    }, METADATA_REFRESH_MS);
     return () => {
       alive = false;
       clearInterval(t);
@@ -160,6 +174,7 @@ export const useDatabricksConnection = (
 
   // Workspace change: clear previous workspace data, then fetch immediately
   useEffect(() => {
+    stopOperationalPollRef.current = false;
     setHealth(null);
     setDiscovery(null);
     setError(null);
@@ -180,10 +195,11 @@ export const useDatabricksConnection = (
     }
   }, [connectionId, registryLoaded, controller, enabled]);
 
-  // Interval refresh (paused while the tab is hidden; refreshes on return)
+  // Interval refresh (paused while the tab is hidden; stops on 401/403/404; refreshes on return)
   useEffect(() => {
     if (!connectionId) return;
     const tick = () => {
+      if (stopOperationalPollRef.current) return;
       if (typeof document === "undefined" || document.visibilityState === "visible") void controller.run();
     };
     const t = setInterval(tick, OPERATIONAL_REFRESH_MS);

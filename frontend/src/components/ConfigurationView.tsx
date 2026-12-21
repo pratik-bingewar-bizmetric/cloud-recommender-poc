@@ -193,7 +193,7 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
   const [subscriptionsError, setSubscriptionsError] = useState<string | null>(null);
   const loadSubscriptions = React.useCallback(async (): Promise<number> => {
     // Only load Azure subscriptions if active scope or connection is explicitly Azure
-    const currentProvider = activeScope?.provider || activeConnection?.provider || "azure";
+    const currentProvider = activeScope?.provider || activeConnection?.provider || null;
     if (currentProvider !== "azure") {
       setSubscriptionsData([]);
       setSubscriptionsError(null);
@@ -566,7 +566,6 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
   });
 
   const handleRefreshDiscovery = async () => {
-    await configRefresh.refreshNow();
     const rawProv = activeConnection?.provider || activeScope?.provider;
     const currentProv: CloudProvider = (rawProv === "aws" || rawProv === "gcp") ? rawProv : "azure";
     const term = getCloudTerminology(currentProv);
@@ -579,11 +578,10 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
     });
     setErrorMessage(null);
     try {
-      const subCount = await loadSubscriptions();
-      if (onRefreshDatabricks) await onRefreshDatabricks();
+      await configRefresh.refreshNow();
       if (currentProv === "azure") {
         setSaveSuccessMessage(
-          `Discovery refreshed: ${subCount} Azure subscription(s), ${availableDatabricksWorkspaces.length} Databricks workspace(s) in the registry.`
+          `Discovery refreshed: Azure subscriptions and ${availableDatabricksWorkspaces.length} Databricks workspace(s) in the registry.`
         );
       } else {
         setSaveSuccessMessage(

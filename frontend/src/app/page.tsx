@@ -111,8 +111,10 @@ function HomeContent() {
           const data = await res.json();
           setAppUser(data?.user || null);
           setAuthStatus("authenticated");
+          window.dispatchEvent(new CustomEvent("finops:auth-changed", { detail: { authenticated: true } }));
         } else {
           setAuthStatus("unauthenticated");
+          window.dispatchEvent(new CustomEvent("finops:auth-changed", { detail: { authenticated: false } }));
         }
       } catch {
         if (!cancelled) setAuthStatus("unauthenticated");
@@ -137,6 +139,7 @@ function HomeContent() {
     }).catch(() => {});
     setAppUser(null);
     setAuthStatus("unauthenticated");
+    window.dispatchEvent(new CustomEvent("finops:auth-changed", { detail: { authenticated: false } }));
   };
   const [activeMonitoringTab, setActiveMonitoringTab] =
     useState<MonitoringSubTab>("overview");
@@ -599,6 +602,7 @@ function HomeContent() {
         onLoginSuccess={(u) => {
           setAppUser(u);
           setAuthStatus("authenticated");
+          window.dispatchEvent(new CustomEvent("finops:auth-changed", { detail: { authenticated: true } }));
           setActiveView("connections");
         }}
       />
