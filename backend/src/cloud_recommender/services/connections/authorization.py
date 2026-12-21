@@ -235,9 +235,12 @@ async def _databricks_record(connection_id: str, tenant: str) -> Any | None:
         cfg = dict(row.integration_config or {})
         if str(row.owner_tid).lower() != tenant.lower():
             continue
-        if str(cfg.get("connection_id") or "") == connection_id or str(
-            row.credential_client_id or ""
-        ) == connection_id[:64]:
+        if (
+            str(row.id) == connection_id
+            or str(row.scope_id or "") == connection_id
+            or str(cfg.get("connection_id") or "") == connection_id
+            or str(row.credential_client_id or "") == connection_id[:64]
+        ):
             return row
     return None
 
@@ -340,6 +343,14 @@ async def resolve_authorized_connection(
             _ctx_from_row(row, user, tenant, cid, "persistent", permission), user, permission
         )
 
+    # User-saved Databricks workspaces of this tenant (checked before deployment fallback
+    # so tenant-owned connections with logical IDs like 'databricks-azure-dev' remain visible).
+    record = await _databricks_record(cid, tenant)
+    if record is not None:
+        return _check_permission(
+            _ctx_from_row(record, user, tenant, cid, "databricks_record", permission), user, permission
+        )
+
     # Deployment-registered connections: explicit organization binding only.
     bound = organization_connection_tenants(settings).get(cid)
     if cid in deployment_connection_ids(settings):
@@ -354,13 +365,6 @@ async def resolve_authorized_connection(
             )
             return _check_permission(ctx, user, permission)
         raise _not_found()
-
-    # User-saved Databricks workspaces of this tenant.
-    record = await _databricks_record(cid, tenant)
-    if record is not None:
-        return _check_permission(
-            _ctx_from_row(record, user, tenant, cid, "databricks_record", permission), user, permission
-        )
     raise _not_found()
 
 

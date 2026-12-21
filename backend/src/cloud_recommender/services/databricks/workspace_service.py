@@ -511,15 +511,26 @@ class DatabricksWorkspaceService:
             )
 
         auth_type, pat_token = self._resolve_auth_args(conn)
-        success, details, username = await asyncio.to_thread(
-            self.auth_service.test_connection,
-            host=conn["workspace_url"],
-            cloud=conn["cloud"].value,
-            profile=conn["profile_name"],
-            auth_type=auth_type,
-            environment=conn.get("environment"),
-            token=pat_token,
-        )
+        try:
+            success, details, username = await asyncio.wait_for(
+                asyncio.to_thread(
+                    self.auth_service.test_connection,
+                    host=conn["workspace_url"],
+                    cloud=conn["cloud"].value,
+                    profile=conn["profile_name"],
+                    auth_type=auth_type,
+                    environment=conn.get("environment"),
+                    token=pat_token,
+                ),
+                timeout=18.0,
+            )
+        except TimeoutError:
+            success = False
+            username = None
+            details = (
+                "Databricks workspace connection test timed out after 18 seconds. "
+                "Verify the workspace URL, network reachability, and credentials."
+            )
 
         conn["updated_at"] = now
         if success:
@@ -1821,39 +1832,38 @@ class DatabricksWorkspaceService:
             if req.pat_token is not None and req.pat_token.get_secret_value().strip():
                 token_val = req.pat_token.get_secret_value().strip()
             elif req.connection_id:
+                if not self._resolve_raw_connection(req.connection_id):
+                    await self.sync_from_db()
                 existing = self._resolve_raw_connection(req.connection_id)
                 if existing:
                     token_val = self._decrypt_pat(
                         existing["connection_id"], caller_owner_key=owner_key
                     )
 
-        success, details, username = await asyncio.to_thread(
-            self.auth_service.test_connection,
-            host=host_clean,
-            cloud=cloud_str,
-            profile=req.profile_name,
-            auth_type=auth_type,
-            environment=req.environment,
-            token=token_val,
-        )
-
-        warehouses: list[SqlWarehouseStatus] = []
-        if success:
-            try:
-                warehouses = await asyncio.to_thread(
-                    self._list_warehouses_with_args,
+        try:
+            success, details, username = await asyncio.wait_for(
+                asyncio.to_thread(
+                    self.auth_service.test_connection,
                     host=host_clean,
                     cloud=cloud_str,
                     profile=req.profile_name,
                     auth_type=auth_type,
                     environment=req.environment,
                     token=token_val,
-                )
-            except Exception as wh_exc:
-                logger.warning(
-                    "databricks_test_warehouse_discovery_failed",
-                    error=self.auth_service.scrub_sensitive(str(wh_exc)),
-                )
+                ),
+                timeout=18.0,
+            )
+        except TimeoutError:
+            success = False
+            username = None
+            details = (
+                "Databricks workspace connection test timed out after 18 seconds. "
+                "Verify the workspace URL, network reachability, and PAT."
+            )
+
+        # Keep connection testing strictly focused on fast authentication/reachability;
+        # SQL warehouse discovery runs separately after connection save or explicit discovery.
+        warehouses: list[SqlWarehouseStatus] = []
 
         conn_status = (
             DatabricksConnectionStatus.CONNECTED
