@@ -215,38 +215,36 @@ async def acquire_managed_identity_token(
     )
 
 
-def acquire_cli_token() -> AzureToken:
-    """Token from the local Azure CLI session. Local development only; explicitly selected."""
-    import json
-    import shutil
-    import subprocess
+def acquire_cli_token(tenant_id: str | None = None) -> AzureToken:
+    """Token from the local Azure CLI session using AzureCliCredential.
 
-    az = shutil.which("az") or shutil.which("az.cmd")
-    if not az:
-        raise AzureCredentialError(
-            "cli_unavailable", "The Azure CLI is not installed on this machine."
-        )
+    Local development only; explicitly selected. Never used as a silent
+    fallback for Service Principal credentials.
+    """
     try:
-        result = subprocess.run(  # noqa: S603 - fixed argument list, no shell
-            [
-                az,
-                "account",
-                "get-access-token",
-                "--resource",
-                "https://management.azure.com",
-                "-o",
-                "json",
-            ],
-            capture_output=True,
-            text=True,
-            timeout=30,
-            check=False,
-        )
-    except (OSError, subprocess.SubprocessError):
-        raise AzureCredentialError("cli_failed", "The Azure CLI could not be run.") from None
-    if result.returncode != 0:
+        from azure.core.exceptions import ClientAuthenticationError
+        from azure.identity import AzureCliCredential, CredentialUnavailableError
+    except ImportError:
         raise AzureCredentialError(
-            "cli_not_logged_in", "The Azure CLI has no active login (run 'az login')."
-        )
-    data = json.loads(result.stdout)
-    return AzureToken(value=str(data["accessToken"]), expires_at=time.time() + 3000)
+            "cli_unavailable", "azure-identity is not installed on this machine."
+        ) from None
+
+    try:
+        cred = AzureCliCredential(tenant_id=tenant_id or None, process_timeout=30)
+        tok = cred.get_token("https://management.azure.com/.default")
+        return AzureToken(value=str(tok.token), expires_at=float(tok.expires_on or (time.time() + 3000)))
+    except CredentialUnavailableError as exc:
+        raise AzureCredentialError(
+            "cli_not_logged_in",
+            f"The Azure CLI has no active login (run 'az login'): {exc}",
+        ) from None
+    except ClientAuthenticationError as exc:
+        raise AzureCredentialError(
+            "cli_failed",
+            f"Azure CLI authentication failed: {exc}",
+        ) from None
+    except Exception as exc:
+        raise AzureCredentialError(
+            "cli_failed",
+            f"Azure CLI credential error: {exc}",
+        ) from None

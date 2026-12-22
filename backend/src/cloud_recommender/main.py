@@ -16,7 +16,11 @@ from cloud_recommender.api.routes.health import router as health_router
 from cloud_recommender.api.v1.router import api_v1_router
 from cloud_recommender.core.auth import describe_auth_mode
 from cloud_recommender.core.config import Settings, get_settings, setup_logging
-from cloud_recommender.db.session import close_db_engine
+from cloud_recommender.db.session import (
+    close_db_engine,
+    get_session_factory,
+    validate_runtime_db_identity,
+)
 from cloud_recommender.services.inventory.azure_inventory import AzureAuthenticationRequired
 
 logger = structlog.get_logger(__name__)
@@ -41,6 +45,13 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
         logger.warning("authentication_not_configured", auth_mode=auth_mode, hint=auth_hint)
     else:
         logger.info("authentication_mode", auth_mode=auth_mode, hint=auth_hint)
+
+    if settings.runtime_role_enforced:
+        # Fail startup (staging/production by default) unless the DB login is a dedicated restricted
+        # identity, a member of the NOLOGIN runtime role, and every connection runs as that role.
+        async with get_session_factory()() as db_check:
+            await validate_runtime_db_identity(db_check, enforce=True)
+            await db_check.rollback()
 
     refresher = None
     if settings.app_env != "testing" and settings.databricks_inventory_refresh_seconds > 0:

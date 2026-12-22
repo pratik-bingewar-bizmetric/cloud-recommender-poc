@@ -11,7 +11,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from cloud_recommender.core.auth import ROLE_FINOPS_ADMIN, AuthenticatedUser
+from cloud_recommender.core.auth import ROLE_FINOPS_ADMIN, AuthenticatedUser, rls_tenant_for
 from cloud_recommender.core.config import Settings, get_settings
 from cloud_recommender.db.models import (
     AccessRequestApprovalRecordModel,
@@ -548,7 +548,7 @@ class AccessRequestService:
         comments: str | None = None,
     ) -> AccessRequestDetail:
         user_email = (user.preferred_username or "").strip().lower()
-        tenant_id = user.tid or "default"
+        tenant_id = rls_tenant_for(user) or ""
         req = (
             await db.execute(
                 select(AccessRequestModel).where(

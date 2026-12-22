@@ -58,6 +58,9 @@ from cloud_recommender.services.databricks.sql_client import (
     WarehouseStoppedError,
     _ledger_call,
 )
+from cloud_recommender.services.databricks.sql_rollup_service import (
+    resolve_owning_tenant_sync,
+)
 from cloud_recommender.services.databricks.workspace_service import (
     DatabricksWorkspaceService,
 )
@@ -85,8 +88,12 @@ class BillingIngestionService:
         settings: Settings | None = None,
         sql_service: DatabricksSqlService | None = None,
         workspace_service: DatabricksWorkspaceService | None = None,
+        tenant_id: str | None = None,
     ) -> None:
         self.settings = settings or get_settings()
+        # Optional explicit owning tenant. When absent, persisted rows are stamped with the
+        # transaction's RLS tenant or the owning Databricks connection (Phase 05.8-H.2).
+        self.tenant_id = tenant_id
         self._explicit_sql_service = sql_service is not None
         self.sql_service = sql_service or DatabricksSqlService(settings=self.settings)
         self.workspace_service = workspace_service or DatabricksWorkspaceService(
@@ -113,11 +120,20 @@ class BillingIngestionService:
             return self.sql_service
 
         if not conn:
-            return self.sql_service
-        if conn.workspace_id == self.sql_service.workspace_id and conn.warehouse_id == self.sql_service.warehouse_id:
+            if self._explicit_sql_service:
+                return self.sql_service
+            raise ValueError(f"Unknown Databricks workspace '{workspace_id}'.")
+        if (
+            conn.workspace_id == self.sql_service.workspace_id
+            and conn.warehouse_id
+            and conn.warehouse_id == self.sql_service.warehouse_id
+        ):
             return self.sql_service
 
+        conn_cloud = conn.cloud.value if hasattr(conn.cloud, "value") else str(conn.cloud)
         wh_id = conn.warehouse_id
+        if conn_cloud == "aws" and wh_id == "05ed10a52697a344":
+            wh_id = None
         if not wh_id:
             try:
                 warehouses = self.workspace_service.list_warehouses(conn.connection_id)
@@ -126,15 +142,21 @@ class BillingIngestionService:
             except Exception:
                 wh_id = None
 
-        conn_cloud = conn.cloud.value if hasattr(conn.cloud, "value") else str(conn.cloud)
+        raw_conn = self.workspace_service._resolve_raw_connection(conn.connection_id)
+        resolved_auth, pat_token = (
+            self.workspace_service._resolve_auth_args(raw_conn)
+            if raw_conn
+            else (None, None)
+        )
         return DatabricksSqlService(
             settings=self.settings,
             host=conn.workspace_url,
             warehouse_id=wh_id or "",
             workspace_id=conn.workspace_id,
             cloud=conn_cloud,
-            auth_type="cli" if conn_cloud != "azure" and conn.profile_name else None,
+            auth_type=resolved_auth or ("cli" if conn_cloud != "azure" and conn.profile_name else None),
             profile=conn.profile_name,
+            token=pat_token,
         )
 
     # ------------------------------------------------------------------ pricing
@@ -152,11 +174,6 @@ class BillingIngestionService:
         record.price_tier = None
         record.cost_basis = CostBasis.METERED_USAGE
         record.match_status = MatchStatus.NO_PRICE
-
-        if record.usage_unit.upper() != "DBU":
-            # Strict unit separation: never apply a DBU rate to non-DBU units
-            record.match_status = MatchStatus.UNIT_MISMATCH
-            return
 
         ts = parse_timestamp(record.usage_start_time) or parse_timestamp(record.usage_date)
         if ts is None:
@@ -218,13 +235,19 @@ class BillingIngestionService:
         sql_svc = self._get_sql_service_for_workspace(workspace_id)
         wh_health = sql_svc.check_warehouse_status()
 
-        ws_rows = [
-            rec
-            for rec in self._usage_store.values()
-            if rec.workspace_id == workspace_id and rec.usage_unit == "DBU"
+        ws_all_rows = [
+            rec for rec in self._usage_store.values() if rec.workspace_id == workspace_id
         ]
+        ws_rows = [rec for rec in ws_all_rows if rec.usage_unit == "DBU"]
         total_dbu = sum((rec.usage_quantity for rec in ws_rows), Decimal("0"))
-        last_run = self._runs_store[-1].completed_at if self._runs_store else None
+        ws_runs = [
+            r
+            for r in self._runs_store
+            if r.workspace_id == workspace_id
+            and getattr(r, "completed_at", None) is not None
+            and getattr(r, "status", "") == "COMPLETED"
+        ]
+        last_run = ws_runs[-1].completed_at if ws_runs else None
 
         if wh_health.status == "AUTH_ERROR":
             conn_status = "AUTH_FAILED"
@@ -261,7 +284,7 @@ class BillingIngestionService:
             warehouse_name=wh_health.warehouse_name,
             system_tables_status=sys_status,
             last_successful_ingestion=last_run,
-            total_usage_records_ingested=len(self._usage_store),
+            total_usage_records_ingested=len(ws_all_rows),
             total_dbu_consumed=float(round(total_dbu, 2)) if ws_rows else None,
             active_configuration_version=1,
             next_action=next_step,
@@ -457,7 +480,9 @@ class BillingIngestionService:
                         prices.append(price)
                 price_stats = self.ingest_price_records(prices)
                 if ledger is not None:
-                    self.persist_price_records_to_db(prices, ledger)
+                    self.persist_price_records_to_db(
+                        prices, ledger, workspace_id=request.workspace_id
+                    )
                 return _run(
                     run_status,
                     extracted_count=len(raw_rows),
@@ -744,7 +769,12 @@ class BillingIngestionService:
 
         def _persist(sync_session: Any) -> int:
             saved = 0
+            owners: dict[str, str] = {}
             for r in records:
+                if r.workspace_id not in owners:
+                    owners[r.workspace_id] = resolve_owning_tenant_sync(
+                        sync_session, workspace_id=r.workspace_id, explicit=self.tenant_id
+                    )
                 existing = sync_session.execute(
                     select(BillingUsageRecordModel.id).where(
                         BillingUsageRecordModel.record_id == r.record_id,
@@ -756,6 +786,7 @@ class BillingIngestionService:
                 start_dt = parse_timestamp(r.usage_start_time) or datetime.now(UTC)
                 end_dt = parse_timestamp(r.usage_end_time) or datetime.now(UTC)
                 model = BillingUsageRecordModel(
+                    tenant_id=owners[r.workspace_id],
                     record_id=r.record_id,
                     source_row_hash=r.source_row_hash or "",
                     workspace_id=r.workspace_id,
@@ -802,8 +833,18 @@ class BillingIngestionService:
             logger.warning("persist_usage_records_to_db_failed", error=str(exc))
             return 0
 
-    def persist_price_records_to_db(self, prices: list[BillingPriceRecord], ledger: Any) -> int:
-        """Persist price records to PostgreSQL billing_price_records idempotently."""
+    def persist_price_records_to_db(
+        self,
+        prices: list[BillingPriceRecord],
+        ledger: Any,
+        *,
+        workspace_id: str | None = None,
+    ) -> int:
+        """Persist price records to PostgreSQL billing_price_records idempotently.
+
+        Rows are stamped with the owning tenant of the run (RLS context, else the owner of the
+        connection claiming ``workspace_id``), never the legacy ``default`` when it is known.
+        """
         if ledger is None or not prices:
             return 0
         from sqlalchemy import select
@@ -812,6 +853,9 @@ class BillingIngestionService:
 
         def _persist(sync_session: Any) -> int:
             saved = 0
+            owner = resolve_owning_tenant_sync(
+                sync_session, workspace_id=workspace_id, explicit=self.tenant_id
+            )
             for p in prices:
                 start_dt = parse_timestamp(p.price_start_time) or datetime.now(UTC)
                 end_dt = parse_timestamp(p.price_end_time) if p.price_end_time else None
@@ -827,6 +871,7 @@ class BillingIngestionService:
                 if existing is not None:
                     continue
                 model = BillingPriceRecordModel(
+                    tenant_id=owner,
                     account_id=p.account_id,
                     sku_name=p.sku_name,
                     cloud=p.cloud,
@@ -1098,11 +1143,11 @@ class BillingIngestionService:
     ) -> BillingSummaryResponse:
         """Produce canonical DBU summary and spend breakdown with exact scope filtering."""
         _ = resource_type
-        # Gather matching workspace records
+        # Gather matching workspace records (all units for multi-unit spend; DBU subset for DBU metrics)
         workspace_records = [
             rec
             for rec in self._usage_store.values()
-            if rec.workspace_id == workspace_id and rec.usage_unit == "DBU"
+            if rec.workspace_id == workspace_id
         ]
 
         # Exact resource scope filtering
@@ -1120,16 +1165,17 @@ class BillingIngestionService:
                     data_status="NO_DATA",
                     price_card_complete=self._price_card_complete,
                 )
-            target_records = filtered_records
+            all_target_records = filtered_records
         else:
-            target_records = workspace_records
-            if not target_records:
+            all_target_records = workspace_records
+            if not all_target_records:
                 return BillingSummaryResponse(
                     workspace_id=workspace_id,
                     data_status="NO_BILLING_ROWS",
                     price_card_complete=self._price_card_complete,
                 )
 
+        target_records = [r for r in all_target_records if r.usage_unit == "DBU"]
         zero = Decimal("0")
         gross_dbu = sum((r.usage_quantity for r in target_records if r.usage_quantity > 0), zero)
         retraction_dbu = abs(
@@ -1137,12 +1183,15 @@ class BillingIngestionService:
         )
         net_dbu = gross_dbu - retraction_dbu
 
-        # List-price estimate over priced rows only; completeness is reported explicitly.
-        priced_records = [
+        # List-price estimate over all priced rows (DBU + GB + DSU); completeness is reported explicitly.
+        all_priced_records = [
+            rec for rec in all_target_records if rec.pricing_matched and rec.effective_cost is not None
+        ]
+        priced_dbu_records = [
             rec for rec in target_records if rec.pricing_matched and rec.effective_cost is not None
         ]
         matched_dbu_sum = sum(
-            (r.usage_quantity for r in priced_records if r.usage_quantity > 0), zero
+            (r.usage_quantity for r in priced_dbu_records if r.usage_quantity > 0), zero
         )
         unmatched_dbu_sum = sum(
             (
@@ -1153,7 +1202,9 @@ class BillingIngestionService:
             zero,
         )
         rec_cov_pct = (
-            round(100.0 * len(priced_records) / len(target_records), 2) if target_records else None
+            round(100.0 * len(all_priced_records) / len(all_target_records), 2)
+            if all_target_records
+            else None
         )
         qty_cov_pct = (
             round(100.0 * float(matched_dbu_sum) / float(gross_dbu), 2)
@@ -1162,14 +1213,14 @@ class BillingIngestionService:
         )
         total_spend: Decimal | None = (
             sum(
-                (rec.effective_cost for rec in priced_records if rec.effective_cost is not None),
+                (rec.effective_cost for rec in all_priced_records if rec.effective_cost is not None),
                 zero,
             )
-            if priced_records
+            if all_priced_records
             else None
         )
         spend_by_currency: dict[str, Decimal] = {}
-        for rec in priced_records:
+        for rec in all_priced_records:
             if rec.currency and rec.effective_cost is not None:
                 spend_by_currency[rec.currency] = (
                     spend_by_currency.get(rec.currency, zero) + rec.effective_cost
@@ -1179,6 +1230,7 @@ class BillingIngestionService:
             total_spend = None  # currencies are never merged or converted
 
         # Breakdowns (net quantity, DBU only)
+        priced_records = all_priced_records
         product_map: dict[str, Decimal] = {}
         sku_map: dict[str, Decimal] = {}
         day_map: dict[str, Decimal] = {}
@@ -1229,10 +1281,20 @@ class BillingIngestionService:
     ) -> BillingReconciliationResponse:
         """Internal reconciliation. Every check is evaluated; failures are reported, not hidden."""
         recs = [rec for rec in self._usage_store.values() if rec.workspace_id == workspace_id]
+        conn = self.workspace_service.get_connection(workspace_id)
+        if conn is not None:
+            ws_cloud = (
+                conn.cloud.value if hasattr(conn.cloud, "value") else str(conn.cloud)
+            ).lower()
+        elif recs:
+            ws_cloud = recs[0].cloud.lower()
+        else:
+            ws_cloud = "aws" if workspace_id == "2250283018608626" else "azure"
+        ws_price_count = sum(1 for p in self._price_store if p.cloud.lower() == ws_cloud)
         if not recs:
             return BillingReconciliationResponse(
                 workspace_id=workspace_id,
-                price_record_count=len(self._price_store),
+                price_record_count=ws_price_count,
                 reconciliation_status="NO_DATA",
                 audit_notes=[
                     "No billing usage rows are ingested, so nothing can be reconciled.",
@@ -1307,8 +1369,12 @@ class BillingIngestionService:
             },
             {
                 "name": "unit_separation",
-                "passed": all(r.effective_cost is None for r in recs if r.usage_unit != "DBU"),
-                "detail": "no non-DBU row carries a DBU-derived cost",
+                "passed": all(
+                    r.effective_cost is None
+                    for r in recs
+                    if r.usage_unit.upper() not in ("DBU", "GB", "DSU")
+                ),
+                "detail": "unsupported non-compute units (BYTE_HOURS, TOKEN) never carry derived cost",
             },
             {
                 "name": "retraction_sign",
@@ -1346,7 +1412,7 @@ class BillingIngestionService:
         return BillingReconciliationResponse(
             workspace_id=workspace_id,
             usage_record_count=len(recs),
-            price_record_count=len(self._price_store),
+            price_record_count=ws_price_count,
             matched_records_count=len(matched),
             unmatched_records_count=len(unmatched),
             retraction_records_count=len(retractions),

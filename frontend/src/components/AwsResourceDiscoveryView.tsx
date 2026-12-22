@@ -24,6 +24,8 @@ import {
   getAwsSyncHealth,
 } from "@/lib/api";
 import { MultiCloudAccessPanel } from "@/components/access/MultiCloudAccessPanel";
+import { RefreshButton } from "@/components/shared/RefreshControls";
+import { useRefreshManager } from "@/lib/refreshCoordinator";
 import {
   Server,
   Database,
@@ -121,6 +123,33 @@ export const AwsResourceDiscoveryView: React.FC = () => {
   useEffect(() => {
     loadAwsData();
   }, [loadAwsData]);
+
+  const awsTabSources = useMemo(() => {
+    if (activeTab === "cost") return ["cost_billing"];
+    if (activeTab === "metrics") return ["performance_metrics"];
+    if (activeTab === "findings") return ["optimization_evaluation"];
+    if (activeTab === "inventory" || activeTab === "services" || activeTab === "config") {
+      return ["resource_inventory"];
+    }
+    return ["cost_billing", "resource_inventory", "performance_metrics"];
+  }, [activeTab]);
+
+  const awsPageRefresh = useRefreshManager({
+    scopeKey: "aws-discovery:page",
+    provider: "aws",
+    connectionId: null,
+    dataSources: ["cost_billing", "resource_inventory", "performance_metrics", "optimization_evaluation"],
+    triggerType: "MANUAL_PAGE",
+    onRefresh: loadAwsData,
+  });
+
+  const awsTabRefresh = useRefreshManager({
+    scopeKey: `aws-discovery:tab:${activeTab}`,
+    provider: "aws",
+    connectionId: null,
+    dataSources: awsTabSources,
+    triggerType: "MANUAL_TAB",
+  });
 
   // Load individual resource details
   const handleSelectResource = async (res: AwsResourceItem) => {
@@ -317,15 +346,16 @@ export const AwsResourceDiscoveryView: React.FC = () => {
               <span>Approve & Sync Live AWS Data</span>
             </button>
 
-            <button
-              type="button"
-              onClick={loadAwsData}
-              disabled={loading}
-              className="px-3.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
-              <span>Refresh Cached View</span>
-            </button>
+            <RefreshButton
+              onClick={awsPageRefresh.refreshNow}
+              isRefreshing={loading || awsPageRefresh.isRefreshing}
+              label="Refresh"
+              lastUpdatedAt={awsPageRefresh.lastUpdatedAt}
+              nextScheduledAt={awsPageRefresh.nextScheduledAt}
+              autoRefreshEnabled={awsPageRefresh.autoRefreshEnabled}
+              error={awsPageRefresh.error}
+              testId="aws-page-refresh-btn"
+            />
           </div>
         </div>
 
@@ -424,6 +454,14 @@ export const AwsResourceDiscoveryView: React.FC = () => {
             )}
           </button>
         ))}
+        <div className="ml-auto shrink-0">
+          <RefreshButton
+            onClick={awsTabRefresh.refreshNow}
+            isRefreshing={loading || awsTabRefresh.isRefreshing}
+            label={`Refresh ${activeTab}`}
+            testId={`aws-tab-refresh-${activeTab}`}
+          />
+        </div>
       </div>
 
       {/* =========================================================================

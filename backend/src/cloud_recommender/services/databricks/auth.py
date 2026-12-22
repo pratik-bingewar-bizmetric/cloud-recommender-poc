@@ -443,6 +443,7 @@ class DatabricksAuthService:
         client_secret: str | None = None,
         auth_type: str | None = None,
         environment: str | None = None,
+        token: str | None = None,
     ) -> WorkspaceClient:
         """Instantiate an official Databricks WorkspaceClient using explicit environment separation.
 
@@ -536,6 +537,21 @@ class DatabricksAuthService:
             .lower()
         )
 
+        # Priority 0: Explicit Personal Access Token (PAT) — strict, no CLI fallback
+        if configured_auth == "pat":
+            clean_token = (token or "").strip()
+            if not clean_token:
+                raise DatabricksAuthError(
+                    "Databricks Personal Access Token (PAT) is required when auth_type='pat'; "
+                    "refusing fallback to CLI credentials."
+                )
+            logger.info("databricks_auth_using_pat", host=host_clean, cloud=cloud_norm)
+            return WorkspaceClient(
+                host=host_clean,
+                token=clean_token,
+                auth_type="pat",
+            )
+
         # Priority 1: Production Mode or explicit OAuth M2M SP requested (Enforced across all clouds)
         if is_production or configured_auth in ("oauth", "oauth-m2m"):
             if not has_valid_sp_credentials(sp_id, sp_secret):
@@ -555,6 +571,29 @@ class DatabricksAuthService:
 
         # Priority 2: AWS Databricks Workspace in Non-Production (CLI OAuth isolation)
         if is_aws:
+            # Isolation guards against AMBIENT credentials (env vars / .env). Service Principal
+            # credentials passed explicitly by the caller (e.g. a stored connection) are the
+            # requested identity and select OAuth M2M, never the developer CLI profile.
+            explicit_id = (client_id or "").strip() or None
+            explicit_secret = (client_secret or "").strip() or None
+            if (explicit_id or explicit_secret) and not has_valid_sp_credentials(
+                explicit_id, explicit_secret
+            ):
+                # H.2 review: an incomplete/placeholder explicit Service Principal must fail, not
+                # silently switch to the developer CLI profile (a different identity).
+                raise DatabricksAuthError(
+                    "Explicit Databricks Service Principal credentials are incomplete or invalid; "
+                    "refusing fallback to CLI credentials for this AWS workspace."
+                )
+            if has_valid_sp_credentials(explicit_id, explicit_secret):
+                assert client_id is not None and client_secret is not None
+                logger.info("databricks_auth_using_explicit_sp_args", host=host_clean, cloud="aws")
+                return WorkspaceClient(
+                    host=host_clean,
+                    client_id=client_id.strip(),
+                    client_secret=client_secret.strip(),
+                    auth_type="oauth-m2m",
+                )
             cli_bin = find_databricks_cli_executable(active_settings)
             resolved_profile = (
                 profile
@@ -675,6 +714,107 @@ class DatabricksAuthService:
         logger.info("databricks_auth_using_default_config", host=host_clean)
         return WorkspaceClient(host=host_clean)
 
+    @staticmethod
+    def _validate_trusted_databricks_host(host: str) -> str:
+        """Validate HTTPS scheme and official Databricks hostname before transmitting credentials."""
+        host_clean = (host or "").strip().rstrip("/")
+        parsed = urllib.parse.urlparse(host_clean)
+        hostname = (parsed.hostname or "").lower()
+        if parsed.scheme != "https" or not hostname or parsed.username or parsed.password:
+            raise DatabricksAuthError(
+                "Workspace URL must use HTTPS with a valid Databricks hostname."
+            )
+        if parsed.query or parsed.fragment or (parsed.path and parsed.path != "/"):
+            raise DatabricksAuthError(
+                "Workspace URL must be the base Databricks origin (no path, query, or fragment)."
+            )
+        allowed_suffixes = (
+            ".azuredatabricks.net",
+            ".cloud.databricks.com",
+            ".gcp.databricks.com",
+            ".databricks.com",
+        )
+        if not any(hostname.endswith(suffix) for suffix in allowed_suffixes):
+            raise DatabricksAuthError(
+                f"Untrusted Databricks workspace hostname '{hostname}'."
+            )
+        return f"https://{parsed.netloc}"
+
+    def test_pat_direct_rest(
+        self,
+        host: str,
+        token: str,
+        timeout_seconds: float = 10.0,
+    ) -> tuple[bool, str, str | None]:
+        """Validate a Databricks PAT via direct SCIM Me REST call without SDK metadata discovery."""
+        clean_token = (token or "").strip()
+        if not clean_token:
+            return (
+                False,
+                "Databricks Personal Access Token (PAT) is required when auth_type='pat'.",
+                None,
+            )
+        try:
+            origin = self._validate_trusted_databricks_host(host)
+        except DatabricksAuthError as exc:
+            return False, str(exc), None
+
+        url = f"{origin}/api/2.0/preview/scim/v2/Me"
+        try:
+            with httpx.Client(
+                timeout=httpx.Timeout(timeout_seconds, connect=5.0),
+                follow_redirects=False,
+                verify=True,
+            ) as client:
+                resp = client.get(
+                    url,
+                    headers={
+                        "Authorization": f"Bearer {clean_token}",
+                        "Accept": "application/json",
+                    },
+                )
+        except httpx.TimeoutException:
+            return (
+                False,
+                "Databricks workspace connection timed out. Verify workspace URL and network reachability.",
+                None,
+            )
+        except httpx.HTTPError as exc:
+            scrubbed = self.scrub_sensitive(str(exc))
+            logger.warning("databricks_pat_direct_rest_error", host=origin, error=scrubbed)
+            return (
+                False,
+                f"Unable to reach Databricks workspace ({scrubbed}).",
+                None,
+            )
+
+        if resp.status_code == 200:
+            data = resp.json() if resp.content else {}
+            username = (
+                data.get("userName")
+                or data.get("displayName")
+                or "authenticated_user"
+            )
+            return True, f"Successfully authenticated as '{username}'.", str(username)
+        if resp.status_code in (401, 403):
+            return (
+                False,
+                "Databricks PAT authentication failed (HTTP "
+                f"{resp.status_code}). Verify the token is valid and not expired.",
+                None,
+            )
+        if 300 <= resp.status_code < 400:
+            return (
+                False,
+                "Databricks workspace returned an unexpected redirect; refusing to forward credentials.",
+                None,
+            )
+        return (
+            False,
+            f"Databricks workspace returned HTTP {resp.status_code} during PAT validation.",
+            None,
+        )
+
     def test_connection(
         self,
         host: str,
@@ -684,12 +824,15 @@ class DatabricksAuthService:
         client_secret: str | None = None,
         auth_type: str | None = None,
         environment: str | None = None,
+        token: str | None = None,
     ) -> tuple[bool, str, str | None]:
         """Validate live connectivity and authentication against the workspace.
 
         Returns (success: bool, details: str, current_user: str | None).
         Never throws unhandled exceptions or leaks secrets.
         """
+        if (auth_type or "").strip().lower() == "pat":
+            return self.test_pat_direct_rest(host=host, token=token or "")
         try:
             client = self.create_workspace_client(
                 host=host,
@@ -699,7 +842,15 @@ class DatabricksAuthService:
                 client_secret=client_secret,
                 auth_type=auth_type,
                 environment=environment,
+                token=token,
             )
+            # Enforce bounded HTTP/retry timeouts on live SDK clients without altering constructor mocks.
+            api_client = getattr(client, "api_client", None)
+            if api_client is not None:
+                if isinstance(getattr(api_client, "_http_timeout_seconds", None), (int, float)):
+                    api_client._http_timeout_seconds = 10
+                if isinstance(getattr(api_client, "_retry_timeout_seconds", None), (int, float)):
+                    api_client._retry_timeout_seconds = 15
             me = client.current_user.me()
             username = me.user_name or me.display_name or "authenticated_user"
             return True, f"Successfully authenticated as '{username}'.", username

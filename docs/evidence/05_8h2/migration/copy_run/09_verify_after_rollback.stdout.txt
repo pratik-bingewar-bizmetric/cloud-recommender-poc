@@ -1,0 +1,6 @@
+{
+  "action": "verify",
+  "result": "PASS",
+  "plan_sha256": "9ce7713563d62fff8f0f4435e31a89f159fb333a8fa661a86d3a8091d54e517f",
+  "state": "pending"
+}

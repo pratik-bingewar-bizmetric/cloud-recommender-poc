@@ -30,10 +30,10 @@ def service() -> FinOpsAnalyticsService:
 def test_defect_3f_01_dbu_effective_rate_reconciliation(service: FinOpsAnalyticsService) -> None:
     """DEFECT-3F-01: effective rate is spend / DBU computed from ingested rows (list-price basis)."""
     exp = baseline_expectations()
-    cost_data = service.get_cost_explorer()
+    cost_data = service.get_cost_explorer(period="all")
     eff_kpi = cost_data.kpis["effective_rate"]
     gross_kpi = cost_data.kpis["gross_consumption"]
-    dbu_kpi = service.get_executive_overview().kpis["dbu_consumption"]
+    dbu_kpi = service.get_executive_overview(period="all").kpis["dbu_consumption"]
 
     assert gross_kpi.value == pytest.approx(exp["total_cost"])
     assert dbu_kpi.value == exp["total_dbu"]
@@ -45,7 +45,7 @@ def test_defect_3f_01_dbu_effective_rate_reconciliation(service: FinOpsAnalytics
 def test_defect_3f_02_cost_explorer_ledger_reconciliation(service: FinOpsAnalyticsService) -> None:
     """DEFECT-3F-02: the billing ledger sums exactly to the Gross Consumption KPI and DBU total."""
     exp = baseline_expectations()
-    cost_data = service.get_cost_explorer()
+    cost_data = service.get_cost_explorer(period="all")
     ledger = cost_data.billing_ledger
 
     assert len(ledger) > 0
@@ -104,13 +104,13 @@ def test_defect_3f_04_exact_resource_matching_no_substring(service: FinOpsAnalyt
 def test_defect_3f_05_cross_module_ai_spend_consistency(service: FinOpsAnalyticsService) -> None:
     """DEFECT-3F-05: AI spend agrees across Overview KPI, composition and AI Economics."""
     exp = baseline_expectations()
-    overview = service.get_executive_overview()
+    overview = service.get_executive_overview(period="all")
     assert overview.kpis["ai_spend"].value == pytest.approx(exp["by_product"]["MODEL_SERVING"])
 
     ai_comp = next(s for s in overview.spend_composition if s["family"] == "MODEL_SERVING")
     assert ai_comp["amount"] == pytest.approx(exp["by_product"]["MODEL_SERVING"])
 
-    ai_spend_kpi = service.get_ai_economics().kpis["ai_spend"]
+    ai_spend_kpi = service.get_ai_economics(period="all").kpis["ai_spend"]
     assert ai_spend_kpi.value == pytest.approx(exp["by_product"]["MODEL_SERVING"])
 
 
@@ -157,10 +157,14 @@ def test_defect_3f_09_child_scope_filtering_across_modules(service: FinOpsAnalyt
     target_cluster = "1102-081455-7t3bqp3v"
     cluster_cost = exp["by_resource"][target_cluster]
 
-    ov = service.get_executive_overview(resource_id=target_cluster, resource_type="cluster")
+    ov = service.get_executive_overview(
+        resource_id=target_cluster, resource_type="cluster", period="all"
+    )
     assert ov.kpis["total_spend"].value == pytest.approx(cluster_cost)
 
-    ce = service.get_cost_explorer(resource_id=target_cluster, resource_type="cluster")
+    ce = service.get_cost_explorer(
+        resource_id=target_cluster, resource_type="cluster", period="all"
+    )
     assert ce.kpis["gross_consumption"].value == pytest.approx(cluster_cost)
 
     cw = service.get_compute_warehouses(resource_id=target_cluster, resource_type="cluster")
@@ -185,7 +189,7 @@ def test_defect_3f_10_compute_spend_reconciliation(service: FinOpsAnalyticsServi
     )
     assert cw.kpis["compute_spend"].value == pytest.approx(expected_compute)
 
-    overview = service.get_executive_overview()
+    overview = service.get_executive_overview(period="all")
     assert sum(s["amount"] for s in overview.spend_composition) == pytest.approx(
         overview.kpis["total_spend"].value
     )
@@ -194,7 +198,7 @@ def test_defect_3f_10_compute_spend_reconciliation(service: FinOpsAnalyticsServi
 def test_canonical_kpi_contract_and_lineage(service: FinOpsAnalyticsService) -> None:
     """CanonicalKpiResponse carries lineage, formula, status and caveats for real values."""
     exp = baseline_expectations()
-    spend = service.get_canonical_kpi("databricks_spend")
+    spend = service.get_canonical_kpi("databricks_spend", period="all")
     assert isinstance(spend, CanonicalKpiResponse)
     assert spend.metric.value == pytest.approx(exp["total_cost"])
     assert spend.metric.unit == "USD"
@@ -204,7 +208,7 @@ def test_canonical_kpi_contract_and_lineage(service: FinOpsAnalyticsService) -> 
     assert "List-price" in (spend.metric.caveats or "")
     assert spend.metric.last_refreshed is not None
 
-    dbu = service.get_canonical_kpi("dbu_consumption")
+    dbu = service.get_canonical_kpi("dbu_consumption", period="all")
     assert dbu.metric.value == exp["total_dbu"]
     assert dbu.metric.unit == "DBU"
     assert dbu.metric.status == KpiStatus.LIVE

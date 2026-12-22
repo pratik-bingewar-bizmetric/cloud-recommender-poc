@@ -2,7 +2,6 @@
 
 import React, { useState, useMemo, useEffect } from "react";
 import {
-  RefreshCw,
   AlertTriangle,
   Server,
   FolderTree,
@@ -34,6 +33,8 @@ import { CloudProviderIcon } from "./shared/CloudProviderIcon";
 import { ResourceStatusIndicator, toResourceStatus } from "./shared/ResourceStatusIndicator";
 import { DataAvailabilityIndicator } from "./shared/DataAvailabilityIndicator";
 import { ConfigurationSummary } from "./ConfigurationSummary";
+import { RefreshButton } from "@/components/shared/RefreshControls";
+import { useRefreshManager } from "@/lib/refreshCoordinator";
 import { discoveryState, resourceComposition } from "@/lib/configurationSummary";
 import { NULL_LABEL } from "@/lib/availability";
 
@@ -192,7 +193,7 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
   const [subscriptionsError, setSubscriptionsError] = useState<string | null>(null);
   const loadSubscriptions = React.useCallback(async (): Promise<number> => {
     // Only load Azure subscriptions if active scope or connection is explicitly Azure
-    const currentProvider = activeScope?.provider || activeConnection?.provider || "azure";
+    const currentProvider = activeScope?.provider || activeConnection?.provider || null;
     if (currentProvider !== "azure") {
       setSubscriptionsData([]);
       setSubscriptionsError(null);
@@ -552,6 +553,18 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
   };
 
   // Live discovery refresh: real calls, real counts, real failures
+  const configRefresh = useRefreshManager({
+    scopeKey: "configuration:discovery",
+    provider: activeConnection?.provider || activeScope?.provider || null,
+    connectionId: activeConnection?.id || null,
+    dataSources: ["resource_inventory", "workspace_discovery"],
+    triggerType: "MANUAL_PAGE",
+    onRefresh: async () => {
+      await loadSubscriptions();
+      if (onRefreshDatabricks) await onRefreshDatabricks();
+    },
+  });
+
   const handleRefreshDiscovery = async () => {
     const rawProv = activeConnection?.provider || activeScope?.provider;
     const currentProv: CloudProvider = (rawProv === "aws" || rawProv === "gcp") ? rawProv : "azure";
@@ -565,11 +578,10 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
     });
     setErrorMessage(null);
     try {
-      const subCount = await loadSubscriptions();
-      if (onRefreshDatabricks) await onRefreshDatabricks();
+      await configRefresh.refreshNow();
       if (currentProv === "azure") {
         setSaveSuccessMessage(
-          `Discovery refreshed: ${subCount} Azure subscription(s), ${availableDatabricksWorkspaces.length} Databricks workspace(s) in the registry.`
+          `Discovery refreshed: Azure subscriptions and ${availableDatabricksWorkspaces.length} Databricks workspace(s) in the registry.`
         );
       } else {
         setSaveSuccessMessage(
@@ -647,15 +659,16 @@ export const ConfigurationView: React.FC<ConfigurationViewProps> = ({
                     <span>Switch Account</span>
                   </button>
                 )}
-                <button
-                  type="button"
+                <RefreshButton
                   onClick={handleRefreshDiscovery}
-                  disabled={loadingState.isLoading}
-                  className="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold flex items-center gap-1.5 transition shadow-2xs disabled:opacity-50"
-                >
-                  <RefreshCw className={`w-4 h-4 ${loadingState.isLoading ? "animate-spin" : ""}`} />
-                  <span>Refresh Discovery</span>
-                </button>
+                  isRefreshing={loadingState.isLoading || configRefresh.isRefreshing}
+                  label="Refresh Discovery"
+                  lastUpdatedAt={configRefresh.lastUpdatedAt}
+                  nextScheduledAt={configRefresh.nextScheduledAt}
+                  autoRefreshEnabled={configRefresh.autoRefreshEnabled}
+                  error={configRefresh.error}
+                  testId="configuration-refresh-btn"
+                />
               </div>
             </div>
 

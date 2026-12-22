@@ -62,9 +62,13 @@ async def test_aws_inventory_benchmark_fixture_isolation() -> None:
     assert exc_info.value.status_code == 403
 
 
+@pytest.mark.live("RUN_LIVE_PROVIDER_TESTS")
 @pytest.mark.asyncio
 async def test_aws_inventory_real_account_integrity() -> None:
-    """Verify real account 435305479688 strictly uses genuine discovery and never injects synthetic benchmark resources."""
+    """Verify real account 435305479688 strictly uses genuine discovery and never injects synthetic benchmark resources.
+
+    Live: genuine AWS discovery requires an active provider session (dev CLI profile).
+    """
     service = AwsInventoryService()
     analysis = await service.analyze_account(account_id="435305479688")
     assert analysis.provider == CloudProvider.AWS
@@ -95,9 +99,13 @@ async def test_centralized_monitoring_aws_overview_benchmark() -> None:
     assert overview.telemetry_source is not None
 
 
+@pytest.mark.live("RUN_LIVE_PROVIDER_TESTS")
 @pytest.mark.asyncio
 async def test_centralized_monitoring_aws_overview_real_account() -> None:
-    """Verify CentralizedMonitoringService handles real AWS account cleanly without synthetic data."""
+    """Verify CentralizedMonitoringService handles real AWS account cleanly without synthetic data.
+
+    Live: resolving a real-account overview performs genuine discovery (active provider session).
+    """
     monitoring = CentralizedMonitoringService()
     req = MonitoringQueryRequest(
         provider=CloudProvider.AWS,
@@ -132,7 +140,15 @@ async def test_centralized_monitoring_aws_resource_detail() -> None:
     assert detail.cost_and_utilization is not None
     assert "monthly_cost" in detail.cost_and_utilization
 
-    # 2. Real account scope raises 404 when resource does not exist
+
+@pytest.mark.live("RUN_LIVE_PROVIDER_TESTS")
+@pytest.mark.asyncio
+async def test_centralized_monitoring_aws_resource_detail_real_live() -> None:
+    """Real account scope raises 404 when the resource does not exist.
+
+    Live: locating (or failing to locate) a real resource performs genuine discovery.
+    """
+    monitoring = CentralizedMonitoringService()
     req_real = MonitoringQueryRequest(
         provider=CloudProvider.AWS,
         scope_id="435305479688",
@@ -216,7 +232,17 @@ async def test_inventory_aws_api_routes() -> None:
         assert bench_data["scope_id"] == "smart-expense-aws-prod"
         assert len(bench_data["resources"]) > 0
 
-        # 3. Analyze real account
+
+@pytest.mark.live("RUN_LIVE_PROVIDER_TESTS")
+@pytest.mark.asyncio
+async def test_inventory_aws_analyze_real_account_route_live() -> None:
+    """POST /inventory/aws/analyze returns genuine live discovery for a real account.
+
+    Live: asserts data_source == 'live_authenticated', which requires an active provider session.
+    """
+    app = create_app(Settings())
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
         analyze_real = await client.post(
             "/api/v1/inventory/aws/analyze",
             json={"scope_id": "435305479688", "metric_window_days": 7},

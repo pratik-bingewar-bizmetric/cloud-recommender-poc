@@ -1,0 +1,198 @@
+tests/test_alembic_migration.py 7 passed in 0.23s
+FAILED tests/test_analysis_and_architecture_api.py::test_api_requirements_analysis_unconfigured_foundry_503
+FAILED tests/test_analysis_and_architecture_api.py::test_api_requirements_analysis_validation_error
+FAILED tests/test_analysis_and_architecture_api.py::test_api_requirements_analysis_success
+FAILED tests/test_analysis_and_architecture_api.py::test_api_architecture_generate_success
+FAILED tests/test_analysis_and_architecture_api.py::test_api_pricing_simulate_recalculates_instantly
+FAILED tests/test_analysis_and_architecture_api.py::test_api_pricing_refresh
+tests/test_analysis_and_architecture_api.py 6 failed in 0.93s
+tests/test_app_service_readiness.py 5 passed in 0.46s
+tests/test_arch_v4_compliance.py 5 passed in 0.50s
+tests/test_aws_connections_api.py 3 passed in 4.69s
+FAILED tests/test_aws_phase1.py::test_connection_manager_aws_lifecycle
+tests/test_aws_phase1.py 1 failed, 14 passed in 0.09s
+tests/test_aws_phase2.py 10 passed, 1 warning in 9.45s
+tests/test_aws_phase2_1.py 12 passed in 1.15s
+tests/test_aws_phase2_1a.py 21 passed in 0.16s
+tests/test_aws_phase2_2.py 8 passed in 0.57s
+tests/test_azure_databricks_billing_isolation.py 1 passed in 0.05s
+tests/test_azure_historical_billing_and_api.py 4 passed in 1.64s
+tests/test_azure_inventory.py 8 passed in 2.91s
+tests/test_azure_live_connection.py 32 passed in 10.58s
+tests/test_azure_retail_prices.py 8 passed in 2.82s
+tests/test_catalog_api.py 10 passed in 0.35s
+tests/test_catalog_schema_and_seeds.py 11 passed in 0.08s
+tests/test_config.py 8 passed in 0.26s
+FAILED tests/test_configuration.py::test_api_configuration_endpoints_lifecycle
+tests/test_configuration.py 1 failed, 14 passed in 4.13s
+tests/test_configuration_dependency_db_failure.py 4 passed in 0.18s
+FAILED tests/test_connections_and_tokens.py::test_list_connections_returns_safe_metadata_without_secrets
+FAILED tests/test_connections_and_tokens.py::test_validate_connection_probe
+FAILED tests/test_connections_and_tokens.py::test_token_economics_endpoint_structure_and_rates
+FAILED tests/test_connections_and_tokens.py::test_token_economics_azure_live_or_instrumentation_guide
+FAILED tests/test_connections_and_tokens.py::test_token_economics_unauthenticated_subscription_never_returns_simulation_benchmark
+FAILED tests/test_connections_and_tokens.py::test_token_economics_live_telemetry_with_positive_volume_and_no_double_counting
+FAILED tests/test_connections_and_tokens.py::test_token_economics_multi_resource_reconciliation_and_child_exclusion
+tests/test_connections_and_tokens.py 7 failed, 7 passed in 4.59s
+tests/test_cors.py 8 passed in 0.27s
+tests/test_cors_origins_env_parsing.py 4 passed in 0.08s
+tests/test_databricks_approve_and_run.py 13 passed in 1.95s
+tests/test_databricks_pat_auth.py 10 passed in 0.40s
+tests/test_databricks_phase2_1c_readiness.py 6 passed in 0.55s
+FAILED tests/test_databricks_phase2_1d_auth.py::test_production_mode_refuses_silent_fallback_to_azure_cli
+tests/test_databricks_phase2_1d_auth.py 1 failed, 4 passed in 0.11s
+tests/test_databricks_phase4_e2e.py 9 passed, 1 warning in 6.66s
+FAILED tests/test_databricks_workspace.py::test_auth_service_oauth_sp_strategy
+FAILED tests/test_databricks_workspace.py::test_fastapi_databricks_endpoints
+FAILED tests/test_databricks_workspace.py::test_m1_workspace_registry_registers_dev_and_prod_from_config
+FAILED tests/test_databricks_workspace.py::test_m1_workspace_connection_status_classification_and_isolation
+FAILED tests/test_databricks_workspace.py::test_m1_billing_ingestion_uses_selected_workspace_warehouse_and_auth_status
+FAILED tests/test_databricks_workspace.py::test_m2_dev_prod_workspace_isolation_and_routes
+tests/test_databricks_workspace.py 6 failed, 25 passed in 4.16s
+tests/test_databricks_workspace_isolation.py 2 passed in 0.07s
+tests/test_db.py 4 passed in 0.19s
+tests/test_db_session_security.py 4 passed in 0.17s
+tests/test_demo_readiness.py 23 passed in 0.57s
+FAILED tests/test_entra_auth.py::test_missing_token_on_protected_route_rejected_401
+FAILED tests/test_entra_auth.py::test_dev_mode_allows_unauthenticated_requests
+tests/test_entra_auth.py 2 failed, 11 passed in 15.23s
+tests/test_env_list_parsing.py 20 passed in 0.77s
+tests/test_finops_analytics.py 18 passed in 0.59s
+tests/test_foundry_provider.py 13 passed in 0.44s
+tests/test_gcp_inventory_and_comparison.py 8 passed in 4.39s
+tests/test_gcp_phase1_service_account.py 20 passed in 0.49s
+tests/test_gcp_pricing.py 3 passed in 0.07s
+tests/test_health.py 9 passed in 1.39s
+FAILED tests/test_ingestion_enforcement.py::test_aws_provider_ingestor_honest_unsupported
+FAILED tests/test_ingestion_enforcement.py::test_fastapi_ingestion_endpoints_lifecycle
+tests/test_ingestion_enforcement.py 2 failed, 14 passed in 21.14s
+FAILED tests/test_inventory_api.py::test_api_providers_status
+FAILED tests/test_inventory_api.py::test_api_azure_subscriptions_and_analysis
+FAILED tests/test_inventory_api.py::test_api_gcp_projects_and_analysis
+FAILED tests/test_inventory_api.py::test_api_multi_cloud_compare
+tests/test_inventory_api.py 4 failed in 0.33s
+FAILED tests/test_live_finops_integration.py::test_ai_spend_double_counting_safeguard
+FAILED tests/test_live_finops_integration.py::test_child_scope_warehouse_filtering
+tests/test_live_finops_integration.py 2 failed, 14 passed in 0.17s
+tests/test_local_dev_auth_regression.py 14 passed in 1.34s
+FAILED tests/test_m2_3_live_data.py::test_query_history_route_pagination_and_date_filters
+tests/test_m2_3_live_data.py 1 failed, 19 passed in 0.69s
+tests/test_m2_4_connection_state.py 24 passed in 0.86s
+tests/test_m2_5_auth_separation.py 6 passed in 0.09s
+tests/test_m2_5_azure_discovery.py 7 passed in 0.27s
+tests/test_m7_1_billing_hardening.py 75 passed in 1.04s
+tests/test_milestone_3f_audit.py 10 passed in 0.25s
+tests/test_milestone_3g1_adversarial.py 34 passed in 0.70s
+tests/test_milestone_3g2_reconciliation.py 12 passed in 0.38s
+tests/test_milestone_3g3_reconciliation.py 7 passed in 0.39s
+tests/test_milestone_3g_reconciliation.py 11 passed in 0.30s
+FAILED tests/test_milestone_3h_ingestion.py::test_api_ingestion_preview
+tests/test_milestone_3h_ingestion.py 1 failed, 20 passed in 0.40s
+tests/test_milestone_3j2_security.py 9 passed in 0.40s
+tests/test_milestone_3j3_security.py 10 passed in 0.52s
+FAILED tests/test_monitoring_api.py::test_api_monitoring_sources
+FAILED tests/test_monitoring_api.py::test_api_monitoring_overview
+FAILED tests/test_monitoring_api.py::test_api_monitoring_resource_detail
+FAILED tests/test_monitoring_api.py::test_api_monitoring_logs_search
+tests/test_monitoring_api.py 4 failed in 0.31s
+tests/test_monitoring_service.py 7 passed in 29.49s
+tests/test_optimization_schema.py 2 passed in 0.09s
+tests/test_p04_aws_azure_connection_auth.py 3 passed in 0.24s
+tests/test_p0_postgres_integration.py 5 skipped in 0.04s
+tests/test_p0_remediation.py 59 passed in 0.81s
+FAILED tests/test_persistent_connections.py::test_invalid_credentials_are_rejected_and_nothing_is_saved[overrides0-invalid_client_secret]
+FAILED tests/test_persistent_connections.py::test_invalid_credentials_are_rejected_and_nothing_is_saved[overrides1-application_not_found]
+FAILED tests/test_persistent_connections.py::test_invalid_credentials_are_rejected_and_nothing_is_saved[overrides2-tenant_not_found]
+FAILED tests/test_persistent_connections.py::test_subscription_errors_are_specific
+FAILED tests/test_persistent_connections.py::test_database_problems_are_an_explicit_503_and_do_not_hide_organization_connections
+tests/test_persistent_connections.py 5 failed, 28 passed in 25.51s
+tests/test_phase_05_1_financial_foundation.py 5 passed in 0.08s
+HANG tests/test_phase_05_2_3_ingestion_worker.py
+tests/test_phase_05_2_3_ingestion_worker.py +++++++++++++++++++++++++++++++++++ Timeout +++++++++++++++++++++++++++++++++++
+tests/test_phase_05_5_6_intelligence.py 13 passed in 0.41s
+HANG tests/test_phase_05_7_8_reconciliation_and_rls.py
+tests/test_phase_05_7_8_reconciliation_and_rls.py +++++++++++++++++++++++++++++++++++ Timeout +++++++++++++++++++++++++++++++++++
+tests/test_phase_05_8a_dbx_intelligence.py 7 passed in 0.12s
+tests/test_phase_05_8a_runtime_security.py 5 passed in 0.99s
+tests/test_phase_05_8a_vault_and_perf.py 7 passed in 0.87s
+tests/test_phase_05_8a_xlsx_export.py 4 passed in 0.07s
+tests/test_phase_05_8b_connectors_and_vault.py 4 passed, 1 skipped in 0.57s
+tests/test_phase_05_8b_perf_and_rollups.py 5 passed, 12 warnings in 1.04s
+tests/test_phase_05_8b_runtime_security.py 2 passed in 0.58s
+tests/test_phase_05_8c_four_connections.py 5 passed, 1 warning in 24.76s
+tests/test_phase_05_8d1_hotfix.py 4 passed in 1.48s
+tests/test_phase_05_8d_autonomous_auth.py 6 passed in 2.58s
+tests/test_phase_05_8f_closure.py 1 passed in 0.45s
+tests/test_phase_05_8g1_presence.py 3 passed in 0.95s
+tests/test_phase_05_8g_refresh.py 4 passed in 0.91s
+FAILED tests/test_phase_c1_aws_connection.py::test_aws_bootstrap_status_endpoint
+tests/test_phase_c1_aws_connection.py 1 failed, 4 passed, 1 warning in 0.20s
+tests/test_phase_d1_d3_deployment_readiness.py 3 passed in 6.56s
+HANG tests/test_phase_d2_databricks_auth.py
+tests/test_phase_d2_databricks_auth.py +++++++++++++++++++++++++++++++++++ Timeout +++++++++++++++++++++++++++++++++++
+tests/test_phase_d3_job_intelligence.py 8 passed in 0.73s
+FAILED tests/test_phase_d4_source_intelligence.py::test_secret_redaction_and_untrusted_source_safety
+FAILED tests/test_phase_d4_source_intelligence.py::test_live_d3_d4_ingestion_and_idempotent_postgresql_persistence
+tests/test_phase_d4_source_intelligence.py 2 failed, 5 passed in 7.77s
+FAILED tests/test_phase_d5_compute_cost.py::test_live_d5_compute_metadata_and_persisted_http_endpoints
+tests/test_phase_d5_compute_cost.py 1 failed, 4 passed in 7.97s
+tests/test_phase_d6_optimization.py 5 passed in 1.41s
+tests/test_phase_d9_3_microsoft_sso_and_one_click.py 4 passed, 1 warning in 3.14s
+tests/test_phase_d9_4_2_aws_validation_fix.py 2 passed, 2 warnings in 0.15s
+tests/test_phase_d9_6_2a_aws_observability.py 6 passed in 1.40s
+tests/test_phase_d9_6_2b_aws_databases.py 4 passed in 0.74s
+tests/test_phase_d9_6_2c_aws_glue.py 4 passed in 0.69s
+tests/test_phase_d9_6_2d1_governance_closure.py 16 passed in 0.13s
+tests/test_phase_d9_6_2d_aws_compute_storage.py 4 passed in 0.92s
+tests/test_phase_d9_workload_access_requests.py 4 passed in 3.08s
+tests/test_phase_n1_web_push.py 2 passed in 1.09s
+tests/test_phase_t1_1_historical_token_intelligence.py 3 passed in 0.56s
+tests/test_phase_t1_1a_acceptance.py 2 passed in 0.60s
+tests/test_phase_t1_2_marketplace_billing_and_acceptance.py 4 passed in 0.51s
+tests/test_phase_t1_3a_billing_coverage.py 11 passed in 0.78s
+tests/test_phase_t1_3b_pricing_and_savings.py 5 passed in 0.09s
+tests/test_phase_t1_3c_bedrock_metrics.py 6 passed in 0.11s
+tests/test_phase_t1_3d_groq_recommendations.py 6 passed in 2.60s
+tests/test_phase_t1_3e_security.py 2 passed in 0.10s
+tests/test_phase_t1_3f_recovery_trends_anomaly.py 6 passed in 1.22s
+tests/test_phase_t1_3g_guards.py 4 passed in 1.12s
+tests/test_phase_t1_aws_token_economics.py 5 passed in 0.58s
+tests/test_phase_u2_canonical_models.py 12 passed in 0.05s
+tests/test_phase_u3_scope_authorization.py 8 passed in 0.07s
+FAILED tests/test_phase_u4_aws_monitoring_integration.py::test_inventory_aws_api_routes
+tests/test_phase_u4_aws_monitoring_integration.py 1 failed, 8 passed, 3 warnings in 15.15s
+tests/test_phase_u6_3_azure_cli_findings.py 13 passed in 0.31s
+tests/test_phase_u6_3_azure_token_metrics_status.py 5 passed in 0.11s
+tests/test_phase_u6_3_inventory_and_cost_integrity.py 10 passed in 0.06s
+tests/test_phase_u6_3f_historical_integrity.py 4 passed in 0.50s
+FAILED tests/test_phase_u6_6_resource_optimization.py::test_resource_rightsizing_api_endpoint
+tests/test_phase_u6_6_resource_optimization.py 1 failed, 1 passed in 0.35s
+tests/test_phase_u6_7_databricks_optimization.py 2 passed in 0.04s
+FAILED tests/test_phase_u6_8_unified_ai.py::test_unified_ai_api_requires_explicit_approval
+tests/test_phase_u6_8_unified_ai.py 1 failed, 1 passed in 0.36s
+tests/test_postgres_integration.py 5 passed, 3 skipped in 0.34s
+tests/test_pre_p2_corrections.py 29 passed in 1.21s
+tests/test_pricing_engine.py 12 passed in 0.25s
+tests/test_recommendation_schema.py 2 passed in 0.07s
+tests/test_repositories_and_persistence.py 9 passed in 0.23s
+FAILED tests/test_route_authorization_policy.py::test_every_operation_requires_authentication_except_public_allow_list
+FAILED tests/test_route_authorization_policy.py::test_frozen_classification_covers_every_operation_exactly
+FAILED tests/test_route_authorization_policy.py::test_non_get_operations_follow_the_user_and_restricted_classification
+FAILED tests/test_route_authorization_policy.py::test_daemon_token_is_limited_to_the_designated_endpoints
+FAILED tests/test_route_authorization_policy.py::test_classification_matches_application_lists
+FAILED tests/test_route_authorization_policy.py::test_allow_list_entries_refer_to_real_endpoints_with_the_right_methods
+tests/test_route_authorization_policy.py 6 failed, 2 passed in 18.84s
+tests/test_secret_vault_and_store.py 22 passed, 1 skipped in 0.70s
+FAILED tests/test_security_hardening.py::test_user_token_with_scope_and_no_roles_has_full_user_access
+tests/test_security_hardening.py 1 failed, 112 passed, 2 warnings in 51.21s
+tests/test_sp_only_auth.py 8 passed in 0.60s
+tests/test_stage_a_authorization.py 12 passed in 19.33s
+tests/test_thread_utils.py 5 passed in 1.43s
+FAILED tests/test_v5_1_fixture_isolation.py::test_api_returns_401_not_fixture_when_azure_auth_expired
+tests/test_v5_1_fixture_isolation.py 1 failed, 6 passed in 0.54s
+tests/test_v5_1_gcp_isolation.py 15 passed in 0.60s
+FAILED tests/test_waste_and_technical_debt.py::test_api_azure_analyze_returns_waste_and_technical_debt_rollups
+FAILED tests/test_waste_and_technical_debt.py::test_api_gcp_analyze_returns_waste_and_technical_debt_rollups
+tests/test_waste_and_technical_debt.py 2 failed, 10 passed in 0.38s
+tests/test_workload_schema.py 5 passed in 0.11s
+DONE

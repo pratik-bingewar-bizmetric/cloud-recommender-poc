@@ -27,6 +27,8 @@ REQUIRED_SCOPE = "access_as_user"
 
 PRODUCTION_SECURITY: dict[str, Any] = {
     "debug": False,
+    "allow_demo_fixtures": False,
+    "database_url": "postgresql+asyncpg://user:pass@pgdb-test.postgres.database.azure.com:5432/finops",
     "dev_auth_enabled": False,
     "entra_auth_enabled": True,
     "entra_tenant_id": TENANT_ID,

@@ -12,6 +12,7 @@ import {
   ServiceTokenBreakdown,
 } from "@/types";
 import { getTokenEconomics, getAwsBedrockObservability } from "@/lib/api";
+import { RefreshButton } from "@/components/shared/RefreshControls";
 import type { AwsBedrockObservabilityResponse } from "@/types/awsObservability";
 import { formatDeterministicTime } from "@/lib/dateTimeFormat";
 import { TokenConsumptionChart } from "@/components/TokenConsumptionChart";
@@ -1034,15 +1035,12 @@ const GenericTokenEconomics: React.FC<SectionTokenEconomicsProps> = ({
             </button>
           )}
 
-          <button
-            type="button"
+          <RefreshButton
             onClick={fetchTokenData}
-            disabled={isLoading}
-            className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 transition disabled:opacity-50"
-            title="Refresh Token Telemetry"
-          >
-            <RefreshCw className={`w-4 h-4 ${isLoading ? "animate-spin text-brand-600" : ""}`} />
-          </button>
+            isRefreshing={isLoading}
+            label="Refresh Tokens"
+            testId="token-economics-refresh-btn"
+          />
         </div>
       </div>
 

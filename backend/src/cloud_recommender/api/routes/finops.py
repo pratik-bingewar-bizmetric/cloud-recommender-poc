@@ -67,14 +67,85 @@ from cloud_recommender.services.databricks.billing_ingestion_service import (
 from cloud_recommender.services.databricks.finops_analytics_service import FinOpsAnalyticsService
 from cloud_recommender.services.databricks.refresher import get_refresher
 from cloud_recommender.services.databricks.sql_client import ApprovalLedgerError, LedgerHandle
+from cloud_recommender.services.databricks.sql_rollup_service import (
+    FinopsCacheKey,
+    TenantSafeFinopsCache,
+)
 
 logger = structlog.get_logger(__name__)
-
-_FIRST_LOAD_TIMEOUT_SECONDS = 25
 
 # Shared service singletons
 _service_instance: FinOpsAnalyticsService | None = None
 _billing_service_instance: BillingIngestionService | None = None
+
+# Non-blocking metadata warmup single-flight state keyed by (tenant_id, connection_id)
+_WARMUP_LOCK: asyncio.Lock | None = None
+_WARMUP_INFLIGHT_KEYS: set[tuple[str, str]] = set()
+_WARMUP_TASKS: set[asyncio.Task[None]] = set()
+_FIRST_LOAD_TIMEOUT_SECONDS = 0.05
+
+# Per-endpoint tenant-safe FinOps response caches
+_overview_cache = TenantSafeFinopsCache(ttl_seconds=60.0)
+_cost_explorer_cache = TenantSafeFinopsCache(ttl_seconds=60.0)
+_cost_allocation_cache = TenantSafeFinopsCache(ttl_seconds=60.0)
+_ai_economics_cache = TenantSafeFinopsCache(ttl_seconds=60.0)
+_FINOPS_ROUTE_CACHES: tuple[TenantSafeFinopsCache, ...] = (
+    _overview_cache,
+    _cost_explorer_cache,
+    _cost_allocation_cache,
+    _ai_economics_cache,
+)
+
+
+def _get_warmup_lock() -> asyncio.Lock:
+    global _WARMUP_LOCK
+    if _WARMUP_LOCK is None:
+        _WARMUP_LOCK = asyncio.Lock()
+    return _WARMUP_LOCK
+
+
+def invalidate_finops_route_caches(tenant_id: str, workspace_id: str | None = None) -> int:
+    """Invalidate all FinOps dashboard route caches for a tenant workspace."""
+    return sum(c.invalidate_workspace(tenant_id, workspace_id) for c in _FINOPS_ROUTE_CACHES)
+
+
+def _tenant_id_for(current_user: Any) -> str:
+    """Authorized data tenant for cache keys / single-flight keys (H.2 D2: no "default").
+
+    Real users always carry a tenant (the router-level connection authorization already
+    rejected callers without one); the development identity maps to its ``dev`` tenant.
+    """
+    if isinstance(current_user, AuthenticatedUser):
+        from cloud_recommender.services.connections.authorization import authorized_tenant_for
+
+        return authorized_tenant_for(current_user)
+    return "unauthenticated-direct-call"
+
+
+def _build_route_cache_key(
+    *,
+    current_user: AuthenticatedUser,
+    service: FinOpsAnalyticsService,
+    connection_id: str,
+    workspace_id: str | None,
+    period: str,
+    resource_id: str | None,
+    resource_type: str | None,
+) -> FinopsCacheKey:
+    billing = getattr(service, "billing_service", None) or getattr(service, "_billing_service", None)
+    usage_count = len(getattr(billing, "_usage_store", {}) or {})
+    price_count = len(getattr(billing, "_price_store", {}) or {})
+    return TenantSafeFinopsCache.build_key(
+        tenant_id=_tenant_id_for(current_user),
+        connection_id=connection_id,
+        workspace_id=workspace_id,
+        period=period,
+        resource_id=resource_id,
+        resource_type=resource_type,
+        cost_basis="LIST_PRICE_ESTIMATE",
+        calculation_version="v2.0.0-canonical",
+        data_publication_version=f"u{usage_count}-p{price_count}",
+    )
 
 
 def get_finops_service() -> FinOpsAnalyticsService:
@@ -115,16 +186,21 @@ def _as_ledger(value: Any) -> LedgerHandle | None:
     return value if isinstance(value, LedgerHandle) else None
 
 
+def _as_str(value: Any, default: str | None = None) -> str | None:
+    """Normalise a string query parameter (handles FastAPI Query defaults when called directly)."""
+    return value if isinstance(value, str) else default
+
+
 async def warm_live_metadata(
     connection_id: str = Query("databricks-azure-dev", description="Connection identifier"),
     settings: Settings = Depends(get_settings),
+    current_user: Any = Depends(get_current_user),
 ) -> None:
-    """Keep live inventory caches warm without blocking dashboard requests.
+    """Keep live inventory caches warm without ever blocking dashboard requests.
 
-    The background refresher owns periodic refresh. A request only waits (bounded) when no
-    inventory has ever been cached; slow Unity Catalog / system-table metadata is scheduled
-    in the background. Read-only REST only: no SQL, no compute start.
-    Skipped under the testing environment so the suite stays offline.
+    Checks in-memory caches only; when missing or stale, schedules a coalesced
+    background refresh under a single-flight ``asyncio.Lock`` + ``_WARMUP_INFLIGHT_KEYS``
+    keyed by ``(tenant_id, connection_id)``. Skipped under ``app_env == "testing"``.
     """
     if settings.app_env == "testing":
         return
@@ -132,18 +208,41 @@ async def warm_live_metadata(
     refresher.touch(connection_id)
     ws = refresher.workspace_service
     cid = connection_id
-    try:
-        if not ws._discovery_cache.get(cid):
-            await asyncio.wait_for(
-                ws.get_or_discover_workspace(cid), timeout=_FIRST_LOAD_TIMEOUT_SECONDS
+    needs_discovery = not ws._discovery_cache.get(cid)
+    needs_metadata = cid not in ws._uc_cache or cid not in ws._system_tables_cache
+    if not needs_discovery and not needs_metadata:
+        return
+
+    tenant_id = _tenant_id_for(current_user)
+    flight_key = (tenant_id, cid)
+
+    async with _get_warmup_lock():
+        if flight_key in _WARMUP_INFLIGHT_KEYS:
+            return
+        _WARMUP_INFLIGHT_KEYS.add(flight_key)
+
+    async def _run_background_warmup() -> None:
+        try:
+            await refresher.refresh_once(cid, force=True)
+        except Exception as exc:  # noqa: BLE001 - never fail a dashboard request on warm-up
+            logger.warning(
+                "finops_live_metadata_warmup_failed",
+                connection_id=cid,
+                tenant_id=tenant_id,
+                error=type(exc).__name__,
             )
-        if cid not in ws._uc_cache or cid not in ws._system_tables_cache:
-            asyncio.create_task(refresher.refresh_once(cid, force=True))
-    except TimeoutError:
-        logger.info("finops_first_load_still_running", connection_id=cid)
-        asyncio.create_task(refresher.refresh_once(cid, force=True))
+        finally:
+            async with _get_warmup_lock():
+                _WARMUP_INFLIGHT_KEYS.discard(flight_key)
+
+    try:
+        task = asyncio.create_task(_run_background_warmup())
+        _WARMUP_TASKS.add(task)
+        task.add_done_callback(_WARMUP_TASKS.discard)
     except Exception as exc:  # noqa: BLE001 - never fail a dashboard request on warm-up
-        logger.warning("finops_live_metadata_warmup_failed", error=type(exc).__name__)
+        async with _get_warmup_lock():
+            _WARMUP_INFLIGHT_KEYS.discard(flight_key)
+        logger.warning("finops_live_metadata_warmup_schedule_failed", error=type(exc).__name__)
 
 
 router = APIRouter(
@@ -154,23 +253,54 @@ router = APIRouter(
 @router.get("/overview", response_model=ExecutiveOverviewResponse)
 def get_overview(
     connection_id: str = Query("databricks-azure-dev", description="Connection identifier"),
-    period: str = Query("month", description="Period: month, last, quarter"),
+    period: str = Query("month", description="Period: month, last, quarter, 7d, 30d, 90d, 12m, ytd, all, or YYYY-MM-DD:YYYY-MM-DD"),
+    start_date: str | None = Query(None, description="Optional inclusive start date YYYY-MM-DD"),
+    end_date: str | None = Query(None, description="Optional inclusive end date YYYY-MM-DD"),
     environment: str | None = Query(None, description="Environment filter"),
     workspace_id: str | None = Query(None, description="Databricks workspace ID filter"),
     resource_id: str | None = Query(None, description="Child resource ID filter"),
     resource_type: str | None = Query(None, description="Child resource type filter"),
     service: FinOpsAnalyticsService = Depends(get_finops_service),
+    current_user: Any = Depends(get_current_user),
 ) -> ExecutiveOverviewResponse:
     """Get Executive Cost Overview KPIs, spend trend, composition, cost drivers and decisions with scope enforcement."""
-    try:
+    cid = _as_str(connection_id, "databricks-azure-dev") or "databricks-azure-dev"
+    p = _as_str(period, "month") or "month"
+    env = _as_str(environment)
+    ws_id = _as_str(workspace_id)
+    rid = _as_str(resource_id)
+    rtype = _as_str(resource_type)
+    s_date = _as_str(start_date)
+    e_date = _as_str(end_date)
+
+    def _compute() -> ExecutiveOverviewResponse:
         return service.get_executive_overview(
-            connection_id=connection_id,
-            period=period,
-            environment=environment,
-            workspace_id=workspace_id,
-            resource_id=resource_id,
-            resource_type=resource_type,
+            connection_id=cid,
+            period=p,
+            environment=env,
+            workspace_id=ws_id,
+            resource_id=rid,
+            resource_type=rtype,
+            start_date=s_date,
+            end_date=e_date,
         )
+
+    try:
+        if isinstance(current_user, AuthenticatedUser):
+            period_key = f"{s_date}:{e_date}" if (s_date and e_date) else p
+            if env:
+                period_key = f"{period_key}|env={env}"
+            key = _build_route_cache_key(
+                current_user=current_user,
+                service=service,
+                connection_id=cid,
+                workspace_id=ws_id,
+                period=period_key,
+                resource_id=rid,
+                resource_type=rtype,
+            )
+            return _overview_cache.get_or_compute_sync(key, _compute)
+        return _compute()
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
 
@@ -182,16 +312,46 @@ def get_cost_explorer(
     workspace_id: str | None = Query(None, description="Databricks workspace ID filter"),
     resource_id: str | None = Query(None, description="Child resource ID filter"),
     resource_type: str | None = Query(None, description="Child resource type filter"),
+    period: str = Query("month", description="Period: month, last, quarter, 7d, 30d, 90d, 12m, ytd, all, or YYYY-MM-DD:YYYY-MM-DD"),
+    start_date: str | None = Query(None, description="Optional inclusive start date YYYY-MM-DD"),
+    end_date: str | None = Query(None, description="Optional inclusive end date YYYY-MM-DD"),
     service: FinOpsAnalyticsService = Depends(get_finops_service),
+    current_user: Any = Depends(get_current_user),
 ) -> CostExplorerResponse:
     """Get Cost Explorer KPIs, daily trend, product family share and detailed billing ledger with scope enforcement."""
-    try:
+    cid = _as_str(connection_id, "databricks-azure-dev") or "databricks-azure-dev"
+    ws_id = _as_str(workspace_id)
+    rid = _as_str(resource_id)
+    rtype = _as_str(resource_type)
+    p = _as_str(period, "month") or "month"
+    s_date = _as_str(start_date)
+    e_date = _as_str(end_date)
+
+    def _compute() -> CostExplorerResponse:
         return service.get_cost_explorer(
-            connection_id=connection_id,
-            workspace_id=workspace_id,
-            resource_id=resource_id,
-            resource_type=resource_type,
+            connection_id=cid,
+            workspace_id=ws_id,
+            resource_id=rid,
+            resource_type=rtype,
+            period=p,
+            start_date=s_date,
+            end_date=e_date,
         )
+
+    try:
+        if isinstance(current_user, AuthenticatedUser):
+            period_key = f"{s_date}:{e_date}" if (s_date and e_date) else p
+            key = _build_route_cache_key(
+                current_user=current_user,
+                service=service,
+                connection_id=cid,
+                workspace_id=ws_id,
+                period=period_key,
+                resource_id=rid,
+                resource_type=rtype,
+            )
+            return _cost_explorer_cache.get_or_compute_sync(key, _compute)
+        return _compute()
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
 
@@ -253,14 +413,20 @@ def export_cost_explorer_csv(
     workspace_id: str | None = Query(None, description="Workspace ID"),
     resource_id: str | None = Query(None, description="Resource ID"),
     resource_type: str | None = Query(None, description="Resource type"),
+    period: str = Query("month", description="Period filter"),
+    start_date: str | None = Query(None, description="Optional inclusive start date YYYY-MM-DD"),
+    end_date: str | None = Query(None, description="Optional inclusive end date YYYY-MM-DD"),
     service: FinOpsAnalyticsService = Depends(get_finops_service),
 ) -> Response:
     """Export the current Cost Explorer billing ledger as an actual CSV file."""
     csv_content = service.export_cost_ledger_csv(
-        connection_id=connection_id,
-        workspace_id=workspace_id,
-        resource_id=resource_id,
-        resource_type=resource_type,
+        connection_id=_as_str(connection_id, "databricks-azure-dev") or "databricks-azure-dev",
+        workspace_id=_as_str(workspace_id),
+        resource_id=_as_str(resource_id),
+        resource_type=_as_str(resource_type),
+        period=_as_str(period, "month") or "month",
+        start_date=_as_str(start_date),
+        end_date=_as_str(end_date),
     )
     return Response(
         content=csv_content,
@@ -275,15 +441,45 @@ def get_cost_allocation(
     workspace_id: str | None = Query(None, description="Workspace ID"),
     resource_id: str | None = Query(None, description="Resource ID"),
     resource_type: str | None = Query(None, description="Resource type"),
+    period: str = Query("month", description="Period filter"),
+    start_date: str | None = Query(None, description="Optional inclusive start date YYYY-MM-DD"),
+    end_date: str | None = Query(None, description="Optional inclusive end date YYYY-MM-DD"),
     service: FinOpsAnalyticsService = Depends(get_finops_service),
+    current_user: Any = Depends(get_current_user),
 ) -> CostAllocationResponse:
     """Get Cost Allocation KPIs, business unit breakdown, completeness meters and rulebook."""
-    return service.get_cost_allocation(
-        connection_id=connection_id,
-        workspace_id=workspace_id,
-        resource_id=resource_id,
-        resource_type=resource_type,
-    )
+    cid = _as_str(connection_id, "databricks-azure-dev") or "databricks-azure-dev"
+    ws_id = _as_str(workspace_id)
+    rid = _as_str(resource_id)
+    rtype = _as_str(resource_type)
+    p = _as_str(period, "month") or "month"
+    s_date = _as_str(start_date)
+    e_date = _as_str(end_date)
+
+    def _compute() -> CostAllocationResponse:
+        return service.get_cost_allocation(
+            connection_id=cid,
+            workspace_id=ws_id,
+            resource_id=rid,
+            resource_type=rtype,
+            period=p,
+            start_date=s_date,
+            end_date=e_date,
+        )
+
+    if isinstance(current_user, AuthenticatedUser):
+        period_key = f"{s_date}:{e_date}" if (s_date and e_date) else p
+        key = _build_route_cache_key(
+            current_user=current_user,
+            service=service,
+            connection_id=cid,
+            workspace_id=ws_id,
+            period=period_key,
+            resource_id=rid,
+            resource_type=rtype,
+        )
+        return _cost_allocation_cache.get_or_compute_sync(key, _compute)
+    return _compute()
 
 
 @router.get("/compute-warehouses", response_model=ComputeWarehousesResponse)
@@ -303,21 +499,106 @@ def get_compute_warehouses(
     )
 
 
+def _fetch_latest_ai_activity_at_sync(
+    tenant_id: str | None,
+    workspace_id: str | None,
+    connection_id: str,
+) -> str | None:
+    """Return ISO timestamp of latest actual AI token telemetry from databricks_ai_invocation_records."""
+    try:
+        asyncio.get_running_loop()
+        return None
+    except RuntimeError:
+        pass
+
+    async def _query() -> str | None:
+        from sqlalchemy import func, or_, select
+        from sqlalchemy.ext.asyncio import create_async_engine
+
+        from cloud_recommender.db.models import DatabricksAiInvocationRecordModel
+
+        settings = get_settings()
+        if not settings.database_url:
+            return None
+        engine = create_async_engine(settings.database_url, pool_pre_ping=True)
+        try:
+            async with engine.connect() as conn:
+                stmt = select(func.max(DatabricksAiInvocationRecordModel.created_at)).where(
+                    or_(
+                        DatabricksAiInvocationRecordModel.total_tokens > 0,
+                        DatabricksAiInvocationRecordModel.prompt_tokens > 0,
+                        DatabricksAiInvocationRecordModel.completion_tokens > 0,
+                    )
+                )
+                if tenant_id:
+                    stmt = stmt.where(DatabricksAiInvocationRecordModel.tenant_id == tenant_id)
+                if workspace_id and workspace_id != "all":
+                    wids = [w.strip() for w in workspace_id.split(",") if w.strip()]
+                    if wids:
+                        stmt = stmt.where(DatabricksAiInvocationRecordModel.workspace_id.in_(wids))
+                elif connection_id:
+                    stmt = stmt.where(
+                        DatabricksAiInvocationRecordModel.connection_id == connection_id
+                    )
+                latest_dt = (await conn.execute(stmt)).scalar_one_or_none()
+                return latest_dt.isoformat() if latest_dt is not None else None
+        finally:
+            await engine.dispose()
+
+    try:
+        return asyncio.run(_query())
+    except Exception:
+        return None
+
+
 @router.get("/ai-economics", response_model=AiEconomicsResponse)
 def get_ai_economics(
     connection_id: str = Query("databricks-azure-dev", description="Connection identifier"),
     workspace_id: str | None = Query(None, description="Workspace ID"),
     resource_id: str | None = Query(None, description="Resource ID"),
     resource_type: str | None = Query(None, description="Resource type"),
+    period: str = Query("month", description="Period filter"),
+    start_date: str | None = Query(None, description="Optional inclusive start date YYYY-MM-DD"),
+    end_date: str | None = Query(None, description="Optional inclusive end date YYYY-MM-DD"),
     service: FinOpsAnalyticsService = Depends(get_finops_service),
+    current_user: Any = Depends(get_current_user),
 ) -> AiEconomicsResponse:
     """Get AI & Token Economics module with live model serving endpoints, Genie, and agents."""
-    return service.get_ai_economics(
-        connection_id=connection_id,
-        workspace_id=workspace_id,
-        resource_id=resource_id,
-        resource_type=resource_type,
-    )
+    cid = _as_str(connection_id, "databricks-azure-dev") or "databricks-azure-dev"
+    ws_id = _as_str(workspace_id)
+    rid = _as_str(resource_id)
+    rtype = _as_str(resource_type)
+    p = _as_str(period, "month") or "month"
+    s_date = _as_str(start_date)
+    e_date = _as_str(end_date)
+    tenant_id = _tenant_id_for(current_user) if isinstance(current_user, AuthenticatedUser) else None
+    latest_ai_activity_at = _fetch_latest_ai_activity_at_sync(tenant_id, ws_id, cid)
+
+    def _compute() -> AiEconomicsResponse:
+        return service.get_ai_economics(
+            connection_id=cid,
+            workspace_id=ws_id,
+            resource_id=rid,
+            resource_type=rtype,
+            period=p,
+            start_date=s_date,
+            end_date=e_date,
+            latest_ai_activity_at=latest_ai_activity_at,
+        )
+
+    if isinstance(current_user, AuthenticatedUser):
+        period_key = f"{s_date}:{e_date}" if (s_date and e_date) else p
+        key = _build_route_cache_key(
+            current_user=current_user,
+            service=service,
+            connection_id=cid,
+            workspace_id=ws_id,
+            period=period_key,
+            resource_id=rid,
+            resource_type=rtype,
+        )
+        return _ai_economics_cache.get_or_compute_sync(key, _compute)
+    return _compute()
 
 
 @router.get("/data-storage", response_model=DataStorageResponse)
@@ -540,16 +821,18 @@ def get_canonical_kpi(
     workspace_id: str | None = Query(None, description="Workspace ID"),
     resource_id: str | None = Query(None, description="Resource ID"),
     resource_type: str | None = Query(None, description="Resource type"),
+    period: str = Query("month", description="Period filter"),
     service: FinOpsAnalyticsService = Depends(get_finops_service),
 ) -> CanonicalKpiResponse:
     """Fetch a certified canonical KPI metric with exact lineage, formula, and caveats."""
     try:
         return service.get_canonical_kpi(
             metric_id=metric_id,
-            workspace_id=workspace_id,
-            resource_id=resource_id,
-            resource_type=resource_type,
-            connection_id=connection_id,
+            workspace_id=_as_str(workspace_id),
+            resource_id=_as_str(resource_id),
+            resource_type=_as_str(resource_type),
+            connection_id=_as_str(connection_id, "databricks-azure-dev") or "databricks-azure-dev",
+            period=_as_str(period, "month") or "month",
         )
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
@@ -586,8 +869,10 @@ def get_finops_ai_analysis(
 def get_ingestion_status(
     workspace_id: str = Query("642006393507276", description="Target workspace ID"),
     service: BillingIngestionService = Depends(get_billing_service),
+    ledger: Any = Depends(get_billing_ledger),
 ) -> BillingIngestionStatusResponse:
     """Fetch live status of the Databricks billing ingestion pipeline and warehouse readiness."""
+    _ensure_loaded(service, _as_ledger(ledger))
     return service.get_ingestion_status(workspace_id=workspace_id)
 
 
@@ -595,8 +880,10 @@ def get_ingestion_status(
 def get_ingestion_runs(
     workspace_id: str = Query("642006393507276", description="Target workspace ID"),
     service: BillingIngestionService = Depends(get_billing_service),
+    ledger: Any = Depends(get_billing_ledger),
 ) -> list[BillingIngestionRunResponse]:
     """Fetch historical audit log of ingestion run attempts."""
+    _ensure_loaded(service, _as_ledger(ledger))
     return service.get_ingestion_runs(workspace_id=workspace_id)
 
 
@@ -908,6 +1195,7 @@ def approve_and_run_ingestion(
 
     # Newly ingested records were persisted to the database ledger during run_ingestion
     persisted_count = run_res.inserted_count
+    invalidate_finops_route_caches(_tenant_id_for(current_user), request.workspace_id)
 
     recon = service.get_billing_reconciliation(workspace_id=request.workspace_id)
 

@@ -394,6 +394,10 @@ class ScopeAnalysisRequest(BaseModel):
         default=None,
         description="Target Azure Subscription ID or GCP Project ID. Uses default authorized scope if omitted.",
     )
+    connection_id: str | None = Field(
+        default=None,
+        description="Optional authorized cloud connection ID.",
+    )
     resource_group_filter: str | None = Field(
         default=None,
         description="Optional Azure Resource Group name filter.",

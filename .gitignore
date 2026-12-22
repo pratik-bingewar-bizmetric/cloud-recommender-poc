@@ -167,3 +167,9 @@ frontend/.next/
 
 # T1.3 browser acceptance screenshots (regenerable; results JSON is tracked)
 frontend/e2e/artifacts/*.png
+
+# Runtime server logs from local deploy smoke (not committed)
+docs/evidence/**/*.log
+
+# Local FinOps launcher owned PID registry
+.finops-pids.json

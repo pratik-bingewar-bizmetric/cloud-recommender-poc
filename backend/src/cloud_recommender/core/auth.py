@@ -30,7 +30,13 @@ security = HTTPBearer(auto_error=False)
 #   4. Operation class - see below                                              -> 403.
 #
 # Operation classes
-#   P  public        : health/catalog/root, excluded from the protected routers.
+#   P  public        : health/catalog/root, the login endpoints (POST /auth/connect,
+#                      POST /auth/login, GET /auth/me session probe) and the Microsoft OAuth
+#                      callback (authenticated by single-use state + PKCE + nonce + a
+#                      browser-binding cookie), excluded from the protected routers.
+#                      The reviewed per-route classification lives in
+#                      tests/route_authorization_classification.py; a test fails for any
+#                      registered route that is not classified there (deny-by-default review).
 #   U  user          : any authenticated *user* (delegated token): every GET, plus the explicit
 #                      non-GET list ``USER_NON_GET_ENDPOINTS``.
 #   R  restricted    : needs the single role ``FinOpsAdmin`` on a *user* token. Default for any
@@ -44,8 +50,16 @@ security = HTTPBearer(auto_error=False)
 # A valid signature + audience alone never grants access.
 # --------------------------------------------------------------------------------------
 ROLE_FINOPS_ADMIN = "FinOpsAdmin"
+# Phase 05.8-H.2: may start provider ingestion (paid SQL stays behind the separate approval gate).
+# An authenticated organization member without any FinOps role is an implicit viewer.
+ROLE_FINOPS_ANALYST = "FinOpsAnalyst"
 ROLE_FINOPS_DAEMON = "FinOpsDaemon"
 RESTRICTED_ROLES: tuple[str, ...] = (ROLE_FINOPS_ADMIN,)
+PROVIDER_REFRESH_ROLES: tuple[str, ...] = (ROLE_FINOPS_ANALYST, ROLE_FINOPS_ADMIN)
+
+
+def has_any_role(user: "AuthenticatedUser", roles: tuple[str, ...]) -> bool:
+    return bool(set(getattr(user, "roles", None) or []) & set(roles))
 
 SAFE_METHODS: frozenset[str] = frozenset({"GET", "HEAD", "OPTIONS"})
 
@@ -84,15 +98,40 @@ USER_NON_GET_ENDPOINTS: frozenset[str] = frozenset(
         f"{_ROUTES}.azure_live.connect_azure",
         f"{_ROUTES}.azure_live.validate_azure_connection",
         f"{_ROUTES}.azure_live.disconnect_azure",
-        # service-principal authentication and session management
-        f"{_ROUTES}.auth.connect",
+        # application session management (the public login endpoints POST /auth/connect and
+        # POST /auth/login are deliberately outside the protected routers: they issue sessions)
         f"{_ROUTES}.auth.logout",
+        # Phase 05.8-H.1: per-user presence leases. Tenant and user are derived from the token;
+        # the client only supplies its tab id. Every signed-in user (not only FinOpsAdmin) must be
+        # able to keep and end their own presence, otherwise automatic refresh silently stops.
+        f"{_ROUTES}.refresh.presence_heartbeat",
+        f"{_ROUTES}.refresh.presence_logout",
+        # Phase 05.8-H.2 (D3): any member may reload persisted data (refresh_kind=persisted_data,
+        # no provider work); provider_ingestion is role-checked inside the handler
+        # (FinOpsAnalyst/FinOpsAdmin, else 403 INSUFFICIENT_ROLE_FOR_PROVIDER_REFRESH).
+        f"{_ROUTES}.refresh.trigger_scoped_refresh",
         # owner-bound persistent connections (ownership enforced by the repository: 404 otherwise)
         f"{_ROUTES}.connections.create_connection",
         f"{_ROUTES}.connections.validate_connection",
         f"{_ROUTES}.connections.validate_owned_connection",
         f"{_ROUTES}.connections.update_connection",
         f"{_ROUTES}.connections.delete_connection",
+        # Phase 05.8-H.2 (D5): connection lifecycle management. The static gate admits any
+        # authenticated user; each handler then enforces resolve_authorized_connection(MANAGE),
+        # which allows the owner of a personal connection or an organization FinOpsAdmin, and keeps
+        # organization-shared / deployment / ambiguous connections FinOpsAdmin-only.
+        f"{_ROUTES}.connections.disconnect_connection",
+        f"{_ROUTES}.connections.renew_connection_credentials",
+        f"{_ROUTES}.connections.rotate_connection_credentials",
+        # Phase 05.8-H.2 (D4): per-user, owner-scoped notification management. Tenant and owner come
+        # from the validated token; synthetic test delivery is rate limited.
+        f"{_ROUTES}.notifications.subscribe_push_device",
+        f"{_ROUTES}.notifications.delete_push_subscription",
+        f"{_ROUTES}.notifications.send_or_schedule_push_test",
+        f"{_ROUTES}.notifications.cancel_scheduled_push_test",
+        f"{_ROUTES}.notifications.update_notification_preferences",
+        f"{_ROUTES}.notifications.mark_notification_read",
+        f"{_ROUTES}.notifications.mark_all_notifications_read",
         # GCP Service Account connections and validation
         f"{_ROUTES}.gcp.test_gcp_connection",
         f"{_ROUTES}.gcp.create_gcp_connection",
@@ -392,6 +431,33 @@ async def get_current_user(
     settings: Settings = Depends(get_settings),
     validator: EntraTokenValidator = Depends(get_token_validator),
 ) -> AuthenticatedUser:
+    """Resolve the caller identity and bind its tenant for database row-level security.
+
+    The bound tenant is applied by the session layer at the start of every transaction of this
+    request (and tasks it spawns), so tenant-owned tables fail closed for anything else.
+    """
+    user = await _resolve_current_user(request, credentials, settings, validator)
+    from cloud_recommender.db.session import bind_rls_tenant
+
+    bind_rls_tenant(rls_tenant_for(user))
+    return user
+
+
+def rls_tenant_for(user: AuthenticatedUser) -> str | None:
+    """Tenant used for RLS: the token tenant, else the owner-key tenant prefix (never client input)."""
+    if user.tid:
+        return user.tid
+    owner = owner_key_for(user)
+    prefix = owner.split(":", 1)[0] if ":" in owner else ""
+    return prefix if prefix and prefix != "no-tenant" else None
+
+
+async def _resolve_current_user(
+    request: Request,
+    credentials: HTTPAuthorizationCredentials | None,
+    settings: Settings,
+    validator: EntraTokenValidator,
+) -> AuthenticatedUser:
     """Resolve the caller identity from Bearer token or HTTP-only PostgreSQL session cookie."""
     token = credentials.credentials if credentials and credentials.credentials else None
     if token:
@@ -430,11 +496,22 @@ async def get_current_user(
                     },
                     headers={"WWW-Authenticate": "Bearer"},
                 )
+            if not session.organization:
+                # D1: the application tenant comes only from an explicit provisioning record,
+                # never from the cloud credential's tenant (no silent fallback).
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail={
+                        "error_code": "SESSION_NOT_PROVISIONED",
+                        "message": "The session is not bound to a provisioned organization.",
+                    },
+                    headers={"WWW-Authenticate": "Bearer"},
+                )
 
             return AuthenticatedUser(
                 sub=session.account_id,
                 oid=session.account_id,
-                tid=session.tenant_id,
+                tid=session.organization,
                 name=session.account_name,
                 preferred_username=f"{session.client_id}@{session.tenant_id}",
                 roles=list(session.roles),
@@ -447,6 +524,7 @@ async def get_current_user(
                     "subscription_name": session.subscription_name,
                     "connection_id": session.connection_id,
                     "tenant_id": session.tenant_id,
+                    "organization": session.organization,
                     "client_id": session.client_id,
                     "permissions": session.permissions,
                 },

@@ -1150,6 +1150,7 @@ export interface AwsTestConnectionResponse {
 
 export interface UpdateConnectionRequest {
   name?: string;
+  auth_method?: string;
   azure_client_id?: string;
   /** New client secret (rotation). Validated before it replaces the stored one. */
   azure_client_secret?: string;
@@ -1539,8 +1540,47 @@ export interface DatabricksConnection {
   status: DatabricksConnectionStatus;
   last_connected_at?: string | null;
   last_error?: string | null;
+  has_stored_token?: boolean;
   created_at: string;
   updated_at: string;
+}
+
+export type DatabricksAuthMethod = "databricks-cli" | "pat";
+
+export interface DatabricksSqlWarehouseSummary {
+  warehouse_id?: string | null;
+  warehouse_name?: string | null;
+  name?: string | null;
+  state?: string | null;
+  sql_available?: boolean;
+  message?: string;
+}
+
+export interface DatabricksConnectionTestPayload {
+  connection_id?: string;
+  workspace_id?: string;
+  workspace_name?: string;
+  workspace_url: string;
+  cloud: DatabricksCloud;
+  auth_method: DatabricksAuthMethod;
+  profile_name?: string;
+  warehouse_id?: string;
+  pat_token?: string;
+  environment?: string;
+}
+
+export interface DatabricksConnectionUpsertPayload extends DatabricksConnectionTestPayload {
+  workspace_id: string;
+  workspace_name: string;
+  save_preference?: "persistent" | "session";
+}
+
+export interface DatabricksCredentialUpdatePayload {
+  auth_method: DatabricksAuthMethod;
+  profile_name?: string;
+  pat_token?: string;
+  warehouse_id?: string;
+  save_preference?: "persistent" | "session";
 }
 
 export interface CategoryDiscoveryResult {
@@ -1595,6 +1635,8 @@ export interface DatabricksConnectionTestResponse {
   current_user?: string | null;
   details: string;
   tested_at: string;
+  auth_method?: string | null;
+  warehouses?: DatabricksSqlWarehouseSummary[];
 }
 
 export interface DatabricksConnectionHealth {

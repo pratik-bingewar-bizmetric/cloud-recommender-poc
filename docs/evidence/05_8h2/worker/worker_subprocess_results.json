@@ -1,0 +1,47 @@
+{
+  "refuses_privileged_identity": {
+    "exit_code": 2,
+    "provider_calls": 0
+  },
+  "active_vs_inactive_and_presence_expiry": {
+    "window_seconds": 22,
+    "tenant_a_calls": 4,
+    "tenant_a_gaps_seconds": [
+      6.43,
+      6.28,
+      6.23
+    ],
+    "tenant_b_calls": 0,
+    "calls_after_presence_expiry": 0,
+    "queued_job_after_expiry": [
+      {
+        "status": "QUEUED",
+        "attempts": 1
+      }
+    ],
+    "graceful_exit_code": 0,
+    "signal": "CTRL_BREAK_EVENT (Windows SIGTERM analog)",
+    "started": "2026-12-18T11:08:22.770365+00:00"
+  },
+  "restart_recovery": {
+    "recovered_leases": 1,
+    "recovered_job_executed_by": "h2-w2",
+    "running_rows_after_hard_kill": 0,
+    "restart_resumed_calls": 1
+  },
+  "single_scheduler": {
+    "window_seconds": 20,
+    "leaders": 1,
+    "tenant_a_calls": 4,
+    "gaps_seconds": [
+      6.29,
+      6.24,
+      6.24
+    ],
+    "duplicate_job_rows": 0,
+    "executors": [
+      "h2-w5"
+    ],
+    "failover_seconds": 0.82
+  }
+}

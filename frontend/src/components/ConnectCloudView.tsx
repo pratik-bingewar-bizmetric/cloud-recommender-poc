@@ -2,16 +2,24 @@
 
 import { CloudProviderIcon } from "./shared/CloudProviderIcon";
 import { AwsConnectionWizard } from "./AwsConnectionWizard";
+import { CustomerOnboardingWizard } from "./CustomerOnboardingWizard";
+import { DatabricksConnectionModal } from "./DatabricksConnectionModal";
 import { ResourceStatusIndicator, ResourceStatus, toResourceStatus } from "./shared/ResourceStatusIndicator";
 import { permissionHealth } from "@/lib/configurationSummary";
+import { RefreshButton } from "@/components/shared/RefreshControls";
+import { useRefreshManager } from "@/lib/refreshCoordinator";
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import {
   CloudConnection,
   ConnectionValidationResponse,
   CreateConnectionRequest,
+  DatabricksConnection,
 } from "@/types";
 import {
   listConnections,
+  listDatabricksConnections,
+  testDatabricksConnection,
+  refreshWorkspaceDiscovery,
   validateConnection,
   createConnection,
   updateConnection,
@@ -27,9 +35,13 @@ import {
   Trash2,
   Edit3,
   Plus,
+  Shield,
   Check,
   X,
   Copy,
+  KeyRound,
+  RefreshCw,
+  Activity,
 } from "lucide-react";
 
 interface ConnectCloudViewProps {
@@ -37,6 +49,7 @@ interface ConnectCloudViewProps {
     connection: CloudConnection,
     validation?: ConnectionValidationResponse
   ) => void;
+  onDatabricksSelected?: (workspace: DatabricksConnection) => void;
   onContinueToDemo?: () => void;
   onCancel?: () => void;
   currentActiveConnectionId?: string;
@@ -55,6 +68,7 @@ function cardStatus(conn: CloudConnection): ResourceStatus {
 
 export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
   onConnectionSelected,
+  onDatabricksSelected,
   onCancel,
   currentActiveConnectionId = "",
 }) => {
@@ -64,7 +78,16 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
   const [fetchError, setFetchError] = useState<string | null>(null);
 
   // Top-Level Provider Filter: "all" | "azure" | "gcp" | "aws"
-  const [providerFilter, setProviderFilter] = useState<"all" | "azure" | "gcp" | "aws">("all");
+  const [providerFilter, setProviderFilter] = useState<
+    "all" | "azure" | "gcp" | "aws" | "aws_databricks" | "azure_databricks"
+  >("all");
+  const [databricksConnections, setDatabricksConnections] = useState<DatabricksConnection[]>([]);
+  const [dbxModalOpen, setDbxModalOpen] = useState<boolean>(false);
+  const [dbxModalMode, setDbxModalMode] = useState<"create" | "edit">("edit");
+  const [dbxModalConn, setDbxModalConn] = useState<DatabricksConnection | null>(null);
+  const [dbxTestingId, setDbxTestingId] = useState<string | null>(null);
+  const [dbxRefreshingId, setDbxRefreshingId] = useState<string | null>(null);
+  const [dbxTestMessages, setDbxTestMessages] = useState<Record<string, { success: boolean; text: string }>>({});
 
   // Reconnection / Probe states
   const [activeValidatingConnId, setActiveValidatingConnId] = useState<string | null>(null);
@@ -82,6 +105,7 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
   const [editModalConnection, setEditModalConnection] =
     useState<CloudConnection | null>(null);
   const [isAddConnectionOpen, setIsAddConnectionOpen] = useState<boolean>(false);
+  const [isGuidedOnboardingOpen, setIsGuidedOnboardingOpen] = useState<boolean>(false);
 
   // Add Connection Form States
   const [addEcosystem, setAddEcosystem] = useState<"azure" | "gcp" | "aws">("azure");
@@ -128,14 +152,22 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
     setIsLoading(true);
     setFetchError(null);
     try {
-      const serverConns = await listConnections();
-      setConnections(serverConns || []);
-    } catch (err) {
-      // No offline fallback: an unreachable backend is shown as an error, never as seeded accounts.
-      setConnections([]);
-      setFetchError(
-        err instanceof Error ? `Could not load cloud connections: ${err.message}` : "Could not load cloud connections."
-      );
+      const [cloudRes, dbxRes] = await Promise.allSettled([
+        listConnections(),
+        listDatabricksConnections(),
+      ]);
+      if (dbxRes.status === "fulfilled") {
+        setDatabricksConnections(dbxRes.value || []);
+      }
+      if (cloudRes.status === "fulfilled") {
+        setConnections(cloudRes.value || []);
+      } else {
+        const err = cloudRes.reason;
+        setConnections([]);
+        setFetchError(
+          err instanceof Error ? `Could not load cloud connections: ${err.message}` : "Could not load cloud connections."
+        );
+      }
     } finally {
       setIsLoading(false);
     }
@@ -145,17 +177,90 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
     refreshConnections();
   }, [refreshConnections]);
 
+  const connectionsRefresh = useRefreshManager({
+    scopeKey: "connect-cloud:connections",
+    provider: providerFilter === "all" ? null : providerFilter,
+    dataSources: ["resource_inventory", "workspace_discovery"],
+    triggerType: "MANUAL_PAGE",
+    onRefresh: refreshConnections,
+  });
+
   useEffect(() => {
     if (currentActiveConnectionId) {
       setActiveConnectionId(currentActiveConnectionId);
     }
   }, [currentActiveConnectionId]);
 
-  // Filter connections strictly by top-level ecosystem: "all" | "azure" | "gcp"
+  // Filter connections by top-level ecosystem
   const filteredConnections = useMemo(() => {
+    if (providerFilter === "aws_databricks" || providerFilter === "azure_databricks") return [];
     if (providerFilter === "all") return connections;
     return connections.filter((c) => c.provider === providerFilter);
   }, [connections, providerFilter]);
+
+  const filteredDatabricksWorkspaces = useMemo(() => {
+    if (providerFilter === "azure" || providerFilter === "aws" || providerFilter === "gcp") return [];
+    if (providerFilter === "aws_databricks") {
+      return databricksConnections.filter((w) => w.cloud === "aws");
+    }
+    if (providerFilter === "azure_databricks") {
+      return databricksConnections.filter((w) => w.cloud === "azure");
+    }
+    return databricksConnections;
+  }, [databricksConnections, providerFilter]);
+
+  const handleTestDatabricks = async (ws: DatabricksConnection) => {
+    setDbxTestingId(ws.connection_id);
+    setActionSuccessMessage(null);
+    try {
+      const res = await testDatabricksConnection(ws.connection_id);
+      setDbxTestMessages((prev) => ({
+        ...prev,
+        [ws.connection_id]: { success: res.success, text: res.details },
+      }));
+      await refreshConnections();
+      if (res.success) {
+        setActionSuccessMessage(`Databricks workspace '${ws.workspace_name}' tested successfully (${res.current_user || "authenticated"}).`);
+      }
+    } catch (err) {
+      setDbxTestMessages((prev) => ({
+        ...prev,
+        [ws.connection_id]: {
+          success: false,
+          text: err instanceof Error ? err.message : "Databricks connection test failed.",
+        },
+      }));
+    } finally {
+      setDbxTestingId(null);
+    }
+  };
+
+  const handleRefreshDatabricksDiscovery = async (ws: DatabricksConnection) => {
+    setDbxRefreshingId(ws.connection_id);
+    setActionSuccessMessage(null);
+    try {
+      const disc = await refreshWorkspaceDiscovery(ws.connection_id);
+      setDbxTestMessages((prev) => ({
+        ...prev,
+        [ws.connection_id]: {
+          success: disc.overall_status !== "failed",
+          text: `Discovery ${disc.overall_status}: ${disc.total_resources_count} resource(s) discovered.`,
+        },
+      }));
+      await refreshConnections();
+      setActionSuccessMessage(`Refreshed Databricks discovery for '${ws.workspace_name}' (${disc.total_resources_count} resources).`);
+    } catch (err) {
+      setDbxTestMessages((prev) => ({
+        ...prev,
+        [ws.connection_id]: {
+          success: false,
+          text: err instanceof Error ? err.message : "Databricks discovery refresh failed.",
+        },
+      }));
+    } finally {
+      setDbxRefreshingId(null);
+    }
+  };
 
   const copyToClipboard = (text: string, id: string) => {
     navigator.clipboard.writeText(text);
@@ -292,11 +397,27 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
         setEditTestStatus(res.details || `Validated AWS STS identity (${res.latency_ms}ms).`);
         return;
       }
+      const normalizedAzureMethod =
+        editModalConnection.provider === "azure" && editModalConnection.auth_method === "azure_cli_session"
+          ? "azure_cli"
+          : editModalConnection.auth_method;
       const res = await validateConnection({
         connection_id: editModalConnection.id,
         provider: editModalConnection.provider,
         scope_id: editModalConnection.scope_id,
-      });
+        ...(editModalConnection.provider === "azure"
+          ? {
+              auth_method: normalizedAzureMethod,
+              azure_tenant_id: editModalConnection.tenant_or_org_id || undefined,
+              ...(normalizedAzureMethod === "service_principal" && editAzureClientId
+                ? { azure_client_id: editAzureClientId }
+                : {}),
+              ...(normalizedAzureMethod === "service_principal" && editNewSecret
+                ? { azure_client_secret: editNewSecret }
+                : {}),
+            }
+          : {}),
+      } as Parameters<typeof validateConnection>[0]);
       if (!res.success) {
         setEditModalError(res.details || "Connection validation failed.");
         return;
@@ -364,7 +485,11 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
           return;
         }
 
-        if (editModalConnection.provider === "azure" && editNewSecret) {
+        const normalizedAzureMethod =
+          editModalConnection.auth_method === "azure_cli_session"
+            ? "azure_cli"
+            : editModalConnection.auth_method;
+        if (editModalConnection.provider === "azure" && normalizedAzureMethod === "service_principal" && editNewSecret) {
           const base = process.env.NEXT_PUBLIC_API_BASE_URL || "";
           const csrfM = document.cookie.match(/(?:^|; )finops_csrf=([^;]*)/);
           const resp = await fetch(
@@ -391,8 +516,13 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
         } else {
           await updateConnection(editModalConnection.id, {
             name: editModalConnection.name,
-            ...(editAzureClientId ? { azure_client_id: editAzureClientId } : {}),
-            ...(editNewSecret ? { azure_client_secret: editNewSecret } : {}),
+            auth_method: normalizedAzureMethod,
+            ...(normalizedAzureMethod === "service_principal" && editAzureClientId
+              ? { azure_client_id: editAzureClientId }
+              : {}),
+            ...(normalizedAzureMethod === "service_principal" && editNewSecret
+              ? { azure_client_secret: editNewSecret }
+              : {}),
           });
         }
         setEditNewSecret("");
@@ -557,6 +687,39 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
               </button>
             )}
 
+            <RefreshButton
+              onClick={connectionsRefresh.refreshNow}
+              isRefreshing={isLoading || connectionsRefresh.isRefreshing}
+              label="Refresh"
+              lastUpdatedAt={connectionsRefresh.lastUpdatedAt}
+              nextScheduledAt={connectionsRefresh.nextScheduledAt}
+              autoRefreshEnabled={connectionsRefresh.autoRefreshEnabled}
+              error={connectionsRefresh.error}
+              testId="connections-refresh-btn"
+            />
+            <button
+              type="button"
+              data-testid="add-databricks-workspace-btn"
+              onClick={() => {
+                setDbxModalMode("create");
+                setDbxModalConn(null);
+                setDbxModalOpen(true);
+              }}
+              className="px-3.5 py-1.5 rounded-lg border border-orange-200 bg-orange-50 hover:bg-orange-100 text-orange-800 text-xs font-semibold flex items-center gap-1.5 transition shadow-2xs"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Add Databricks Workspace</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setIsGuidedOnboardingOpen(true)}
+              className="px-3.5 py-1.5 rounded-lg border border-brand-200 bg-brand-50 hover:bg-brand-100 text-brand-800 text-xs font-semibold flex items-center gap-1.5 transition shadow-2xs"
+            >
+              <Shield className="w-3.5 h-3.5" />
+              <span>Guided Onboarding Wizard</span>
+            </button>
+
             <button
               type="button"
               onClick={() => setIsAddConnectionOpen(true)}
@@ -586,7 +749,7 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
         <div className="border-t border-slate-100 pt-3 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 overflow-x-auto pb-1 text-xs">
             {[
-              { id: "all" as const, label: "All Connections", count: connections.length },
+              { id: "all" as const, label: "All Connections", count: connections.length + databricksConnections.length },
               {
                 id: "azure" as const,
                 label: "Microsoft Azure",
@@ -601,6 +764,16 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
                 id: "gcp" as const,
                 label: "Google Cloud",
                 count: connections.filter((c) => c.provider === "gcp").length,
+              },
+              {
+                id: "aws_databricks" as const,
+                label: "AWS Databricks",
+                count: databricksConnections.filter((w) => w.cloud === "aws").length,
+              },
+              {
+                id: "azure_databricks" as const,
+                label: "Azure Databricks",
+                count: databricksConnections.filter((w) => w.cloud === "azure").length,
               },
             ].map((tab) => (
               <button
@@ -881,6 +1054,154 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
         })}
       </div>
 
+      {/* Databricks Workspaces Section */}
+      {filteredDatabricksWorkspaces.length > 0 && (
+        <div className="space-y-3" data-testid="databricks-connections-section">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-bold text-navy-950 font-heading flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full bg-orange-500" />
+              <span>Databricks Workspaces</span>
+              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
+                {filteredDatabricksWorkspaces.length}
+              </span>
+            </h3>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            {filteredDatabricksWorkspaces.map((ws) => {
+              const isAwsDbx = ws.cloud === "aws";
+              const authBadge =
+                ws.auth_method === "pat"
+                  ? "PAT"
+                  : ws.auth_method.includes("oauth-m2m")
+                  ? "OAuth M2M (Reserved)"
+                  : "CLI OAuth";
+              const msg = dbxTestMessages[ws.connection_id];
+              const isTesting = dbxTestingId === ws.connection_id;
+              const isRefreshing = dbxRefreshingId === ws.connection_id;
+              const statusStr = String(ws.status || "ready_to_connect").toLowerCase();
+              const statusTone =
+                statusStr === "connected"
+                  ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                  : statusStr === "auth_failed" || statusStr === "permission_denied" || statusStr === "connection_error"
+                  ? "bg-rose-50 text-rose-700 border-rose-200"
+                  : "bg-slate-100 text-slate-700 border-slate-200";
+              return (
+                <div
+                  key={ws.connection_id}
+                  data-testid={`dbx-card-${ws.connection_id}`}
+                  className="bg-white rounded-2xl border border-slate-200 shadow-2xs flex flex-col justify-between overflow-hidden"
+                >
+                  <div className="p-4 space-y-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h4 className="text-sm font-bold text-navy-950 truncate">
+                            {ws.workspace_name}
+                          </h4>
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-orange-100 text-orange-800 border border-orange-200">
+                            {isAwsDbx ? "AWS Databricks" : "Azure Databricks"}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-500 font-mono truncate mt-0.5" title={ws.workspace_url}>
+                          {ws.workspace_url}
+                        </p>
+                      </div>
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border shrink-0 ${statusTone}`}>
+                        {ws.status}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 text-[11px] bg-slate-50/80 rounded-xl p-2.5 border border-slate-100">
+                      <div>
+                        <span className="text-slate-400 block">Workspace ID</span>
+                        <span className="font-mono font-semibold text-slate-700">{ws.workspace_id}</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-400 block">Auth Method</span>
+                        <span className="font-semibold text-indigo-700">{authBadge}</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-400 block">Last Verified Test</span>
+                        <span className="text-slate-700">
+                          {ws.last_connected_at ? formatDeterministicTime(ws.last_connected_at) : "Not tested yet"}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-slate-400 block">Credential Expiration</span>
+                        <span className="text-slate-500">Not exposed</span>
+                      </div>
+                    </div>
+
+                    {msg && (
+                      <div
+                        className={`p-2 rounded-lg text-[11px] border ${
+                          msg.success
+                            ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                            : "bg-rose-50 border-rose-200 text-rose-800"
+                        }`}
+                      >
+                        {msg.text}
+                      </div>
+                    )}
+                    {!msg && ws.last_error && (
+                      <div className="p-2 rounded-lg text-[11px] border bg-rose-50 border-rose-200 text-rose-800 break-words">
+                        {ws.last_error}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="p-3 bg-slate-50/80 border-t border-slate-100 flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      data-testid={`edit-dbx-${ws.connection_id}`}
+                      onClick={() => {
+                        setDbxModalMode("edit");
+                        setDbxModalConn(ws);
+                        setDbxModalOpen(true);
+                      }}
+                      className="min-h-[36px] px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition shadow-2xs"
+                    >
+                      <KeyRound className="w-3.5 h-3.5 text-indigo-600" />
+                      <span>Edit Credentials</span>
+                    </button>
+                    <button
+                      type="button"
+                      data-testid={`test-dbx-${ws.connection_id}`}
+                      onClick={() => handleTestDatabricks(ws)}
+                      disabled={isTesting || isRefreshing}
+                      className="min-h-[36px] px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition shadow-2xs disabled:opacity-50"
+                    >
+                      {isTesting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Activity className="w-3.5 h-3.5 text-emerald-600" />}
+                      <span>{isTesting ? "Testing..." : "Test Connection"}</span>
+                    </button>
+                    <button
+                      type="button"
+                      data-testid={`refresh-dbx-${ws.connection_id}`}
+                      onClick={() => handleRefreshDatabricksDiscovery(ws)}
+                      disabled={isTesting || isRefreshing}
+                      className="min-h-[36px] px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition shadow-2xs disabled:opacity-50"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 text-blue-600 ${isRefreshing ? "animate-spin" : ""}`} />
+                      <span>{isRefreshing ? "Refreshing..." : "Refresh Discovery"}</span>
+                    </button>
+                    {onDatabricksSelected && ws.connection_id !== "databricks-azure-prod" && (
+                      <button
+                        type="button"
+                        data-testid={`open-dbx-finops-${ws.connection_id}`}
+                        onClick={() => onDatabricksSelected(ws)}
+                        className="ml-auto min-h-[36px] px-3 py-1.5 rounded-lg bg-navy-950 hover:bg-navy-900 text-white text-xs font-bold flex items-center gap-1 transition shadow-2xs"
+                      >
+                        <span>Open FinOps &rarr;</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* MODAL 1: REMOVE CONNECTION CONFIRMATION */}
       {disconnectModalConnection && (
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-navy-950/60 backdrop-blur-xs p-0 sm:p-4 animate-in fade-in duration-150">
@@ -1055,8 +1376,8 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
                     ) : editModalConnection.provider === "azure" ? (
                       <>
                         <option value="service_principal">Service Principal (OAuth2)</option>
-                        <option value="azure_cli_session">Azure CLI Credentials (Dev)</option>
-                        <option value="Managed Identity">Azure Managed Identity</option>
+                        <option value="azure_cli">Azure CLI — Local Development Only</option>
+                        <option value="managed_identity">Azure Managed Identity</option>
                       </>
                     ) : (
                       <>
@@ -1196,6 +1517,13 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
                     />
                   </div>
                   {editModalConnection.ownership === "owned" && (
+                    editModalConnection.auth_method === "azure_cli" || editModalConnection.auth_method === "azure_cli_session" ? (
+                      <div className="p-3 rounded-lg bg-blue-50 border border-blue-200 text-blue-900 text-[11px] leading-relaxed">
+                        <strong>Azure CLI — Local Development Only:</strong> Authenticates via the local host{" "}
+                        <code className="font-mono">AzureCliCredential</code> session. Disabled in production.
+                        Any previously saved encrypted Service Principal credentials remain preserved.
+                      </div>
+                    ) : (
                     <>
                       <div>
                         <label className="block font-semibold text-navy-900 mb-1">
@@ -1222,6 +1550,7 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
                         />
                       </div>
                     </>
+                    )
                   )}
                 </div>
               )}
@@ -1708,6 +2037,28 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
           </div>
         </div>
       )}
+
+      <DatabricksConnectionModal
+        isOpen={dbxModalOpen}
+        mode={dbxModalMode}
+        existingConnection={dbxModalConn}
+        onClose={() => setDbxModalOpen(false)}
+        onSaved={async (saved) => {
+          setActionSuccessMessage(
+            `Databricks workspace '${saved.workspace_name}' updated (${saved.auth_method === "pat" ? "PAT" : "CLI OAuth"}).`
+          );
+          await refreshConnections();
+        }}
+      />
+
+      <CustomerOnboardingWizard
+        open={isGuidedOnboardingOpen}
+        onClose={() => setIsGuidedOnboardingOpen(false)}
+        onSuccess={async (msg) => {
+          setActionSuccessMessage(msg);
+          await refreshConnections();
+        }}
+      />
     </div>
   );
 };

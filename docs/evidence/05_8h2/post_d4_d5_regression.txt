@@ -1,0 +1,117 @@
+﻿........................................................................ [  4%]
+........................................................................ [  9%]
+........................................................................ [ 14%]
+........................................................................ [ 19%]
+........................................................................ [ 24%]
+........................................................................ [ 28%]
+........................................................................ [ 33%]
+........................................................................ [ 38%]
+........................................................................ [ 43%]
+........................................................................ [ 48%]
+............................sssss....................................... [ 53%]
+........................................................................ [ 57%]
+..................................s.............s....................... [ 62%]
+..F..................................................................... [ 67%]
+.....................s..............s..s................................ [ 72%]
+........................................................................ [ 77%]
+.........................s.s.s...s...................................... [ 81%]
+.....sss................................................................ [ 86%]
+....................s................................................... [ 91%]
+........................................................................ [ 96%]
+......................................................                   [100%]
+================================== FAILURES ===================================
+_____ test_administrator_and_credential_operations_require_the_admin_role _____
+
+app = <fastapi.applications.FastAPI object at 0x000001F81952B9E0>
+keys = (<cryptography.hazmat.bindings._rust.openssl.rsa.RSAPrivateKey object at 0x000001F81C8F64F0>, <cryptography.hazmat.bindings._rust.openssl.rsa.RSAPublicKey object at 0x000001F81C8F4BF0>)
+
+    @pytest.mark.asyncio
+    async def test_administrator_and_credential_operations_require_the_admin_role(
+        app: FastAPI, keys: Any
+    ) -> None:
+        viewer = bearer(make_token(keys[0], roles=["FinOpsViewer"]))
+        for method, path, body in ADMIN_OPERATIONS + CREDENTIAL_ADMIN_OPERATIONS:
+            response = await send(app, method, path, viewer, body)
+>           assert response.status_code == 403, (method, path, response.status_code)
+E           AssertionError: ('POST', '/api/v1/connections/11111111-1111-1111-1111-111111111111/rotate', 404)
+E           assert 404 == 403
+E            +  where 404 = <Response [404 Not Found]>.status_code
+
+tests\test_phase_05_8h1_authorization.py:227: AssertionError
+============================== warnings summary ===============================
+tests/test_azure_live_connection.py::test_resource_groups_and_inventory_come_from_the_supplied_identity
+  C:\Users\pratik.bingewar\OneDrive - bizmetric.com\Desktop\Workspace\cloud-recommender-poc\backend\.venv\Lib\site-packages\pydantic\_internal\_schema_generation_shared.py:73: RuntimeWarning: coroutine 'Connection._cancel' was never awaited
+    def __init__(
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+tests/test_databricks_phase4_e2e.py::test_databricks_system_tables_zero_sql_endpoint
+  C:\Users\pratik.bingewar\OneDrive - bizmetric.com\Desktop\Workspace\cloud-recommender-poc\backend\.venv\Lib\site-packages\pydantic_settings\sources\base.py:357: RuntimeWarning: coroutine 'Connection._cancel' was never awaited
+    original
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+tests/test_databricks_phase4_e2e.py::test_databricks_system_tables_zero_sql_endpoint
+  C:\Users\pratik.bingewar\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\email\feedparser.py:88: RuntimeWarning: coroutine 'Connection._cancel' was never awaited
+    for ateof in reversed(self._eofstack):
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+tests/test_phase_05_8b_perf_and_rollups.py: 12 warnings
+tests/test_phase_05_8h2_tenant_migration.py: 2 warnings
+  C:\Users\pratik.bingewar\OneDrive - bizmetric.com\Desktop\Workspace\cloud-recommender-poc\backend\.venv\Lib\site-packages\sqlalchemy\engine\default.py:1192: DeprecationWarning: The default datetime adapter is deprecated as of Python 3.12; see the sqlite3 documentation for suggested replacement recipes
+    cursor.execute(statement, parameters)
+
+tests/test_phase_05_8h1_authorization.py::test_tenant_b_cannot_read_or_modify_tenant_a_connections
+  C:\Users\pratik.bingewar\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\inspect.py:754: RuntimeWarning: coroutine 'Connection._cancel' was never awaited
+    def unwrap(func, *, stop=None):
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+tests/test_phase_05_8h2_authorization.py::test_viewer_persisted_refresh_never_enqueues_and_provider_refresh_needs_role
+  C:\Users\pratik.bingewar\OneDrive - bizmetric.com\Desktop\Workspace\cloud-recommender-poc\backend\.venv\Lib\site-packages\fastapi\routing.py:360: StarletteDeprecationWarning: 'HTTP_422_UNPROCESSABLE_ENTITY' is deprecated. Use 'HTTP_422_UNPROCESSABLE_CONTENT' instead.
+    return await dependant.call(**values)
+
+tests/test_phase_05_8h2_authorization.py::test_d4_notification_management_is_open_to_any_authenticated_user
+  C:\Users\pratik.bingewar\OneDrive - bizmetric.com\Desktop\Workspace\cloud-recommender-poc\backend\.venv\Lib\site-packages\httpx\_transports\asgi.py:-1: RuntimeWarning: coroutine 'AsyncMockMixin._execute_mock_call' was never awaited
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+tests/test_phase_05_8h2_authorization.py::test_d5_lifecycle_routes_enforce_manage
+  C:\Users\pratik.bingewar\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\contextlib.py:481: RuntimeWarning: coroutine 'Connection._cancel' was never awaited
+    def __init__(self):
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+tests/test_phase_c1_aws_connection.py::test_aws_access_keys_discovers_account_id_via_sts
+tests/test_phase_d9_4_2_aws_validation_fix.py::test_aws_validation_separates_sts_auth_from_optional_discovery
+tests/test_phase_d9_4_2_aws_validation_fix.py::test_aws_validation_rejects_mismatched_account_id
+  C:\Users\pratik.bingewar\OneDrive - bizmetric.com\Desktop\Workspace\cloud-recommender-poc\backend\.venv\Lib\site-packages\httpx\_config.py:51: DeprecationWarning: `verify=<str>` is deprecated. Use `verify=ssl.create_default_context(cafile=...)` or `verify=ssl.create_default_context(capath=...)` instead.
+    warnings.warn(message, DeprecationWarning)
+
+tests/test_phase_d9_3_microsoft_sso_and_one_click.py::test_microsoft_sso_token_exchange_encrypted_storage_and_tenant_check
+  C:\Users\pratik.bingewar\OneDrive - bizmetric.com\Desktop\Workspace\cloud-recommender-poc\backend\.venv\Lib\site-packages\jwt\api_jwt.py:149: InsecureKeyLengthWarning: The HMAC key is 13 bytes long, which is below the minimum recommended length of 32 bytes for SHA256. See RFC 7518 Section 3.2.
+    return self._jws.encode(
+
+tests/test_route_authorization_policy.py::test_non_get_operations_follow_the_user_and_restricted_classification
+  C:\Users\pratik.bingewar\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\inspect.py:3076: RuntimeWarning: coroutine 'Connection._cancel' was never awaited
+    params = OrderedDict((param.name, param) for param in parameters)
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+tests/test_route_authorization_policy.py::test_non_get_operations_follow_the_user_and_restricted_classification
+  C:\Users\pratik.bingewar\OneDrive - bizmetric.com\Desktop\Workspace\cloud-recommender-poc\backend\src\cloud_recommender\api\routes\access_requests.py:128: StarletteDeprecationWarning: 'HTTP_422_UNPROCESSABLE_ENTITY' is deprecated. Use 'HTTP_422_UNPROCESSABLE_CONTENT' instead.
+    request_id=_parse_uuid(request_id),
+
+tests/test_route_authorization_policy.py::test_non_get_operations_follow_the_user_and_restricted_classification
+  C:\Users\pratik.bingewar\OneDrive - bizmetric.com\Desktop\Workspace\cloud-recommender-poc\backend\src\cloud_recommender\api\routes\access_requests.py:252: StarletteDeprecationWarning: 'HTTP_422_UNPROCESSABLE_ENTITY' is deprecated. Use 'HTTP_422_UNPROCESSABLE_CONTENT' instead.
+    request_id=_parse_uuid(request_id),
+
+tests/test_route_authorization_policy.py::test_non_get_operations_follow_the_user_and_restricted_classification
+  C:\Users\pratik.bingewar\OneDrive - bizmetric.com\Desktop\Workspace\cloud-recommender-poc\backend\src\cloud_recommender\api\routes\access_requests.py:286: StarletteDeprecationWarning: 'HTTP_422_UNPROCESSABLE_ENTITY' is deprecated. Use 'HTTP_422_UNPROCESSABLE_CONTENT' instead.
+    request_id=_parse_uuid(request_id),
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED tests/test_phase_05_8h1_authorization.py::test_administrator_and_credential_operations_require_the_admin_role
+1 failed, 1475 passed, 18 skipped, 29 warnings in 464.62s (0:07:44)

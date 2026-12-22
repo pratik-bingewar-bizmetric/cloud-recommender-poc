@@ -10,15 +10,28 @@ The application user (Entra token / explicit development identity) is separate f
 account being connected: cloud credentials never come from the user's login token.
 """
 
+from datetime import UTC, datetime
 from typing import Annotated
 
 import structlog
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 
-from cloud_recommender.api.connection_deps import get_connection_manager
+from cloud_recommender.api.connection_deps import (
+    get_connection_manager,
+    get_connection_repository,
+)
 from cloud_recommender.core.auth import AuthenticatedUser, get_current_user, owner_key_for
 from cloud_recommender.core.config import Settings, get_settings
+from cloud_recommender.services.connections.authorization import (
+    ConnectionPermission,
+    resolve_authorized_connection,
+)
 from cloud_recommender.schemas.common import CloudProvider
+from cloud_recommender.schemas.connection_lifecycle import (
+    ConnectionLifecycleActionResponse,
+    ExternalIdResponse,
+    RotateCredentialsRequest,
+)
 from cloud_recommender.schemas.connections import (
     CloudConnection,
     ConnectionValidationResponse,
@@ -38,6 +51,24 @@ router = APIRouter(prefix="/connections", tags=["Cloud Connections & Auth Lifecy
 
 Manager = Annotated[ConnectionManager, Depends(get_connection_manager)]
 CurrentUser = Annotated[AuthenticatedUser, Depends(get_current_user)]
+Repo = Annotated[object, Depends(get_connection_repository)]
+
+
+async def _authorized_manage_owner(
+    user: AuthenticatedUser, connection_id: str, repo: object, settings: Settings
+) -> str:
+    """Phase 05.8-H.2 (D5): authorize a lifecycle change and return the connection's real owner key.
+
+    ``resolve_authorized_connection`` with ``MANAGE`` admits the owner of a personal connection or
+    an organization ``FinOpsAdmin``, and keeps organization-shared / deployment / ambiguous
+    connections admin-only (404 for a foreign tenant, 403 for an insufficient role). The resolved
+    owner key — not the caller's — is used for the store operation, so an administrator acts on the
+    real owner's record without ownership alone granting any unrelated privilege.
+    """
+    ctx = await resolve_authorized_connection(
+        user, connection_id, ConnectionPermission.MANAGE, settings=settings, repo=repo
+    )
+    return ctx.owner_key
 
 
 def get_connection_service(settings: Settings = Depends(get_settings)) -> ConnectionService:
@@ -62,8 +93,7 @@ async def list_connections(
     """Owned (persistent) connections first, then organization connections.
 
     Credentials, secrets and tokens are NEVER returned. If the connection store is unavailable the
-    organization connections are still returned and the problem is reported in the
-    ``X-Owned-Connections`` response header (create/update/delete fail loudly instead).
+    request fails loudly with 503 ``DATABASE_UNAVAILABLE`` rather than returning a partial list.
     """
     organization = await service.list_connections()
     try:
@@ -221,10 +251,16 @@ async def validate_owned_connection(
     summary="Edit, reconnect or rotate the credential of your connection",
 )
 async def update_connection(
-    connection_id: str, request: UpdateConnectionRequest, user: CurrentUser, manager: Manager
+    connection_id: str,
+    request: UpdateConnectionRequest,
+    user: CurrentUser,
+    manager: Manager,
+    repo: Repo,
+    settings: Settings = Depends(get_settings),
 ) -> CloudConnection:
     """The change is validated against the cloud provider BEFORE it is saved."""
-    return await manager.update(owner_key_for(user), connection_id, request)
+    owner = await _authorized_manage_owner(user, connection_id, repo, settings)
+    return await manager.update(owner, connection_id, request)
 
 
 @router.delete(
@@ -232,8 +268,15 @@ async def update_connection(
     status_code=status.HTTP_204_NO_CONTENT,
     summary="Delete your connection and its stored credential",
 )
-async def delete_connection(connection_id: str, user: CurrentUser, manager: Manager) -> Response:
-    await manager.delete(owner_key_for(user), connection_id)
+async def delete_connection(
+    connection_id: str,
+    user: CurrentUser,
+    manager: Manager,
+    repo: Repo,
+    settings: Settings = Depends(get_settings),
+) -> Response:
+    owner = await _authorized_manage_owner(user, connection_id, repo, settings)
+    await manager.delete(owner, connection_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -243,9 +286,14 @@ async def delete_connection(connection_id: str, user: CurrentUser, manager: Mana
     summary="Disconnect an owned or session-only connection without losing saved configuration",
 )
 async def disconnect_connection(
-    connection_id: str, user: CurrentUser, manager: Manager
+    connection_id: str,
+    user: CurrentUser,
+    manager: Manager,
+    repo: Repo,
+    settings: Settings = Depends(get_settings),
 ) -> CloudConnection:
-    return await manager.disconnect(owner_key_for(user), connection_id)
+    owner = await _authorized_manage_owner(user, connection_id, repo, settings)
+    return await manager.disconnect(owner, connection_id)
 
 
 @router.post(
@@ -258,8 +306,11 @@ async def renew_connection_credentials(
     payload: dict[str, object],
     user: CurrentUser,
     manager: Manager,
+    repo: Repo,
+    settings: Settings = Depends(get_settings),
 ) -> CloudConnection:
-    return await manager.renew_connection(owner_key_for(user), connection_id, payload)
+    owner = await _authorized_manage_owner(user, connection_id, repo, settings)
+    return await manager.renew_connection(owner, connection_id, payload)
 
 
 @router.post(
@@ -270,9 +321,20 @@ async def migrate_demo_records_ownership(
     user: CurrentUser,
 ) -> dict[str, object]:
     from cloud_recommender.core.auth import RESTRICTED_ROLES
+    from cloud_recommender.core.config import get_settings, is_hosted_runtime
     from cloud_recommender.db.session import get_session_factory
     from cloud_recommender.services.billing.ownership_migration import migrate_demo_ownership
 
+    # Phase 05.8-H.2 (D6): claiming the shared demo identity's records is a privilege escalation
+    # in any multi-tenant deployment, so the route only exists for local development.
+    if get_settings().app_env != "development" or is_hosted_runtime():
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={
+                "error_code": "ROUTE_DISABLED_OUTSIDE_DEVELOPMENT",
+                "message": "Demo ownership migration is only available in local development.",
+            },
+        )
     if not any(r in RESTRICTED_ROLES for r in (user.roles or [])):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -294,22 +356,35 @@ async def migrate_demo_records_ownership(
 )
 async def get_aws_bootstrap_status(
     user: CurrentUser,
+    manager: Manager,
+    connection_id: str | None = None,
+    draft_key: str = "default",
     settings: Settings = Depends(get_settings),
 ) -> dict[str, object]:
     """Return whether Cross-Account IAM Role mode is configured (never returns secrets)."""
-    import os
-    import secrets
-
-    _ = user
-    is_prod = (settings.app_env or "").strip().lower() in ("production", "prod")
-    has_bootstrap = bool(
-        os.environ.get("AWS_BOOTSTRAP_ACCESS_KEY_ID")
-        and os.environ.get("AWS_BOOTSTRAP_SECRET_ACCESS_KEY")
+    ext_info = await _resolve_authoritative_external_id(
+        user=user,
+        settings=settings,
+        manager=manager,
+        connection_id=connection_id,
+        draft_key=draft_key,
+        rotate=False,
     )
+    has_bootstrap = bool(
+        (settings.aws_bootstrap_access_key_id and settings.aws_bootstrap_secret_access_key)
+        or settings.aws_platform_principal_arn
+    )
+    is_prod = (settings.app_env or "").strip().lower() in ("production", "prod")
     return {
         "role_mode_configured": has_bootstrap,
-        "bootstrap_identity_type": "iam_bootstrap_env" if has_bootstrap else None,
-        "generated_external_id": f"bizmetric-finops-{secrets.token_hex(12)}",
+        "bootstrap_identity_type": (
+            "iam_bootstrap_env"
+            if (settings.aws_bootstrap_access_key_id and settings.aws_bootstrap_secret_access_key)
+            else ("workload_identity" if settings.aws_platform_principal_arn else None)
+        ),
+        "platform_principal_arn": settings.aws_platform_principal_arn,
+        "default_region": settings.aws_default_region,
+        "generated_external_id": ext_info.external_id,
         "cli_profile_allowed": not is_prod,
     }
 
@@ -395,3 +470,157 @@ async def test_aws_connection_c1(
             },
         )
     return res.model_dump(mode="json")
+
+
+async def _resolve_authoritative_external_id(
+    *,
+    user: AuthenticatedUser,
+    settings: Settings,
+    manager: ConnectionManager | None,
+    connection_id: str | None = None,
+    draft_key: str = "default",
+    rotate: bool = False,
+) -> ExternalIdResponse:
+    """Single authoritative ExternalId resolver backed by persisted connection or stable HMAC draft."""
+    from cloud_recommender.core.secret_vault import build_key_provider
+    from cloud_recommender.services.aws.autonomous_auth import generate_unique_external_id
+
+    owner = owner_key_for(user)
+    if connection_id and manager is not None:
+        stored = await manager._owned(owner, connection_id)
+        if stored.external_id and not rotate:
+            return ExternalIdResponse(
+                external_id=stored.external_id,
+                platform_principal_arn=settings.aws_platform_principal_arn,
+                tenant_id=user.tid,
+                generated_at=datetime.now(UTC),
+            )
+
+    try:
+        ring = build_key_provider(settings).load()
+        secret_bytes = ring.keys.get(ring.active_kid) or next(iter(ring.keys.values()))
+    except Exception:
+        secret_bytes = f"{settings.app_name}:{user.tid}".encode()
+
+    gen = 2 if rotate else 1
+    ext_id = generate_unique_external_id(
+        owner,
+        connection_id or draft_key or "default",
+        hmac_secret=secret_bytes,
+        generation=gen,
+    )
+    return ExternalIdResponse(
+        external_id=ext_id,
+        platform_principal_arn=settings.aws_platform_principal_arn,
+        tenant_id=user.tid,
+        generated_at=datetime.now(UTC),
+    )
+
+
+@router.post(
+    "/aws/external-id",
+    response_model=ExternalIdResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Resolve or rotate the authoritative tenant-bound ExternalId for AWS Cross-Account AssumeRole",
+)
+async def generate_aws_external_id(
+    user: CurrentUser,
+    manager: Manager,
+    connection_id: str | None = None,
+    draft_key: str = "default",
+    rotate: bool = False,
+    settings: Settings = Depends(get_settings),
+) -> ExternalIdResponse:
+    return await _resolve_authoritative_external_id(
+        user=user,
+        settings=settings,
+        manager=manager,
+        connection_id=connection_id,
+        draft_key=draft_key,
+        rotate=rotate,
+    )
+
+
+@router.post(
+    "/{connection_id}/rotate",
+    response_model=ConnectionLifecycleActionResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Atomically validate and rotate stored credentials for a connection",
+)
+async def rotate_connection_credentials(
+    connection_id: str,
+    body: RotateCredentialsRequest,
+    user: CurrentUser,
+    manager: Manager,
+    repo: Repo,
+    settings: Settings = Depends(get_settings),
+) -> ConnectionLifecycleActionResponse:
+    owner = await _authorized_manage_owner(user, connection_id, repo, settings)
+    payload = {
+        "auth_method": body.auth_method,
+        "azure_tenant_id": body.azure_tenant_id,
+        "azure_client_id": body.azure_client_id,
+        "azure_client_secret": (
+            body.azure_client_secret.get_secret_value() if body.azure_client_secret else None
+        ),
+        "azure_certificate_pem": (
+            body.azure_certificate_pem.get_secret_value() if body.azure_certificate_pem else None
+        ),
+        "aws_access_key_id": body.aws_access_key_id,
+        "aws_secret_access_key": (
+            body.aws_secret_access_key.get_secret_value() if body.aws_secret_access_key else None
+        ),
+        "aws_session_token": (
+            body.aws_session_token.get_secret_value() if body.aws_session_token else None
+        ),
+        "aws_role_arn": body.aws_role_arn,
+        "aws_external_id": body.aws_external_id,
+        "credential_expires_at": body.credential_expires_at,
+    }
+    res = await manager.rotate_credentials(owner, connection_id, payload)
+    return ConnectionLifecycleActionResponse(**res)
+
+
+@router.post(
+    "/{connection_id}/disable",
+    response_model=ConnectionLifecycleActionResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Disable a connection and pause background ingestion",
+)
+async def disable_connection(
+    connection_id: str,
+    user: CurrentUser,
+    manager: Manager,
+) -> ConnectionLifecycleActionResponse:
+    res = await manager.set_connection_enabled(owner_key_for(user), connection_id, enabled=False)
+    return ConnectionLifecycleActionResponse(**res)
+
+
+@router.post(
+    "/{connection_id}/enable",
+    response_model=ConnectionLifecycleActionResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Re-enable a previously disabled connection",
+)
+async def enable_connection(
+    connection_id: str,
+    user: CurrentUser,
+    manager: Manager,
+) -> ConnectionLifecycleActionResponse:
+    res = await manager.set_connection_enabled(owner_key_for(user), connection_id, enabled=True)
+    return ConnectionLifecycleActionResponse(**res)
+
+
+@router.post(
+    "/{connection_id}/archive",
+    response_model=ConnectionLifecycleActionResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Archive a connection while preserving historical billing and audit lineage",
+)
+async def archive_connection(
+    connection_id: str,
+    user: CurrentUser,
+    manager: Manager,
+) -> ConnectionLifecycleActionResponse:
+    res = await manager.archive_connection(owner_key_for(user), connection_id)
+    return ConnectionLifecycleActionResponse(**res)

@@ -15,10 +15,11 @@ from zoneinfo import ZoneInfo
 import structlog
 from cryptography.fernet import Fernet
 from pywebpush import WebPushException, webpush
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from cloud_recommender.core.config import Settings, get_settings
+from cloud_recommender.core.definer_paths import definer_function_available
 from cloud_recommender.db.models import (
     NotificationDeliveryAttemptModel,
     NotificationDeviceSubscriptionModel,
@@ -236,15 +237,25 @@ class WebPushNotificationService:
                 f"Maximum of {self.settings.web_push_max_devices_per_user} active devices reached for this user."
             )
 
-        # Prevent stale cross-user delivery if same browser endpoint switched accounts
-        await session.execute(
-            update(NotificationDeviceSubscriptionModel)
-            .where(
-                NotificationDeviceSubscriptionModel.endpoint_hash == endpoint_hash,
-                NotificationDeviceSubscriptionModel.owner_key != owner_key,
+        # Prevent stale cross-user delivery if same browser endpoint switched accounts. Under RLS
+        # (0033) the other account may belong to another tenant, so PostgreSQL uses the narrow
+        # definer function that only disables other owners' rows for this exact endpoint.
+        if await definer_function_available(
+            session, "finops_revoke_push_endpoint_elsewhere(text,text)"
+        ):
+            await session.execute(
+                text("SELECT finops_revoke_push_endpoint_elsewhere(:h, :o)"),
+                {"h": endpoint_hash, "o": owner_key},
             )
-            .values(enabled=False, revoked_at=datetime.now(UTC))
-        )
+        else:
+            await session.execute(
+                update(NotificationDeviceSubscriptionModel)
+                .where(
+                    NotificationDeviceSubscriptionModel.endpoint_hash == endpoint_hash,
+                    NotificationDeviceSubscriptionModel.owner_key != owner_key,
+                )
+                .values(enabled=False, revoked_at=datetime.now(UTC))
+            )
 
         row = NotificationDeviceSubscriptionModel(
             tenant_id=tenant_id,
@@ -657,7 +668,38 @@ class WebPushNotificationService:
         return accepted, failed, len(subs)
 
     async def process_due_outbox(self, session: AsyncSession, limit: int = 20) -> int:
-        """Claim and deliver due pending outbox notifications (survives backend restarts)."""
+        """Claim and deliver due pending outbox notifications (survives backend restarts).
+
+        PostgreSQL (tenant RLS, 0033): the cross-tenant worker claims ``(event_id, tenant)`` pairs
+        through the narrow definer ``finops_claim_notification_outbox`` and then loads and delivers
+        each event under that tenant's RLS context, all in the caller's transaction (a crash before
+        commit returns the events to ``pending``).
+        """
+        if await definer_function_available(session, "finops_claim_notification_outbox(integer)"):
+            from cloud_recommender.db.session import set_tenant_context
+
+            claimed = (
+                await session.execute(
+                    text("SELECT event_id, tenant_id FROM finops_claim_notification_outbox(:n)"),
+                    {"n": int(limit)},
+                )
+            ).all()
+            processed = 0
+            for event_id, tenant in claimed:
+                await set_tenant_context(session, str(tenant))
+                ev = (
+                    await session.execute(
+                        select(NotificationEventModel).where(
+                            NotificationEventModel.id == uuid.UUID(str(event_id))
+                        )
+                    )
+                ).scalar_one_or_none()
+                if ev is None:
+                    continue
+                await self.deliver_event(session, event=ev)
+                processed += 1
+            return processed
+
         now = datetime.now(UTC)
         due = (
             await session.execute(

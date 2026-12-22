@@ -120,6 +120,10 @@ def test_workspace_registry_aws_profile():
     assert "aws-databricks-finops" in finops_conn.auth_method
 
 
+@pytest.mark.skipif(
+    os.environ.get("RUN_LIVE_DATABRICKS_TESTS") != "1",
+    reason="Live Databricks workspace test; opt in with RUN_LIVE_DATABRICKS_TESTS=1 (external network, real identity).",
+)
 @pytest.mark.asyncio
 async def test_live_aws_databricks_connection_and_discovery():
     """Live verification of test_connection and discovery for databricks-finops-dev."""

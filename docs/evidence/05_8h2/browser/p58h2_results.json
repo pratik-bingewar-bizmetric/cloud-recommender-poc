@@ -1,0 +1,509 @@
+{
+  "phase": "05.8-H.2",
+  "run_at": "2026-12-18T05:15:42.408Z",
+  "duration_s": 364,
+  "database": "finops_h2_e2e_2d64d19e",
+  "alembic_head": "2026_12_17_0033",
+  "passed": 57,
+  "failed": 0,
+  "provider_calls": {
+    "h2-tenant-a": 14,
+    "h2-tenant-b": 6
+  },
+  "latency_s": {
+    "n": 5,
+    "min": 0.8,
+    "p50": 2.9,
+    "p95": 4.6,
+    "max": 4.6
+  },
+  "results": [
+    {
+      "scenario": "setup",
+      "name": "tenant A and B refresh settings saved through the API",
+      "ok": true,
+      "detail": "A=200 B=200"
+    },
+    {
+      "scenario": "S1 two tenants",
+      "name": "tenant A provider calls on its 20s schedule",
+      "ok": true,
+      "detail": "calls=5 gaps_s=[21,21,21,21]"
+    },
+    {
+      "scenario": "S1 two tenants",
+      "name": "tenant B provider calls on its independent 45s schedule",
+      "ok": true,
+      "detail": "calls=2 gaps_s=[46]"
+    },
+    {
+      "scenario": "S1 two tenants",
+      "name": "every call used the tenant's own connection (no cross-tenant work)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "scenario": "S3 heartbeats",
+      "name": "frontend uses the tenant heartbeat cadence (10s)",
+      "ok": true,
+      "detail": "{\"version\":7,\"state\":\"ACTIVE\",\"active\":1,\"sse\":true,\"hbOk\":true,\"hbSeconds\":10,\"observedAt\":1797571044609,\"polling\":true,\"polls\":20,\"refreshKind\":\"provider_ingestion\"}"
+    },
+    {
+      "scenario": "S3 heartbeats",
+      "name": "visible tab heartbeats ~every 10s, all accepted",
+      "ok": true,
+      "detail": "n=9 gaps_s=[10,10,10,10,10,10,10,10]"
+    },
+    {
+      "scenario": "S3 heartbeats",
+      "name": "server lease is live and renewed (expires ~30s after last visible heartbeat)",
+      "ok": true,
+      "detail": "A=1 B=1"
+    },
+    {
+      "scenario": "S9 live UI",
+      "name": "worker publications reach the open tab without reload (5s version poll; <=6s incl. worker commit)",
+      "ok": true,
+      "detail": "latency_s=[2,0.8,4.6,3.7,2.9] stats={\"n\":5,\"min\":0.8,\"p50\":2.9,\"p95\":4.6,\"max\":4.6} no_reload=true"
+    },
+    {
+      "scenario": "H2 polling",
+      "name": "single visible tab polls only the lightweight /refresh/version every ~5s",
+      "ok": true,
+      "detail": "polls_in_95s=20 gaps_s=[5,5,5,5,5,5,5,5]..."
+    },
+    {
+      "scenario": "H2 polling",
+      "name": "no other refresh/data endpoint is polled on a timer while idle",
+      "ok": true,
+      "detail": "other_requests=0"
+    },
+    {
+      "scenario": "S10 SSE",
+      "name": "SSE stream connected for the tenant",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "scenario": "S10 SSE",
+      "name": "worker->API SSE bridge absent; version-poll fallback delivered every publication (honest)",
+      "ok": true,
+      "detail": "worker_frames=0"
+    },
+    {
+      "scenario": "S2 users/tabs",
+      "name": "three independent leases for tenant A (2 tabs alice + adam)",
+      "ok": true,
+      "detail": "A=3"
+    },
+    {
+      "scenario": "H2 polling",
+      "name": "two tabs of one browser share version polls (BroadcastChannel): combined <= 1.4x a single tab",
+      "ok": true,
+      "detail": "40s window: tab1=7 tab2=1 (two independent tabs would make ~16)"
+    },
+    {
+      "scenario": "H2 polling",
+      "name": "both tabs show the same publication version",
+      "ok": true,
+      "detail": "v=9"
+    },
+    {
+      "scenario": "S2 users/tabs",
+      "name": "one fetch per due scope regardless of tab/user count",
+      "ok": true,
+      "detail": "calls_in_45s=2 (3 visible tabs)"
+    },
+    {
+      "scenario": "no duplicates",
+      "name": "no duplicate job rows per scope",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "scenario": "no duplicates",
+      "name": "each claimed job generation executed exactly once",
+      "ok": true,
+      "detail": "calls=11"
+    },
+    {
+      "scenario": "S8 manual refresh",
+      "name": "page Refresh button -> /refresh/trigger 200 with refresh_kind=persisted_data (page scope has no connection)",
+      "ok": true,
+      "detail": "status=200 kind=persisted_data"
+    },
+    {
+      "scenario": "S8 manual refresh",
+      "name": "manual refresh recorded for the page scope only (2 sources)",
+      "ok": true,
+      "detail": "new MANUAL_PAGE rows=2"
+    },
+    {
+      "scenario": "S8 manual refresh",
+      "name": "manual refresh enqueued no provider job and left the schedule unchanged",
+      "ok": true,
+      "detail": "requested_generation 7->7; calls_since_click=0 (scheduled)"
+    },
+    {
+      "scenario": "S9 live UI",
+      "name": "other user's tab (adam) sees the manual publication without reload within the 5s poll (+1s)",
+      "ok": true,
+      "detail": "trigger_roundtrip_ms=1098 visible_after_response_ms=460"
+    },
+    {
+      "scenario": "S10 SSE",
+      "name": "API-process manual publication delivered over SSE to tenant A",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "scenario": "cross-tenant",
+      "name": "tenant B received no tenant A events; its version moved only by its own worker publications",
+      "ok": true,
+      "detail": "B frames=1 B version 6->6 B own publications=0"
+    },
+    {
+      "scenario": "H2 viewer",
+      "name": "viewer (no FinOps role) registers presence and the UI selects refresh_kind=persisted_data",
+      "ok": true,
+      "detail": "{\"hb\":true,\"kind\":\"persisted_data\"}"
+    },
+    {
+      "scenario": "H2 viewer",
+      "name": "viewer page Refresh button sends refresh_kind=persisted_data and gets 200",
+      "ok": true,
+      "detail": "status=200 kind=persisted_data"
+    },
+    {
+      "scenario": "H2 viewer",
+      "name": "viewer data refresh allowed: 200, publication version bumps, no provider job enqueued",
+      "ok": true,
+      "detail": "status=200 version 12->13 gen_sum 8->8 kind=persisted_data"
+    },
+    {
+      "scenario": "H2 viewer",
+      "name": "viewer provider ingestion denied: 403 INSUFFICIENT_ROLE_FOR_PROVIDER_REFRESH, no job change",
+      "ok": true,
+      "detail": "status=403 code=INSUFFICIENT_ROLE_FOR_PROVIDER_REFRESH"
+    },
+    {
+      "scenario": "H2 analyst",
+      "name": "FinOpsAnalyst UI selects provider_ingestion capability",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "scenario": "H2 analyst",
+      "name": "analyst provider ingestion allowed: 200, ai_metrics job enqueued, paid-SQL source reported approval_required (sql_approved=false)",
+      "ok": true,
+      "detail": "status=200 enqueued=1 approval_required=[\"dbu_usage\"] gen_sum 9->10 rows 1->1"
+    },
+    {
+      "scenario": "H2 analyst",
+      "name": "the analyst's enqueued generation is executed by the worker entrypoint within one tick of commit, once, with no duplicate row",
+      "ok": true,
+      "detail": "request_roundtrip_ms=1093 executed_after_commit_s=-0.9 generation=10 job_rows=1"
+    },
+    {
+      "scenario": "H2 inactivity",
+      "name": "signed-out tab sends no heartbeats, version polls or SSE for 20s",
+      "ok": true,
+      "detail": "requests=0 [] polling=false"
+    },
+    {
+      "scenario": "S12 logout",
+      "name": "revoked session cookie replay is rejected",
+      "ok": true,
+      "detail": "status=401"
+    },
+    {
+      "scenario": "S12 logout",
+      "name": "signed-out user's lease ends (remaining users unaffected)",
+      "ok": true,
+      "detail": "A leases right after sign-out=2; lease gone after 22s"
+    },
+    {
+      "scenario": "S12 logout",
+      "name": "UI sign-out ends that tab's presence lease immediately",
+      "ok": true,
+      "detail": "A leases right after sign-out=2"
+    },
+    {
+      "scenario": "S12 logout",
+      "name": "explicit presence logout removes that tab's lease immediately",
+      "ok": true,
+      "detail": "status=200 remaining=1 in 49ms"
+    },
+    {
+      "scenario": "S12 logout",
+      "name": "remaining authorized user (alice tab1) keeps tenant A refreshing",
+      "ok": true,
+      "detail": "A calls since logout=1"
+    },
+    {
+      "scenario": "S4 last tab",
+      "name": "closing the last tab ends tenant A presence",
+      "ok": true,
+      "detail": "after 10139ms (pagehide closing heartbeat)"
+    },
+    {
+      "scenario": "S6 hidden",
+      "name": "hidden tab lease expires after the hidden grace (10s)",
+      "ok": true,
+      "detail": "expired after 0.7s"
+    },
+    {
+      "scenario": "S4 last tab",
+      "name": "zero new scheduled provider calls for tenant A after inactivity (60s+)",
+      "ok": true,
+      "detail": "calls=0"
+    },
+    {
+      "scenario": "S6 hidden",
+      "name": "zero new scheduled provider calls for tenant B after hidden expiry",
+      "ok": true,
+      "detail": "calls=0"
+    },
+    {
+      "scenario": "S5 queued work",
+      "name": "previously queued jobs are not executed while inactive",
+      "ok": true,
+      "detail": "A=QUEUED/attempts 1 B=QUEUED/attempts 1"
+    },
+    {
+      "scenario": "S6 hidden",
+      "name": "hidden tab sends only its one 'hidden' heartbeat and pauses version polling",
+      "ok": true,
+      "detail": "polls=0 visible_heartbeats=0 hidden_heartbeats=1"
+    },
+    {
+      "scenario": "S14 worker restart",
+      "name": "no stale presence revival after restart (no calls for inactive tenants)",
+      "ok": true,
+      "detail": "A=0 B=0"
+    },
+    {
+      "scenario": "S14 worker restart",
+      "name": "crashed worker's expired lease is reclaimed and parked (not executed) while inactive",
+      "ok": true,
+      "detail": "status=QUEUED owner=null attempts=1"
+    },
+    {
+      "scenario": "S14 worker restart",
+      "name": "new worker entrypoint healthy: leader, restricted identity, recovered the expired lease at start",
+      "ok": true,
+      "detail": "{\"status\":\"running\",\"healthy\":true,\"leader\":true,\"recovered\":1,\"identity\":\"finops_app_runtime\",\"paused_inactive\":12}"
+    },
+    {
+      "scenario": "S7 login catch-up",
+      "name": "one incremental catch-up provider call on return (two users logging in together)",
+      "ok": true,
+      "detail": "calls_in_15s=1; first after 5.5s"
+    },
+    {
+      "scenario": "S7 login catch-up",
+      "name": "LOGIN catch-up recorded once per source (coalesced across users)",
+      "ok": true,
+      "detail": "new LOGIN rows=3 (3 sources)"
+    },
+    {
+      "scenario": "S7 login catch-up",
+      "name": "the parked queued job was the one executed (no new duplicate row)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "scenario": "S7 login catch-up",
+      "name": "tenant B stays paused while A returns",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "scenario": "S6 hidden",
+      "name": "returning to the hidden tab restores presence and triggers one catch-up for B",
+      "ok": true,
+      "detail": "after 1.5s"
+    },
+    {
+      "scenario": "S10 SSE",
+      "name": "SSE reconnects after API restart",
+      "ok": true,
+      "detail": "after 19s"
+    },
+    {
+      "scenario": "S10 SSE",
+      "name": "version reconciled after reconnect; next worker publication visible via fallback",
+      "ok": true,
+      "detail": "{\"v\":21,\"dbv\":21} no_reload=true loads=1"
+    },
+    {
+      "scenario": "no duplicates",
+      "name": "end of run: no duplicate job rows and no double-executed generation",
+      "ok": true,
+      "detail": "total calls=20"
+    },
+    {
+      "scenario": "isolation",
+      "name": "browser issued no request outside the isolated origin (no dev API, no internet)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "scenario": "worker entrypoint",
+      "name": "graceful stop: health=stopped, leadership released, worker_stopped event",
+      "ok": true,
+      "detail": "ticks=32 executed=4 released=0"
+    },
+    {
+      "scenario": "worker entrypoint",
+      "name": "no RUNNING lease left behind after graceful stop",
+      "ok": true,
+      "detail": "running=0"
+    }
+  ],
+  "notes": [
+    "SSE: 0 worker-originated data_published frames reached the API SSE stream during 5 worker publications; the in-memory broadcast runs in the worker process, so delivery relied on the 5s /refresh/version poll fallback."
+  ],
+  "provider_call_log": [
+    {
+      "ts": "2026-12-18T05:15:57.623149+00:00",
+      "tenant_id": "h2-tenant-a",
+      "stream": "ai_metrics",
+      "claimed_generation": 1,
+      "worker_pid": 2036
+    },
+    {
+      "ts": "2026-12-18T05:15:57.824966+00:00",
+      "tenant_id": "h2-tenant-b",
+      "stream": "ai_metrics",
+      "claimed_generation": 1,
+      "worker_pid": 2036
+    },
+    {
+      "ts": "2026-12-18T05:16:18.784144+00:00",
+      "tenant_id": "h2-tenant-a",
+      "stream": "ai_metrics",
+      "claimed_generation": 2,
+      "worker_pid": 2036
+    },
+    {
+      "ts": "2026-12-18T05:16:39.757376+00:00",
+      "tenant_id": "h2-tenant-a",
+      "stream": "ai_metrics",
+      "claimed_generation": 3,
+      "worker_pid": 2036
+    },
+    {
+      "ts": "2026-12-18T05:16:44.048483+00:00",
+      "tenant_id": "h2-tenant-b",
+      "stream": "ai_metrics",
+      "claimed_generation": 2,
+      "worker_pid": 2036
+    },
+    {
+      "ts": "2026-12-18T05:17:00.797167+00:00",
+      "tenant_id": "h2-tenant-a",
+      "stream": "ai_metrics",
+      "claimed_generation": 4,
+      "worker_pid": 2036
+    },
+    {
+      "ts": "2026-12-18T05:17:21.669199+00:00",
+      "tenant_id": "h2-tenant-a",
+      "stream": "ai_metrics",
+      "claimed_generation": 5,
+      "worker_pid": 2036
+    },
+    {
+      "ts": "2026-12-18T05:17:30.086204+00:00",
+      "tenant_id": "h2-tenant-b",
+      "stream": "ai_metrics",
+      "claimed_generation": 3,
+      "worker_pid": 2036
+    },
+    {
+      "ts": "2026-12-18T05:17:42.641720+00:00",
+      "tenant_id": "h2-tenant-a",
+      "stream": "ai_metrics",
+      "claimed_generation": 6,
+      "worker_pid": 2036
+    },
+    {
+      "ts": "2026-12-18T05:18:03.522140+00:00",
+      "tenant_id": "h2-tenant-a",
+      "stream": "ai_metrics",
+      "claimed_generation": 7,
+      "worker_pid": 2036
+    },
+    {
+      "ts": "2026-12-18T05:18:16.333675+00:00",
+      "tenant_id": "h2-tenant-b",
+      "stream": "ai_metrics",
+      "claimed_generation": 4,
+      "worker_pid": 2036
+    },
+    {
+      "ts": "2026-12-18T05:18:24.829087+00:00",
+      "tenant_id": "h2-tenant-a",
+      "stream": "ai_metrics",
+      "claimed_generation": 8,
+      "worker_pid": 2036
+    },
+    {
+      "ts": "2026-12-18T05:18:45.831766+00:00",
+      "tenant_id": "h2-tenant-a",
+      "stream": "ai_metrics",
+      "claimed_generation": 9,
+      "worker_pid": 2036
+    },
+    {
+      "ts": "2026-12-18T05:18:48.116542+00:00",
+      "tenant_id": "h2-tenant-a",
+      "stream": "ai_metrics",
+      "claimed_generation": 10,
+      "worker_pid": 2036
+    },
+    {
+      "ts": "2026-12-18T05:19:02.660366+00:00",
+      "tenant_id": "h2-tenant-b",
+      "stream": "ai_metrics",
+      "claimed_generation": 5,
+      "worker_pid": 2036
+    },
+    {
+      "ts": "2026-12-18T05:19:08.955224+00:00",
+      "tenant_id": "h2-tenant-a",
+      "stream": "ai_metrics",
+      "claimed_generation": 11,
+      "worker_pid": 2036
+    },
+    {
+      "ts": "2026-12-18T05:20:52.660371+00:00",
+      "tenant_id": "h2-tenant-a",
+      "stream": "ai_metrics",
+      "claimed_generation": 50,
+      "worker_pid": 2632
+    },
+    {
+      "ts": "2026-12-18T05:21:07.610510+00:00",
+      "tenant_id": "h2-tenant-b",
+      "stream": "ai_metrics",
+      "claimed_generation": 51,
+      "worker_pid": 2632
+    },
+    {
+      "ts": "2026-12-18T05:21:13.938914+00:00",
+      "tenant_id": "h2-tenant-a",
+      "stream": "ai_metrics",
+      "claimed_generation": 51,
+      "worker_pid": 2632
+    },
+    {
+      "ts": "2026-12-18T05:21:34.916266+00:00",
+      "tenant_id": "h2-tenant-a",
+      "stream": "ai_metrics",
+      "claimed_generation": 52,
+      "worker_pid": 2632
+    }
+  ]
+}

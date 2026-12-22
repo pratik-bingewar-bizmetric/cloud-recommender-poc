@@ -82,8 +82,14 @@ class ServicePrincipalConnectResponse(BaseModel):
     subscription_id: str = Field(description="Azure subscription GUID")
     subscription_name: str = Field(description="Azure subscription display name")
     roles: list[str] = Field(
-        default_factory=lambda: ["FinOpsAdmin"],
-        description="Granted platform roles",
+        default_factory=list,
+        description=(
+            "Application roles of the explicitly provisioned machine identity (never derived "
+            "from the cloud credential itself)"
+        ),
+    )
+    organization: str | None = Field(
+        default=None, description="Organization the provisioned machine identity belongs to"
     )
     permissions: dict[str, bool] = Field(
         description="Verified Azure RBAC permissions (Reader, Cost Management Reader, Monitoring Reader)"

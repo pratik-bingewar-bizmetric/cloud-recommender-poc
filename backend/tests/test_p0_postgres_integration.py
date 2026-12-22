@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
@@ -123,9 +123,12 @@ async def test_pg_issue_verify_consume_replay_across_service_instances(engine: A
         fresh = _service()
         assert await asyncio.to_thread(fresh.verify_approval_token, tok, QUERY, WH, handle) is False
         assert await asyncio.to_thread(fresh.consume_approval_token, tok, handle) is False
+        # ORM select so the per-test schema_translate_map applies (raw text SQL would not).
         row = (
             await session.execute(
-                text("SELECT is_consumed, consumed_at FROM billing_approval_tokens")
+                select(
+                    BillingApprovalTokenModel.is_consumed, BillingApprovalTokenModel.consumed_at
+                )
             )
         ).one_or_none()
         assert row is not None and row[0] is True and row[1] is not None
@@ -231,9 +234,10 @@ def test_pg_migration_0004_upgrade_constraints_and_guarded_downgrade() -> None:
         # NUMERIC(38,18) round-trips exactly
         asyncio.run(
             _exec(
-                "INSERT INTO billing_usage_records (workspace_id, record_id, sku_name, cloud, "
+                "INSERT INTO billing_usage_records (id, workspace_id, record_id, sku_name, cloud, "
                 "usage_start_time, usage_end_time, usage_date, usage_unit, usage_quantity, "
-                "source_row_hash) VALUES ('1','r1','S','azure', now(), now(), '2026-11-01', 'DBU', "
+                "source_row_hash) VALUES (gen_random_uuid(), '1','r1','S','azure', now(), now(), "
+                "'2026-11-01', 'DBU', "
                 "0.123456789012345678, 'h1')"
             )
         )
@@ -244,22 +248,25 @@ def test_pg_migration_0004_upgrade_constraints_and_guarded_downgrade() -> None:
         # correction rows may share a record_id
         asyncio.run(
             _exec(
-                "INSERT INTO billing_usage_records (workspace_id, record_id, sku_name, cloud, "
+                "INSERT INTO billing_usage_records (id, workspace_id, record_id, sku_name, cloud, "
                 "usage_start_time, usage_end_time, usage_date, usage_unit, usage_quantity, "
-                "source_row_hash) VALUES ('1','r1','S','azure', now(), now(), '2026-11-01', 'DBU', "
+                "source_row_hash) VALUES (gen_random_uuid(), '1','r1','S','azure', now(), now(), "
+                "'2026-11-01', 'DBU', "
                 "-0.123456789012345678, 'h2')"
             )
         )
         # NULL account_id cannot duplicate a price row
         price = (
-            "INSERT INTO billing_price_records (sku_name, cloud, currency_code, usage_unit, "
-            "price_start_time, price_default) VALUES ('S','azure','USD','DBU', "
+            "INSERT INTO billing_price_records (id, sku_name, cloud, currency_code, usage_unit, "
+            "price_start_time, price_default) VALUES (gen_random_uuid(), 'S','azure','USD','DBU', "
             "'2026-01-01T00:00:00Z', 1)"
         )
         asyncio.run(_exec(price))
         with pytest.raises(Exception, match="uq_billing_price_identity"):
             asyncio.run(_exec(price))
-        # downgrade refuses while data exists (never truncates / fabricates)
+        # 0004's downgrade refuses while data exists (never truncates / fabricates). Later
+        # revisions are reverted first so the guarded 0004 downgrade is the one exercised.
+        command.downgrade(cfg, "2026_11_13_0004")
         with pytest.raises(RuntimeError, match="Refusing to downgrade"):
             command.downgrade(cfg, "-1")
     finally:

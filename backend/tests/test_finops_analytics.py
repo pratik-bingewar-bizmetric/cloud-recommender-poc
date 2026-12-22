@@ -48,7 +48,7 @@ def service() -> FinOpsAnalyticsService:
 
 def test_executive_overview_contracts(service: FinOpsAnalyticsService) -> None:
     exp = baseline_expectations()
-    data = service.get_executive_overview(connection_id="databricks-azure-dev")
+    data = service.get_executive_overview(connection_id="databricks-azure-dev", period="all")
     for key in (
         "total_spend",
         "databricks_spend",
@@ -78,7 +78,7 @@ def test_executive_overview_contracts(service: FinOpsAnalyticsService) -> None:
 
 def test_dbu_consumption_and_token_isolation(service: FinOpsAnalyticsService) -> None:
     exp = baseline_expectations()
-    dbu_kpi = service.get_executive_overview().kpis["dbu_consumption"]
+    dbu_kpi = service.get_executive_overview(period="all").kpis["dbu_consumption"]
     assert dbu_kpi.unit == "DBU"
     assert dbu_kpi.value == exp["total_dbu"]
     assert dbu_kpi.currency is None
@@ -107,7 +107,10 @@ def test_child_resource_filtering_warehouse_and_cluster(
 ) -> None:
     exp = baseline_expectations()
     wh_data = service.get_executive_overview(
-        workspace_id="642006393507276", resource_id="05ed10a52697a344", resource_type="warehouse"
+        workspace_id="642006393507276",
+        resource_id="05ed10a52697a344",
+        resource_type="warehouse",
+        period="all",
     )
     assert wh_data.kpis["total_spend"].value == pytest.approx(
         exp["by_resource"]["05ed10a52697a344"]
@@ -117,7 +120,10 @@ def test_child_resource_filtering_warehouse_and_cluster(
     assert wh_data.top_cost_drivers[0].driver == "warehouse: 05ed10a52697a344"
 
     cl_data = service.get_executive_overview(
-        workspace_id="642006393507276", resource_id="1102-081455-7t3bqp3v", resource_type="cluster"
+        workspace_id="642006393507276",
+        resource_id="1102-081455-7t3bqp3v",
+        resource_type="cluster",
+        period="all",
     )
     assert cl_data.kpis["total_spend"].value == pytest.approx(
         exp["by_resource"]["1102-081455-7t3bqp3v"]
@@ -139,7 +145,10 @@ def test_child_resource_filtering_warehouse_and_cluster(
 def test_unattributed_cost_preservation_for_apps(service: FinOpsAnalyticsService) -> None:
     exp = baseline_expectations()
     app_data = service.get_executive_overview(
-        workspace_id="642006393507276", resource_id="cement-demand-forecasting", resource_type="app"
+        workspace_id="642006393507276",
+        resource_id="cement-demand-forecasting",
+        resource_type="app",
+        period="all",
     )
     assert app_data.kpis["total_spend"].value == pytest.approx(
         exp["by_resource"]["cement-demand-forecasting"]
@@ -267,7 +276,7 @@ def test_system_tables_explorer_and_stopped_warehouse_state(
 
 
 def test_cost_explorer_and_csv_export(service: FinOpsAnalyticsService) -> None:
-    data = service.get_cost_explorer()
+    data = service.get_cost_explorer(period="all")
     assert "gross_consumption" in data.kpis
     assert len(data.billing_ledger) > 0
     # owner_tag only ever comes from real billing tags (Owner/Team); never invented
@@ -280,7 +289,7 @@ def test_cost_explorer_and_csv_export(service: FinOpsAnalyticsService) -> None:
         "Search",
     }
 
-    csv_out = service.export_cost_ledger_csv()
+    csv_out = service.export_cost_ledger_csv(period="all")
     assert "Product,SKU,Workspace" in csv_out
     assert "SERVERLESS_SQL_COMPUTE" in csv_out
     assert "adb-642006393507276" in csv_out
@@ -404,19 +413,19 @@ def test_fastapi_finops_all_routes(service: FinOpsAnalyticsService) -> None:
         "service": service,
     }
 
-    overview = get_overview(**kw)
+    overview = get_overview(**kw, period="all")
     assert overview.kpis["total_spend"].value == pytest.approx(exp["total_cost"])
 
-    cost = get_cost_explorer(**kw)
+    cost = get_cost_explorer(**kw, period="all")
     assert len(cost.billing_ledger) > 0
-    csv_res = export_cost_explorer_csv(**kw)
+    csv_res = export_cost_explorer_csv(**kw, period="all")
     assert "text/csv" in csv_res.media_type
     assert "SERVERLESS_SQL_COMPUTE" in csv_res.body.decode("utf-8")
 
-    alloc = get_cost_allocation(**kw)
+    alloc = get_cost_allocation(**kw, period="all")
     assert len(alloc.spend_by_bu) > 0
     assert len(get_compute_warehouses(**kw).clusters) > 0
-    ai = get_ai_economics(**kw)
+    ai = get_ai_economics(**kw, period="all")
     assert ai.kpis["ai_spend"].value == pytest.approx(exp["by_product"]["MODEL_SERVING"])
     assert len(get_data_storage(**kw).tables) > 0
     assert get_network_cloud(**kw).kpis["network_infra_spend"].status == (KpiStatus.NOT_AUTHORIZED)
@@ -453,6 +462,7 @@ def test_fastapi_finops_all_routes(service: FinOpsAnalyticsService) -> None:
         workspace_id=None,
         resource_id=None,
         resource_type=None,
+        period="all",
         service=service,
     )
     assert canonical_res.metric.value == pytest.approx(exp["total_cost"])

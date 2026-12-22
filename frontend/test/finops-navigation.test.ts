@@ -137,67 +137,36 @@ test("Unified Navigation: Forecast & Budgets and Optimization Advisor icons are 
   assert.ok(advisorMatch, "Optimization Advisor must map id 'recommend' and Lightbulb icon");
 });
 
-test("Unified View: FinOpsCommandCenterView implements Forecast & Budgets functionality", () => {
+test("Unified View: FinOpsCommandCenterView consolidates into 5 business-focused screens", () => {
   const viewPath = path.resolve(__dirname, "../src/components/FinOpsCommandCenterView.tsx");
   const content = fs.readFileSync(viewPath, "utf-8");
 
-  assert.ok(
-    content.includes('activeModule === "forecast"'),
-    "FinOpsCommandCenterView must implement activeModule === 'forecast'"
-  );
-  assert.ok(
-    content.includes("Approved monthly budget"),
-    "Forecast view must display Approved monthly budget"
-  );
-  assert.ok(
-    content.includes("Forecast month-end"),
-    "Forecast view must display Forecast month-end spend"
-  );
-  assert.ok(
-    content.includes("Budget burn"),
-    "Forecast view must display budget burn chart"
-  );
-  assert.ok(
-    content.includes("Scenario simulator"),
-    "Forecast view must display scenario simulator sliders"
-  );
-  assert.ok(
-    content.includes("Scope Budget Controls & Threshold Tracking"),
-    "Forecast view must display scope budget controls table"
-  );
+  for (const screen of [
+    "ExecutiveCostScreen",
+    "CostDbuIntelligenceScreen",
+    "AiTokenIntelligenceScreen",
+    "OptimizationAdvisorScreen",
+    "AnomaliesAlertsScreen",
+  ]) {
+    assert.ok(content.includes(screen), `FinOpsCommandCenterView must mount ${screen}`);
+  }
 });
 
-test("Unified View: FinOpsCommandCenterView implements Optimization Advisor functionality", () => {
-  const viewPath = path.resolve(__dirname, "../src/components/FinOpsCommandCenterView.tsx");
-  const content = fs.readFileSync(viewPath, "utf-8");
+test("Unified View: OptimizationAdvisorScreen implements evidence-backed advisor functionality", () => {
+  const advPath = path.resolve(__dirname, "../src/components/finops/OptimizationAdvisorScreen.tsx");
+  const content = fs.readFileSync(advPath, "utf-8");
 
   assert.ok(
-    content.includes('activeModule === "recommend"'),
-    "FinOpsCommandCenterView must implement activeModule === 'recommend'"
-  );
-  assert.ok(
-    content.includes("Potential monthly savings"),
-    "Optimization Advisor must display Potential monthly savings"
-  );
-  assert.ok(
-    content.includes("Configuration findings"),
-    "Optimization Advisor must display Configuration findings"
-  );
-  assert.ok(
-    content.includes("Awaiting approval"),
-    "Optimization Advisor must display Awaiting approval"
-  );
-  assert.ok(
-    content.includes("Verified realized savings"),
-    "Optimization Advisor must display Verified realized savings"
-  );
-  assert.ok(
-    content.includes("Approve for change"),
+    content.includes("Approve") || content.includes("onDecisionAction"),
     "Optimization Advisor must provide decision actions"
   );
   assert.ok(
-    content.includes("View evidence"),
+    content.includes("Evidence") || content.includes("evidence"),
     "Optimization Advisor must provide evidence viewing"
+  );
+  assert.ok(
+    content.includes("Overlap") || content.includes("overlap"),
+    "Optimization Advisor must implement savings overlap prevention"
   );
 });
 

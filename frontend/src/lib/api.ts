@@ -22,9 +22,15 @@ import {
 
 import { describeAuthFailure } from "./authErrors";
 
+const configuredApiUrl = process.env.NEXT_PUBLIC_API_URL;
 const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL ||
-  (typeof window !== "undefined" ? "/api/v1" : "http://127.0.0.1:8000/api/v1");
+  typeof window !== "undefined"
+    ? configuredApiUrl &&
+      !configuredApiUrl.startsWith("http://localhost:8000") &&
+      !configuredApiUrl.startsWith("http://127.0.0.1:8000")
+      ? configuredApiUrl
+      : "/api/v1"
+    : configuredApiUrl || "http://127.0.0.1:8000/api/v1";
 
 export class ApiError extends Error {
   status: number;
@@ -38,10 +44,21 @@ export class ApiError extends Error {
   }
 }
 
-async function appFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+const DEFAULT_FETCH_TIMEOUT_MS = 30_000;
+const inFlightGets = new Map<string, Promise<Response>>();
+
+interface AppFetchInit extends RequestInit {
+  timeoutMs?: number;
+}
+
+async function appFetch(input: RequestInfo | URL, init?: AppFetchInit): Promise<Response> {
   const finish = globalLoadingManager.startRequest();
-  try {
-    const method = (init?.method || "GET").toUpperCase();
+  const method = (init?.method || "GET").toUpperCase();
+  const timeoutMs = init?.timeoutMs ?? DEFAULT_FETCH_TIMEOUT_MS;
+  const callerSignal = init?.signal;
+  const urlKey = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+
+  const runFetch = async (withTimeoutSignal?: AbortSignal): Promise<Response> => {
     const headers = new Headers(init?.headers);
     if (
       typeof document !== "undefined" &&
@@ -56,8 +73,73 @@ async function appFetch(input: RequestInfo | URL, init?: RequestInit): Promise<R
     const res = await fetch(input, {
       ...init,
       headers,
+      signal: withTimeoutSignal,
       credentials: init?.credentials ?? "include",
     });
+    return res;
+  };
+
+  try {
+    let res: Response;
+    if (method === "GET") {
+      let shared = inFlightGets.get(urlKey);
+      if (!shared) {
+        const controller = new AbortController();
+        const timer =
+          timeoutMs > 0
+            ? setTimeout(() => controller.abort(new DOMException("Request timed out", "TimeoutError")), timeoutMs)
+            : null;
+        shared = runFetch(controller.signal).finally(() => {
+          if (timer !== null) clearTimeout(timer);
+          inFlightGets.delete(urlKey);
+        });
+        inFlightGets.set(urlKey, shared);
+      }
+
+      if (callerSignal) {
+        if (callerSignal.aborted) {
+          throw callerSignal.reason ?? new DOMException("Aborted", "AbortError");
+        }
+        const raw = await new Promise<Response>((resolve, reject) => {
+          const onAbort = () => reject(callerSignal.reason ?? new DOMException("Aborted", "AbortError"));
+          callerSignal.addEventListener("abort", onAbort, { once: true });
+          shared!.then(
+            (r) => {
+              callerSignal.removeEventListener("abort", onAbort);
+              resolve(r);
+            },
+            (err) => {
+              callerSignal.removeEventListener("abort", onAbort);
+              reject(err);
+            },
+          );
+        });
+        res = raw.clone();
+      } else {
+        const raw = await shared;
+        res = raw.clone();
+      }
+    } else {
+      const controller = new AbortController();
+      const onCallerAbort = () => controller.abort(callerSignal?.reason);
+      if (callerSignal) {
+        if (callerSignal.aborted) {
+          throw callerSignal.reason ?? new DOMException("Aborted", "AbortError");
+        }
+        callerSignal.addEventListener("abort", onCallerAbort, { once: true });
+      }
+      const timer =
+        timeoutMs > 0
+          ? setTimeout(() => controller.abort(new DOMException("Request timed out", "TimeoutError")), timeoutMs)
+          : null;
+      try {
+        res = await runFetch(controller.signal);
+      } finally {
+        if (timer !== null) clearTimeout(timer);
+        callerSignal?.removeEventListener("abort", onCallerAbort);
+      }
+    }
+
     if (!res.ok) {
       globalLoadingManager.finishRequest(true, `HTTP ${res.status}`);
     } else {
@@ -122,6 +204,63 @@ export async function deleteConnection(connectionId: string): Promise<void> {
   });
   if (res.status === 204) return;
   await handleResponse<unknown>(res);
+}
+
+/** Generate a tenant-bound unique ExternalId for AWS Cross-Account AssumeRole onboarding. */
+export async function generateAwsExternalId(): Promise<{
+  external_id: string;
+  platform_principal_arn: string | null;
+  tenant_id: string;
+  generated_at: string;
+}> {
+  const res = await appFetch(`${API_BASE_URL}/connections/aws/external-id`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+  });
+  return handleResponse(res);
+}
+
+/** Atomically validate and rotate stored credentials for a connection. */
+export async function rotateConnectionCredentials(
+  connectionId: string,
+  payload: Record<string, unknown>
+): Promise<Record<string, unknown>> {
+  const res = await appFetch(
+    `${API_BASE_URL}/connections/${encodeURIComponent(connectionId)}/rotate`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }
+  );
+  return handleResponse(res);
+}
+
+/** Disable a connection and pause background ingestion. */
+export async function disableConnection(connectionId: string): Promise<Record<string, unknown>> {
+  const res = await appFetch(
+    `${API_BASE_URL}/connections/${encodeURIComponent(connectionId)}/disable`,
+    { method: "POST", headers: { "Content-Type": "application/json" } }
+  );
+  return handleResponse(res);
+}
+
+/** Re-enable a previously disabled connection. */
+export async function enableConnection(connectionId: string): Promise<Record<string, unknown>> {
+  const res = await appFetch(
+    `${API_BASE_URL}/connections/${encodeURIComponent(connectionId)}/enable`,
+    { method: "POST", headers: { "Content-Type": "application/json" } }
+  );
+  return handleResponse(res);
+}
+
+/** Archive a connection while preserving historical records. */
+export async function archiveConnection(connectionId: string): Promise<Record<string, unknown>> {
+  const res = await appFetch(
+    `${API_BASE_URL}/connections/${encodeURIComponent(connectionId)}/archive`,
+    { method: "POST", headers: { "Content-Type": "application/json" } }
+  );
+  return handleResponse(res);
 }
 
 export async function checkBackendHealth(): Promise<{ status: string }> {
@@ -625,6 +764,44 @@ export async function testDatabricksConnection(
   return handleResponse<import("@/types").DatabricksConnectionTestResponse>(res);
 }
 
+export async function testDatabricksConnectionPayload(
+  payload: import("@/types").DatabricksConnectionTestPayload
+): Promise<import("@/types").DatabricksConnectionTestResponse> {
+  const res = await appFetch(`${API_BASE_URL}/databricks/connections/test`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+    timeoutMs: 25_000,
+  });
+  return handleResponse<import("@/types").DatabricksConnectionTestResponse>(res);
+}
+
+export async function saveDatabricksConnection(
+  payload: import("@/types").DatabricksConnectionUpsertPayload
+): Promise<import("@/types").DatabricksConnection> {
+  const res = await appFetch(`${API_BASE_URL}/databricks/connections`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  return handleResponse<import("@/types").DatabricksConnection>(res);
+}
+
+export async function updateDatabricksCredentials(
+  connectionId: string,
+  payload: import("@/types").DatabricksCredentialUpdatePayload
+): Promise<import("@/types").DatabricksConnection> {
+  const res = await appFetch(
+    `${API_BASE_URL}/databricks/connections/${encodeURIComponent(connectionId)}/credentials`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }
+  );
+  return handleResponse<import("@/types").DatabricksConnection>(res);
+}
+
 export async function getWorkspaceDiscovery(
   connectionId: string
 ): Promise<import("@/types").DatabricksWorkspaceDiscovery> {
@@ -1114,9 +1291,11 @@ export async function getFinOpsCanonicalKpi(
 // ============================================================================
 
 export async function getFinOpsIngestionStatus(
-  connectionId = "databricks-azure-dev"
+  connectionId = "databricks-azure-dev",
+  workspaceId?: string
 ): Promise<import("@/types").BillingIngestionStatusResponse> {
   const params = new URLSearchParams({ connection_id: connectionId });
+  if (workspaceId) params.set("workspace_id", workspaceId);
   const res = await appFetch(`${API_BASE_URL}/finops/ingestion/status?${params.toString()}`, {
     method: "GET",
     headers: { "Content-Type": "application/json" },
@@ -2267,4 +2446,229 @@ export async function syncAwsAiBilling(body: {
   });
   return handleResponse(res);
 }
+
+// ── Phase 05.8-G: Customer Configurable Refresh & Universal Sync API ─────────
+
+export type RefreshTriggerType =
+  | "SCHEDULED"
+  | "MANUAL_PAGE"
+  | "MANUAL_TAB"
+  | "LOGIN"
+  | "INITIAL_BACKFILL"
+  | "RETRY"
+  | "RECONCILIATION";
+
+export type RefreshMode = "ACTIVE_SESSION_ONLY" | "CONTINUOUS";
+
+export type RefreshUiState =
+  | "ACTIVE"
+  | "REFRESHING"
+  | "PAUSED_INACTIVE"
+  | "PAUSED_MANUALLY"
+  | "CATCHING_UP"
+  | "FAILED"
+  | "PERMISSION_BLOCKED";
+
+export interface CustomerRefreshSettings {
+  tenant_id: string;
+  auto_refresh_enabled: boolean;
+  default_interval_seconds: number;
+  cost_billing_interval_seconds: number;
+  token_telemetry_interval_seconds: number;
+  dbu_interval_seconds: number;
+  inventory_interval_seconds: number;
+  metrics_interval_seconds: number;
+  optimization_interval_seconds: number;
+  refresh_on_login: boolean;
+  refresh_mode: RefreshMode;
+  heartbeat_interval_seconds: number;
+  presence_timeout_seconds: number;
+  hidden_grace_seconds: number;
+  provider_overrides_json: Record<string, Record<string, number>>;
+  connection_overrides_json: Record<string, Record<string, number>>;
+  paused_until: string | null;
+  data_publication_version: number;
+  updated_at: string;
+  effective_intervals: Record<string, number>;
+  active_sessions_count: number;
+  refresh_state: RefreshUiState;
+  next_scheduled_refresh_at: string | null;
+}
+
+export interface CustomerRefreshSettingsUpdate {
+  auto_refresh_enabled?: boolean;
+  default_interval_seconds?: number;
+  cost_billing_interval_seconds?: number;
+  token_telemetry_interval_seconds?: number;
+  dbu_interval_seconds?: number;
+  inventory_interval_seconds?: number;
+  metrics_interval_seconds?: number;
+  optimization_interval_seconds?: number;
+  refresh_on_login?: boolean;
+  refresh_mode?: RefreshMode;
+  provider_overrides_json?: Record<string, Record<string, number>>;
+  connection_overrides_json?: Record<string, Record<string, number>>;
+}
+
+export interface RefreshTriggerPayload {
+  provider?: string | null;
+  connection_id?: string | null;
+  workspace_id?: string | null;
+  data_sources: string[];
+  trigger_type: RefreshTriggerType;
+  scope_key?: string;
+  /** persisted_data: reload stored/derived data only (viewer+); provider_ingestion: enqueue
+   * eligible provider work (FinOpsAnalyst/Admin). Defaults server-side to persisted_data. */
+  refresh_kind?: "persisted_data" | "provider_ingestion";
+}
+
+export interface RefreshTriggerResponse {
+  history_ids: string[];
+  coalesced: boolean;
+  status: string;
+  data_publication_version: number;
+  message: string;
+  triggered_at: string;
+  refresh_kind?: "persisted_data" | "provider_ingestion";
+  enqueued_job_ids?: string[];
+  approval_required_sources?: string[];
+  not_provider_sources?: string[];
+}
+
+export interface RefreshHistoryItem {
+  id: string;
+  tenant_id: string;
+  provider: string;
+  connection_id: string;
+  data_source: string;
+  trigger_type: string;
+  scheduled_at: string | null;
+  started_at: string | null;
+  completed_at: string | null;
+  duration_ms: number | null;
+  records_fetched: number;
+  records_inserted: number;
+  records_updated: number;
+  duplicates_excluded: number;
+  status: string;
+  retry_count: number;
+  error_detail: string | null;
+}
+
+export interface DataPublicationVersionResponse {
+  tenant_id: string;
+  data_publication_version: number;
+  auto_refresh_enabled: boolean;
+  refresh_mode: RefreshMode;
+  refresh_state: RefreshUiState;
+  active_sessions_count: number;
+  paused_until: string | null;
+  updated_at: string;
+  next_scheduled_refresh_at: string | null;
+}
+
+export interface PresenceHeartbeatResponse {
+  tenant_id: string;
+  session_id: string;
+  active_sessions_count: number;
+  refresh_state: RefreshUiState;
+  expires_at: string;
+  login_catchup_triggered: boolean;
+  data_publication_version: number;
+  next_scheduled_refresh_at: string | null;
+}
+
+export async function getRefreshSettings(): Promise<CustomerRefreshSettings> {
+  const res = await appFetch(`${API_BASE_URL}/refresh/settings`);
+  return handleResponse(res);
+}
+
+export async function updateRefreshSettings(
+  body: CustomerRefreshSettingsUpdate,
+): Promise<CustomerRefreshSettings> {
+  const res = await appFetch(`${API_BASE_URL}/refresh/settings`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  return handleResponse(res);
+}
+
+export async function resetRefreshSettings(): Promise<CustomerRefreshSettings> {
+  const res = await appFetch(`${API_BASE_URL}/refresh/settings/reset`, {
+    method: "POST",
+  });
+  return handleResponse(res);
+}
+
+export async function pauseRefresh(pauseMinutes = 60): Promise<CustomerRefreshSettings> {
+  const res = await appFetch(`${API_BASE_URL}/refresh/pause?pause_minutes=${pauseMinutes}`, {
+    method: "POST",
+  });
+  return handleResponse(res);
+}
+
+export async function resumeRefresh(): Promise<CustomerRefreshSettings> {
+  const res = await appFetch(`${API_BASE_URL}/refresh/resume`, {
+    method: "POST",
+  });
+  return handleResponse(res);
+}
+
+export async function triggerScopedRefresh(
+  body: RefreshTriggerPayload,
+): Promise<RefreshTriggerResponse> {
+  const res = await appFetch(`${API_BASE_URL}/refresh/trigger`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  return handleResponse(res);
+}
+
+export async function getRefreshHistory(params?: {
+  provider?: string;
+  connection_id?: string;
+  data_source?: string;
+  status?: string;
+  limit?: number;
+}): Promise<RefreshHistoryItem[]> {
+  const qs = new URLSearchParams();
+  if (params?.provider) qs.append("provider", params.provider);
+  if (params?.connection_id) qs.append("connection_id", params.connection_id);
+  if (params?.data_source) qs.append("data_source", params.data_source);
+  if (params?.status) qs.append("status", params.status);
+  if (params?.limit) qs.append("limit", String(params.limit));
+  const query = qs.toString();
+  const res = await appFetch(`${API_BASE_URL}/refresh/history${query ? `?${query}` : ""}`);
+  return handleResponse(res);
+}
+
+export async function getPublicationVersion(): Promise<DataPublicationVersionResponse> {
+  const res = await appFetch(`${API_BASE_URL}/refresh/version`);
+  return handleResponse(res);
+}
+
+export async function sendPresenceHeartbeat(
+  sessionId: string,
+  visibilityState: "visible" | "hidden" | "closing" = "visible",
+): Promise<PresenceHeartbeatResponse> {
+  const res = await appFetch(`${API_BASE_URL}/refresh/presence/heartbeat`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ session_id: sessionId, visibility_state: visibilityState }),
+    keepalive: visibilityState === "closing",
+  });
+  return handleResponse(res);
+}
+
+export async function sendPresenceLogout(sessionId: string): Promise<void> {
+  const res = await appFetch(`${API_BASE_URL}/refresh/presence/logout`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ session_id: sessionId }),
+  });
+  await handleResponse(res);
+}
+
 

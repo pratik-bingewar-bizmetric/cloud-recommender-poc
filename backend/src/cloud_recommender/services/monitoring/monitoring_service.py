@@ -5,13 +5,19 @@ evidence-backed failure and alert analysis, and integration with FinOps waste an
 Strictly read-only and zero-execution.
 """
 
+from __future__ import annotations
+
 import re
 from datetime import UTC, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
-from typing import Any, Literal, cast
+from typing import TYPE_CHECKING, Any, Literal, cast
 
 import structlog
 from fastapi import HTTPException
+
+if TYPE_CHECKING:
+    from cloud_recommender.core.auth import AuthenticatedUser
+    from cloud_recommender.services.connections.connection_manager import ConnectionManager
 
 from cloud_recommender.core.config import Settings, get_settings
 from cloud_recommender.schemas.common import CloudProvider, ServiceCategory
@@ -52,6 +58,13 @@ from cloud_recommender.services.inventory.aws_inventory import AwsInventoryServi
 from cloud_recommender.services.inventory.azure_inventory import AzureInventoryService
 from cloud_recommender.services.inventory.cost_evidence import is_priced, sum_costs
 from cloud_recommender.services.inventory.gcp_inventory import GcpInventoryService
+from cloud_recommender.services.monitoring.token_pricing import (
+    UNAVAILABLE_TOKEN_PRICING,
+    TokenPriceProvider,
+    TokenUsageLine,
+    present,
+    price_token_usage,
+)
 
 logger = structlog.get_logger(__name__)
 
@@ -88,8 +101,12 @@ class CentralizedMonitoringService:
         azure_service: AzureInventoryService | None = None,
         gcp_service: GcpInventoryService | None = None,
         aws_service: AwsInventoryService | None = None,
+        token_pricing: TokenPriceProvider | None = None,
     ) -> None:
         self.settings = settings or get_settings()
+        # Live token cost needs a verified, versioned price source. The default resolves nothing, so
+        # live token cost stays unknown (None); there are no built-in production token prices.
+        self.token_pricing: TokenPriceProvider = token_pricing or UNAVAILABLE_TOKEN_PRICING
         self.azure_service = azure_service or AzureInventoryService(settings=self.settings)
         self.gcp_service = gcp_service or GcpInventoryService(settings=self.settings)
         self.aws_service = aws_service or AwsInventoryService(settings=self.settings)
@@ -139,10 +156,18 @@ class CentralizedMonitoringService:
         return start, now, eff_interval, window_days
 
     async def get_monitoring_overview(
-        self, request: MonitoringQueryRequest
+        self,
+        request: MonitoringQueryRequest,
+        *,
+        owner_key: str | None = None,
+        user: AuthenticatedUser | None = None,
+        manager: ConnectionManager | None = None,
     ) -> MonitoringOverviewResponse:
         """Generate high-level monitoring dashboard overview for an Azure subscription or GCP project."""
-        cache_key = f"overview_{request.provider}_{request.scope_id}_{request.resource_group_filter}_{request.time_window}_{request.interval}"
+        cache_key = (
+            f"overview_{request.provider}_{request.scope_id}_{request.connection_id}_"
+            f"{owner_key}_{request.resource_group_filter}_{request.time_window}_{request.interval}"
+        )
         if not request.force_refresh and cache_key in self._cache:
             cached_time, cached_val = self._cache[cache_key]
             if datetime.now(UTC) - cached_time < self._cache_ttl:
@@ -242,6 +267,10 @@ class CentralizedMonitoringService:
             aws_analysis = await self.aws_service.analyze_account(
                 account_id=request.scope_id,
                 metric_window_days=window_days,
+                connection_id=request.connection_id,
+                owner_key=owner_key,
+                user=user,
+                manager=manager,
             )
             resources = aws_analysis.resources
             scope_name = aws_analysis.scope_name
@@ -414,7 +443,12 @@ class CentralizedMonitoringService:
         return response
 
     async def get_resource_monitoring_detail(
-        self, request: MonitoringQueryRequest
+        self,
+        request: MonitoringQueryRequest,
+        *,
+        owner_key: str | None = None,
+        user: AuthenticatedUser | None = None,
+        manager: ConnectionManager | None = None,
     ) -> ResourceDetailMonitoringResponse:
         """Generate comprehensive 7-tab operational and FinOps deep dive for an individual cloud service."""
         if not request.resource_id:
@@ -444,6 +478,10 @@ class CentralizedMonitoringService:
             aws_analysis = await self.aws_service.analyze_account(
                 account_id=request.scope_id,
                 metric_window_days=window_days,
+                connection_id=request.connection_id,
+                owner_key=owner_key,
+                user=user,
+                manager=manager,
             )
             all_resources = aws_analysis.resources
             waste_findings = aws_analysis.waste_findings
@@ -610,6 +648,11 @@ class CentralizedMonitoringService:
         time_window: TimeWindowPreset = "7d",
         page: int = 1,
         page_size: int = 50,
+        *,
+        connection_id: str | None = None,
+        owner_key: str | None = None,
+        user: AuthenticatedUser | None = None,
+        manager: ConnectionManager | None = None,
     ) -> LogSearchResponse:
         """Search and filter historical logs across the cloud scope."""
         start_time, end_time, _, _ = self._calculate_time_window(time_window, None, None, None)
@@ -618,7 +661,13 @@ class CentralizedMonitoringService:
             az_analysis = await self.azure_service.analyze_subscription(scope_id)
             resources = az_analysis.resources
         elif provider == CloudProvider.AWS:
-            aws_analysis = await self.aws_service.analyze_account(scope_id)
+            aws_analysis = await self.aws_service.analyze_account(
+                scope_id,
+                connection_id=connection_id,
+                owner_key=owner_key,
+                user=user,
+                manager=manager,
+            )
             resources = aws_analysis.resources
         else:
             gcp_analysis = await self.gcp_service.analyze_project(scope_id)
@@ -1877,12 +1926,55 @@ class CentralizedMonitoringService:
                     ],
                 )
 
-            # Never assume universal GPT-4o pricing when model/deployment identity is unattributed
+            # Never assume universal GPT-4o pricing when model/deployment identity is unattributed.
+            # Cost comes only from the injected, versioned price provider (default: none -> unknown).
+            # Platform metrics carry no model dimension here, so a rate can only be resolved per resource.
+            pricing = self.token_pricing
+            coverage = price_token_usage(
+                (
+                    TokenUsageLine(
+                        key=r_name,
+                        prompt_tokens=r_info["prompt"],
+                        completion_tokens=r_info["completion"],
+                        total_tokens=r_info["total"],
+                        rate=pricing.resolve(
+                            provider="azure",
+                            resource_id=r_info["resource_id"],
+                            resource_name=r_name,
+                            model_id=None,
+                        ),
+                    )
+                    for r_name, r_info in resource_token_map.items()
+                    if r_info["total"] > 0
+                ),
+                catalog_version=pricing.version_id,
+            )
+            priced_lines = {pl.key: pl for pl in coverage.lines}
+            # The summary fields are USD-denominated: any other currency is withheld from them.
+            usd_complete = coverage.currency == "USD"
+            prompt_cost_usd: Decimal | None = present(coverage.total("prompt")) if usd_complete else None
+            completion_cost_usd: Decimal | None = (
+                present(coverage.total("completion")) if usd_complete else None
+            )
+            total_cost_usd: Decimal | None = present(coverage.total()) if usd_complete else None
+            # A single headline rate is shown only when every priced line uses the same USD rate.
+            distinct_rates = {
+                (pl.rate.prompt_rate_per_million, pl.rate.completion_rate_per_million, pl.rate.free)
+                for pl in coverage.lines
+                if pl.rate is not None
+            }
+            uniform_rate = usd_complete and len(distinct_rates) == 1
             prompt_rate: Decimal | None = None
             completion_rate: Decimal | None = None
-            prompt_cost_usd: Decimal | None = None
-            completion_cost_usd: Decimal | None = None
-            total_cost_usd: Decimal | None = None
+            if uniform_rate:
+                u_prompt, u_completion, u_free = next(iter(distinct_rates))
+                prompt_rate = Decimal("0") if u_free else u_prompt
+                completion_rate = Decimal("0") if u_free else u_completion
+            pricing_label = (
+                f"Token pricing catalog {pricing.version_id} ({pricing.source})"
+                if pricing.version_id
+                else "Pricing unavailable (unattributed model/deployment)"
+            )
 
             # Build real timeseries trend points
             live_trend_points: list[TokenTrendPoint] = []
@@ -1894,13 +1986,19 @@ class CentralizedMonitoringService:
                 if t_tokens == 0 and (p_tokens > 0 or c_tokens > 0):
                     t_tokens = p_tokens + c_tokens
 
+                # Bucket totals mix resources, so a bucket cost is deterministic only under one uniform
+                # rate with a known prompt/completion split.
                 pt_cost: Decimal | None = (
                     (
                         (Decimal(str(p_tokens)) * prompt_rate)
                         + (Decimal(str(c_tokens)) * completion_rate)
                     )
                     / Decimal("1000000")
-                    if (prompt_rate is not None and completion_rate is not None)
+                    if (
+                        prompt_rate is not None
+                        and completion_rate is not None
+                        and t_tokens == p_tokens + c_tokens
+                    )
                     else None
                 )
 
@@ -1933,7 +2031,9 @@ class CentralizedMonitoringService:
                         "tokens": 0,
                         "prompt": 0,
                         "completion": 0,
+                        "resources": [],
                     }
+                rg_groups[rg]["resources"].append(_r_name)
                 rg_groups[rg]["count"] += 1
                 rg_groups[rg]["tokens"] += r_info["total"]
                 rg_groups[rg]["prompt"] += r_info["prompt"]
@@ -1941,7 +2041,14 @@ class CentralizedMonitoringService:
 
             workload_breakdowns: list[WorkloadTokenBreakdown] = []
             for rg_name, rg_val in rg_groups.items():
-                rg_cost: Decimal | None = None
+                # Group cost only when every resource with usage is priced/free in USD.
+                rg_lines = [priced_lines[n] for n in rg_val["resources"] if n in priced_lines]
+                rg_cost: Decimal | None = (
+                    present(sum((pl.cost for pl in rg_lines if pl.cost is not None), Decimal("0")))
+                    if rg_lines
+                    and all(pl.status in ("priced", "free") and pl.currency == "USD" for pl in rg_lines)
+                    else None
+                )
                 rg_pct = (
                     round((rg_val["tokens"] / total_tokens_count) * 100.0, 1)
                     if total_tokens_count > 0
@@ -1956,7 +2063,7 @@ class CentralizedMonitoringService:
                         total_tokens=rg_val["tokens"],
                         total_cost_usd=rg_cost,
                         percentage_of_total=rg_pct,
-                        pricing_source="Pricing unavailable (unattributed model/deployment)",
+                        pricing_source=pricing_label,
                         telemetry_status="live_telemetry",
                         attribution_status="attributed_to_resource",
                     )
@@ -1975,7 +2082,7 @@ class CentralizedMonitoringService:
                     total_tokens=total_tokens_count,
                     total_cost_usd=total_cost_usd,
                     percentage_of_total=100.0,
-                    pricing_source="Pricing unavailable (unattributed model/deployment)",
+                    pricing_source=pricing_label,
                     telemetry_status="live_telemetry",
                     attribution_status="attributed_to_resource",
                 )
@@ -2000,7 +2107,19 @@ class CentralizedMonitoringService:
             live_usage_records: list[TokenUsageRecord] = []
             for r_name, r_info in resource_token_map.items():
                 if r_info["total"] > 0:
-                    r_cost: Decimal | None = None
+                    r_line = priced_lines.get(r_name)
+                    r_rate = r_line.rate if r_line is not None else None
+                    r_currency = (r_line.currency if r_line is not None else None) or "USD"
+                    # estimated_cost_usd carries USD only; another currency is reported via
+                    # `currency` and withheld from the USD field.
+                    r_cost: Decimal | None = (
+                        present(r_line.cost)
+                        if r_line is not None and r_line.cost is not None and r_currency == "USD"
+                        else None
+                    )
+                    r_status_label = (
+                        f"{pricing_label}: {r_line.status}" if r_line is not None else pricing_label
+                    )
                     live_usage_records.append(
                         TokenUsageRecord(
                             timestamp=datetime.now(UTC),
@@ -2019,14 +2138,28 @@ class CentralizedMonitoringService:
                             provider_total_tokens=r_info["total"],
                             normalized_total_tokens=r_info["prompt"] + r_info["completion"],
                             total_tokens=r_info["total"],
-                            prompt_rate_per_million=prompt_rate,
-                            completion_rate_per_million=completion_rate,
+                            prompt_rate_per_million=(
+                                None
+                                if r_rate is None
+                                else (Decimal("0") if r_rate.free else r_rate.prompt_rate_per_million)
+                            ),
+                            completion_rate_per_million=(
+                                None
+                                if r_rate is None
+                                else (
+                                    Decimal("0") if r_rate.free else r_rate.completion_rate_per_million
+                                )
+                            ),
                             estimated_cost_usd=r_cost,
-                            currency="USD",
+                            currency=r_currency,
                             telemetry_status="live_telemetry",
                             metric_source="Azure Monitor Metrics API (2023-10-01)",
-                            rate_meter_source="Pricing unavailable (unattributed model/deployment)",
-                            pricing_source="Pricing unavailable",
+                            rate_meter_source=(
+                                r_rate.source
+                                if r_rate is not None and r_rate.source
+                                else "Pricing unavailable (unattributed model/deployment)"
+                            ),
+                            pricing_source=r_status_label if pricing.version_id else "Pricing unavailable",
                             attribution_status="attributed_to_resource",
                         )
                     )
@@ -2039,7 +2172,8 @@ class CentralizedMonitoringService:
                 data_status="live_telemetry",
                 status_message=(
                     f"Live Azure Monitor token telemetry active for {len(ai_resources)} AI service(s) "
-                    f"({total_tokens_count:,} tokens observed across {total_datapoints} datapoints)."
+                    f"({total_tokens_count:,} tokens observed across {total_datapoints} datapoints). "
+                    f"{coverage.describe()}"
                 ),
                 total_tokens=total_tokens_count,
                 prompt_tokens=total_prompt_tokens,

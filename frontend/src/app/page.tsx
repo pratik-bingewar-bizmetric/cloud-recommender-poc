@@ -4,6 +4,7 @@ import React, { useState, useCallback, useEffect, useRef } from "react";
 import Image from "next/image";
 import { Sidebar, ViewMode } from "@/components/Sidebar";
 import { useDatabricksConnection } from "@/lib/useDatabricksConnection";
+import { useLogoutPresence } from "@/lib/refreshCoordinator";
 import { TopNav } from "@/components/TopNav";
 import {
   ActiveCloudContextProvider,
@@ -110,8 +111,10 @@ function HomeContent() {
           const data = await res.json();
           setAppUser(data?.user || null);
           setAuthStatus("authenticated");
+          window.dispatchEvent(new CustomEvent("finops:auth-changed", { detail: { authenticated: true } }));
         } else {
           setAuthStatus("unauthenticated");
+          window.dispatchEvent(new CustomEvent("finops:auth-changed", { detail: { authenticated: false } }));
         }
       } catch {
         if (!cancelled) setAuthStatus("unauthenticated");
@@ -122,7 +125,11 @@ function HomeContent() {
     };
   }, []);
 
+  const logoutPresence = useLogoutPresence();
   const handleSignOut = async () => {
+    // End the active-session lease first (still authenticated) so automatic refresh stops now,
+    // not after the presence timeout.
+    await logoutPresence().catch(() => undefined);
     const base = process.env.NEXT_PUBLIC_API_BASE_URL || "";
     const m = typeof document !== "undefined" ? document.cookie.match(/(?:^|;\s*)finops_csrf=([^;]+)/) : null;
     await fetch(`${base}/api/v1/auth/logout`, {
@@ -132,6 +139,7 @@ function HomeContent() {
     }).catch(() => {});
     setAppUser(null);
     setAuthStatus("unauthenticated");
+    window.dispatchEvent(new CustomEvent("finops:auth-changed", { detail: { authenticated: false } }));
   };
   const [activeMonitoringTab, setActiveMonitoringTab] =
     useState<MonitoringSubTab>("overview");
@@ -140,7 +148,7 @@ function HomeContent() {
   const [activeFinOpsModule, setActiveFinOpsModule] =
     useState<FinOpsModule>("overview");
   // Single source of truth for the selected workspace's connection state, health and inventory.
-  const dbx = useDatabricksConnection(activeCloudScope.workspace_id);
+  const dbx = useDatabricksConnection(activeCloudScope.workspace_id, authStatus === "authenticated");
   const databricksConnections = dbx.connections;
   const databricksHealth = dbx.health;
 
@@ -594,6 +602,7 @@ function HomeContent() {
         onLoginSuccess={(u) => {
           setAppUser(u);
           setAuthStatus("authenticated");
+          window.dispatchEvent(new CustomEvent("finops:auth-changed", { detail: { authenticated: true } }));
           setActiveView("connections");
         }}
       />
@@ -609,8 +618,8 @@ function HomeContent() {
     );
   }
 
-  // If no cloud account is actively connected, show the First-Screen Onboarding
-  if (!activeConnection) {
+  // If no cloud account is actively connected, show the First-Screen Onboarding (unless user opened Databricks/FinOps directly)
+  if (!activeConnection && activeView !== "finops" && activeView !== "databricks") {
     return (
       <div className="min-h-screen bg-background text-navy-900 flex flex-col">
         {/* Connection Onboarding Top Header */}
@@ -660,6 +669,16 @@ function HomeContent() {
             onConnectionSelected={async (conn) => {
               await switchConnection(conn);
               setActiveView("configuration");
+            }}
+            onDatabricksSelected={(ws) => {
+              updateCloudScope({
+                ...activeCloudScope,
+                workspace_id: ws.workspace_id,
+                workspace_name: ws.workspace_name,
+                workspace_url: ws.workspace_url,
+              });
+              setActiveFinOpsModule("overview");
+              setActiveView("finops");
             }}
           />
         </main>
@@ -1083,6 +1102,16 @@ function HomeContent() {
               onConnectionSelected={async (conn) => {
                 await switchConnection(conn);
                 setActiveView("configuration");
+              }}
+              onDatabricksSelected={(ws) => {
+                updateCloudScope({
+                  ...activeCloudScope,
+                  workspace_id: ws.workspace_id,
+                  workspace_name: ws.workspace_name,
+                  workspace_url: ws.workspace_url,
+                });
+                setActiveFinOpsModule("overview");
+                setActiveView("finops");
               }}
               onCancel={() => setActiveView("configuration")}
             />

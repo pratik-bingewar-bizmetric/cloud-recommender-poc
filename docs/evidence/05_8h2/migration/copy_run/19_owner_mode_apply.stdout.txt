@@ -1,0 +1,6 @@
+{
+  "action": "apply",
+  "result": "APPLIED",
+  "plan_sha256": "9ce7713563d62fff8f0f4435e31a89f159fb333a8fa661a86d3a8091d54e517f",
+  "_audit_file": "..\\docs\\evidence\\05_8h2\\migration\\copy_run\\audit_apply_20261218T050538321390Z_9ce7713563d6.json"
+}

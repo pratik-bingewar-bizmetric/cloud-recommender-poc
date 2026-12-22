@@ -203,6 +203,9 @@ def test_shared_compute_overlapping_interval_allocation_and_no_double_counting()
 # ============================================================================
 
 
+# Live-only: real AWS Databricks workspace (metadata APIs only, no SQL) + real PostgreSQL; pinned to the
+# Phase D5 snapshot (no system-table SELECT grants). See docs/evidence/05_8h1/live_test_prerequisites.md.
+@pytest.mark.live("RUN_LIVE_DATABRICKS_TESTS", "RUN_LIVE_DB_TESTS")
 @pytest.mark.asyncio
 async def test_live_d5_compute_metadata_and_persisted_http_endpoints():
     """Verify live non-chargeable compute metadata, zero SQL execution, and HTTP approval gates."""

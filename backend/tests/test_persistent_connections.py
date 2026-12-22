@@ -266,7 +266,13 @@ async def test_invalid_credentials_are_rejected_and_nothing_is_saved(
     )
     assert response.status_code == 400
     detail = response.json()["error"]["message"]
-    assert detail["error_code"] == "INVALID_AZURE_CREDENTIALS" and detail["category"] == category
+    # p0.4 standardized, category-specific error codes (connection_manager code_map)
+    expected_code = {
+        "invalid_client_secret": "AZURE_INVALID_CLIENT_SECRET",
+        "application_not_found": "AZURE_INVALID_CLIENT",
+        "tenant_not_found": "AZURE_INVALID_TENANT",
+    }[category]
+    assert detail["error_code"] == expected_code and detail["category"] == category
     assert repo._rows == {} and "wrong" not in response.text
     assert cloud.arm_calls() == []
 
@@ -284,7 +290,7 @@ async def test_subscription_errors_are_specific(
         json=payload(scope_id="cccccccc-0000-0000-0000-000000000009"),
     )
     assert missing.status_code == 400
-    assert missing.json()["error"]["message"]["error_code"] == "SUBSCRIPTION_NOT_ACCESSIBLE"
+    assert missing.json()["error"]["message"]["error_code"] == "AZURE_SUBSCRIPTION_ACCESS_DENIED"
     bad_format = await call(
         app, "POST", "/connections", user(keys), json=payload(scope_id="not-a-guid")
     )
@@ -293,7 +299,7 @@ async def test_subscription_errors_are_specific(
     cloud.sub_tenant = "44444444-4444-4444-4444-444444444444"
     mismatch = await call(app, "POST", "/connections", user(keys), json=payload())
     assert mismatch.status_code == 400
-    assert mismatch.json()["error"]["message"]["error_code"] == "SUBSCRIPTION_TENANT_MISMATCH"
+    assert mismatch.json()["error"]["message"]["error_code"] == "AZURE_SUBSCRIPTION_MISMATCH"
     assert repo._rows == {}
 
 
@@ -718,8 +724,10 @@ async def test_database_problems_are_an_explicit_503_and_do_not_hide_organizatio
     assert created.json()["error"]["message"]["error_code"] == "DATABASE_UNAVAILABLE"
     assert cloud.requests == []  # nothing validated or saved
 
+    # p0.4: listing fails loudly instead of silently returning a partial list
     listed = await call(app, "GET", "/connections", user(keys))
-    assert listed.status_code == 200 and listed.headers["x-owned-connections"] == "unavailable"
+    assert listed.status_code == 503
+    assert listed.json()["error"]["message"]["error_code"] == "DATABASE_UNAVAILABLE"
 
 
 @pytest.mark.asyncio

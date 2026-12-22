@@ -239,7 +239,7 @@ class AwsAuthService:
                 or os.environ.get("SSL_CERT_FILE")
                 or os.environ.get("REQUESTS_CA_BUNDLE")
             )
-            default_ca = Path(r"C:\Users\pratik.bingewar\certificates\aws-combined-ca.pem")
+            default_ca = Path.home() / "certificates" / "aws-combined-ca.pem"
             if env_ca and Path(env_ca).is_file():
                 creds["ca_bundle"] = env_ca
             elif default_ca.is_file():

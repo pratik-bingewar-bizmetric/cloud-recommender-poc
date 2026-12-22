@@ -589,6 +589,30 @@ class BillingUsageRecordModel(Base):
         nullable=False,
         doc="sha256 of the PROVISIONAL row identity (workspace, record_id, sku, record_type, window, unit, quantity).",
     )
+    tenant_id: Mapped[str] = mapped_column(
+        String(128),
+        nullable=False,
+        default="default",
+        index=True,
+        doc="Tenant isolation key for RLS and multi-tenant scoping.",
+    )
+    source_namespace: Mapped[str | None] = mapped_column(
+        String(64),
+        nullable=True,
+        doc="Authoritative source namespace (e.g. databricks.system.billing.usage).",
+    )
+    record_version: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=1,
+        doc="Monotonic source revision for ORIGINAL/RETRACTION/RESTATEMENT tracking.",
+    )
+    charge_ownership_key: Mapped[str | None] = mapped_column(
+        String(256),
+        nullable=True,
+        index=True,
+        doc="Canonical charge ownership key preventing account-wide double-counting.",
+    )
     workspace_id: Mapped[str] = mapped_column(
         String(100),
         nullable=False,
@@ -748,6 +772,9 @@ class BillingPriceRecordModel(Base):
         doc="Currency code (USD, EUR, GBP).",
     )
     account_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    tenant_id: Mapped[str] = mapped_column(
+        String(128), nullable=False, default="default", index=True
+    )
     price_default: Mapped[Decimal | None] = mapped_column(
         Numeric(38, 18),
         nullable=True,
@@ -1166,6 +1193,32 @@ class CloudConnectionModel(Base):
     credential_expires_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    # Lifecycle / autonomous-auth columns added by migration 2026_12_17_0029 (the repository
+    # reads and writes them; they must be mapped or SQL-backed connection creation fails).
+    external_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    role_arn: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    selected_scopes: Mapped[list[str] | None] = mapped_column(
+        JSON().with_variant(JSONB(), "postgresql"), nullable=True
+    )
+    selected_regions: Mapped[list[str] | None] = mapped_column(
+        JSON().with_variant(JSONB(), "postgresql"), nullable=True
+    )
+    credential_version: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=1, server_default="1"
+    )
+    credential_rotation_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    last_successful_sync_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    authentication_status: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    capability_status: Mapped[dict[str, Any] | None] = mapped_column(
+        JSON().with_variant(JSONB(), "postgresql"), nullable=True
+    )
+    failure_category: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    disabled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     __table_args__ = (
         UniqueConstraint(
@@ -2921,3 +2974,238 @@ class AppUserSessionModel(Base):
     )
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class FinopsIngestionJobModel(Base):
+    """Persistent leased job queue for FinOps background ingestion (F05, F21)."""
+
+    __tablename__ = "finops_ingestion_jobs"
+
+    id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[str] = mapped_column(String(128), nullable=False, default="default", index=True)
+    connection_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    workspace_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    stream: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="QUEUED", index=True)
+    requested_generation: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    claimed_generation: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    lease_owner: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    max_attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=5)
+    next_run_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    budget_limit_units: Mapped[int] = mapped_column(Integer, nullable=False, default=100)
+    budget_used_units: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    last_error_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    last_error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class FinopsIngestionBatchModel(Base):
+    """Ingestion batch staging & manifest tracking (F06, F24)."""
+
+    __tablename__ = "finops_ingestion_batches"
+
+    id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[str] = mapped_column(String(128), nullable=False, default="default", index=True)
+    job_id: Mapped[uuid.UUID] = mapped_column(GUID, nullable=False, index=True)
+    connection_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    workspace_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    stream: Mapped[str] = mapped_column(String(64), nullable=False)
+    cursor_token: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    expected_pages: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    received_pages: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    record_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    checksum: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="STAGED")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class FinopsResourceHistoryModel(Base):
+    """SCD Type-2 non-overlapping resource version history and safe deletion tracking (F07, F20)."""
+
+    __tablename__ = "finops_resource_history"
+
+    id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[str] = mapped_column(String(128), nullable=False, default="default", index=True)
+    provider: Mapped[str] = mapped_column(String(32), nullable=False)
+    account_id: Mapped[str] = mapped_column(String(128), nullable=False, default="")
+    region: Mapped[str] = mapped_column(String(64), nullable=False, default="")
+    workspace_id: Mapped[str] = mapped_column(String(128), nullable=False, default="")
+    native_resource_id: Mapped[str] = mapped_column(String(256), nullable=False, index=True)
+    resource_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    valid_from: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    valid_to: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    state: Mapped[str] = mapped_column(String(64), nullable=False, default="UNKNOWN")
+    deletion_status: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="ACTIVE", index=True
+    )
+    last_complete_scan_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    metadata_json: Mapped[dict[str, Any]] = mapped_column(
+        JSON().with_variant(JSONB(), "postgresql"), nullable=False, default=dict
+    )
+
+
+class FinopsAlertEventModel(Base):
+    """Alert lifecycle table with deduplication, acknowledgement, resolution, and cooldown (F27)."""
+
+    __tablename__ = "finops_alert_events"
+
+    id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[str] = mapped_column(String(128), nullable=False, default="default", index=True)
+    dedup_key: Mapped[str] = mapped_column(String(256), nullable=False, index=True)
+    workspace_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    severity: Mapped[str] = mapped_column(String(24), nullable=False, default="MEDIUM")
+    category: Mapped[str] = mapped_column(String(64), nullable=False)
+    title: Mapped[str] = mapped_column(String(256), nullable=False)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="OPEN", index=True)
+    cooldown_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    acknowledged_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class FinopsDailyCostRollupModel(Base):
+    """Incremental daily financial rollup table for fast dashboard KPIs (Phase 05.8b)."""
+
+    __tablename__ = "finops_daily_cost_rollups"
+
+    id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[str] = mapped_column(
+        String(128), nullable=False, default="default", index=True
+    )
+    workspace_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    usage_date: Mapped[str] = mapped_column(String(20), nullable=False, index=True)
+    cloud: Mapped[str] = mapped_column(String(32), nullable=False)
+    sku_name: Mapped[str] = mapped_column(String(200), nullable=False)
+    billing_origin_product: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    usage_unit: Mapped[str] = mapped_column(String(50), nullable=False)
+    record_type: Mapped[str] = mapped_column(String(32), nullable=False, default="ORIGINAL")
+    cost_basis: Mapped[str] = mapped_column(String(64), nullable=False)
+    match_status: Mapped[str] = mapped_column(String(32), nullable=False)
+    pricing_matched: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    currency: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    total_usage_quantity: Mapped[Decimal] = mapped_column(
+        Numeric(38, 18), nullable=False, default=Decimal("0")
+    )
+    total_effective_cost: Mapped[Decimal | None] = mapped_column(Numeric(38, 18), nullable=True)
+    row_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(UTC),
+        server_default=func.now(),
+        nullable=False,
+    )
+
+    __table_args__ = (
+        Index("ix_finops_rollups_tenant_ws_date", "tenant_id", "workspace_id", "usage_date"),
+    )
+
+
+class CustomerRefreshSettingsModel(Base):
+    """Per-customer refresh policy and publication version (Phase 05.8-G / G.1)."""
+
+    __tablename__ = "customer_refresh_settings"
+
+    id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[str] = mapped_column(
+        String(128), nullable=False, unique=True, default="default", index=True
+    )
+    auto_refresh_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    default_interval_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=300)
+    cost_billing_interval_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=300)
+    token_telemetry_interval_seconds: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=300
+    )
+    dbu_interval_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=300)
+    inventory_interval_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=3600)
+    metrics_interval_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=300)
+    optimization_interval_seconds: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=3600
+    )
+    refresh_on_login: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    refresh_mode: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="ACTIVE_SESSION_ONLY"
+    )
+    heartbeat_interval_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=30)
+    presence_timeout_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=90)
+    hidden_grace_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=90)
+    provider_overrides_json: Mapped[dict[str, Any]] = mapped_column(
+        JSONType, nullable=False, default=dict
+    )
+    connection_overrides_json: Mapped[dict[str, Any]] = mapped_column(
+        JSONType, nullable=False, default=dict
+    )
+    paused_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    data_publication_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(UTC),
+        server_default=func.now(),
+        nullable=False,
+    )
+
+
+class FinopsRefreshHistoryModel(Base):
+    """Synchronization execution history across scheduled and manual triggers (Phase 05.8-G)."""
+
+    __tablename__ = "finops_refresh_history"
+
+    id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[str] = mapped_column(
+        String(128), nullable=False, default="default", index=True
+    )
+    provider: Mapped[str] = mapped_column(String(32), nullable=False, default="unknown")
+    connection_id: Mapped[str] = mapped_column(String(128), nullable=False, default="default")
+    data_source: Mapped[str] = mapped_column(String(64), nullable=False)
+    trigger_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    scheduled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    started_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    duration_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    records_fetched: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    records_inserted: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    records_updated: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    duplicates_excluded: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="COMPLETED")
+    retry_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class CustomerActiveSessionModel(Base):
+    """Server-validated active user presence lease per tenant (Phase 05.8-G.1)."""
+
+    __tablename__ = "customer_active_sessions"
+
+    id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    session_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    user_id: Mapped[str] = mapped_column(String(128), nullable=False, default="anonymous")
+    visibility_state: Mapped[str] = mapped_column(String(24), nullable=False, default="visible")
+    last_heartbeat_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    last_visible_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )

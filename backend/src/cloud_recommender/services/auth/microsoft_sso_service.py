@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from cloud_recommender.core.auth import AuthenticatedUser, owner_key_for
 from cloud_recommender.core.config import Settings, get_settings
+from cloud_recommender.core.definer_paths import definer_function_available
 from cloud_recommender.core.secret_vault import build_cipher
 from cloud_recommender.db.models import MicrosoftAccountConnectionModel, MicrosoftOAuthStateModel
 from cloud_recommender.schemas.microsoft_auth import (
@@ -156,7 +157,8 @@ class MicrosoftSsoService:
             code_verifier=code_verifier,
             owner_key=owner_key,
             finops_user_id=user.oid or user.sub,
-            finops_tenant_id=user.tid or "default",
+            # The owner-key prefix is the RLS tenant (0033); never a "default" placeholder.
+            finops_tenant_id=owner_key.split(":", 1)[0],
             return_to=_safe_return_to(return_to),
             pending_request_context_json=pending_request_context,
             expires_at=now + timedelta(minutes=_STATE_TTL_MINUTES),
@@ -200,25 +202,32 @@ class MicrosoftSsoService:
         if not state:
             raise MicrosoftAuthError("INVALID_STATE", "Missing OAuth state parameter.", status_code=400)
 
-        state_row = (
-            await db.execute(
-                select(MicrosoftOAuthStateModel).where(MicrosoftOAuthStateModel.state == state)
-            )
-        ).scalars().first()
-        if state_row is None:
-            raise MicrosoftAuthError("INVALID_STATE", "Unknown or expired OAuth state.", status_code=400)
-
         now = datetime.now(UTC)
-        if state_row.consumed_at is not None:
-            raise MicrosoftAuthError("STATE_REPLAY", "OAuth callback state has already been used.", status_code=400)
-        expires_at = _as_utc(state_row.expires_at)
-        if expires_at is not None and expires_at <= now:
+        if await definer_function_available(db, "finops_consume_oauth_state(text)"):
+            state_row = await self._consume_state_definer(db, state)
+        else:
+            state_row = (
+                await db.execute(
+                    select(MicrosoftOAuthStateModel).where(MicrosoftOAuthStateModel.state == state)
+                )
+            ).scalars().first()
+            if state_row is None:
+                raise MicrosoftAuthError(
+                    "INVALID_STATE", "Unknown or expired OAuth state.", status_code=400
+                )
+            if state_row.consumed_at is not None:
+                raise MicrosoftAuthError(
+                    "STATE_REPLAY", "OAuth callback state has already been used.", status_code=400
+                )
+            expires_at = _as_utc(state_row.expires_at)
+            if expires_at is not None and expires_at <= now:
+                state_row.consumed_at = now
+                await db.commit()
+                raise MicrosoftAuthError(
+                    "STATE_EXPIRED", "OAuth login state expired. Please try again.", status_code=400
+                )
+            # Mark state consumed immediately to prevent replay
             state_row.consumed_at = now
-            await db.commit()
-            raise MicrosoftAuthError("STATE_EXPIRED", "OAuth login state expired. Please try again.", status_code=400)
-
-        # Mark state consumed immediately to prevent replay
-        state_row.consumed_at = now
         return_to = _safe_return_to(state_row.return_to)
         pending_ctx = state_row.pending_request_context_json
 
@@ -358,6 +367,56 @@ class MicrosoftSsoService:
         await db.commit()
         sep = "&" if "?" in return_to else "?"
         return f"{return_to}{sep}ms_status=connected", pending_ctx
+
+    async def _consume_state_definer(self, db: AsyncSession, state: str) -> MicrosoftOAuthStateModel:
+        """Consume the single-use state through ``finops_consume_oauth_state`` (0033).
+
+        The callback is pre-authentication (tenant unknown) and ``microsoft_oauth_states`` is
+        tenant-RLS protected, so the row is consumed atomically by the narrow definer function.
+        Consumption is committed immediately (replay protection survives later failures); all
+        further writes then run under the state owner's tenant context.
+        """
+        import json
+
+        from sqlalchemy import text
+
+        from cloud_recommender.db.session import set_tenant_context
+
+        row = (
+            await db.execute(
+                text(
+                    "SELECT o_outcome, o_nonce, o_code_verifier, o_owner_key, o_finops_user_id, "
+                    "o_finops_tenant_id, o_return_to, o_pending_context "
+                    "FROM finops_consume_oauth_state(:s)"
+                ),
+                {"s": state},
+            )
+        ).first()
+        await db.commit()
+        if row is None:
+            raise MicrosoftAuthError("INVALID_STATE", "Unknown or expired OAuth state.", status_code=400)
+        if row[0] == "replay":
+            raise MicrosoftAuthError(
+                "STATE_REPLAY", "OAuth callback state has already been used.", status_code=400
+            )
+        if row[0] != "ok":
+            raise MicrosoftAuthError(
+                "STATE_EXPIRED", "OAuth login state expired. Please try again.", status_code=400
+            )
+        owner_key = str(row[3])
+        await set_tenant_context(db, owner_key.split(":", 1)[0])
+        return MicrosoftOAuthStateModel(
+            state=state,
+            nonce=row[1],
+            code_verifier=row[2],
+            owner_key=owner_key,
+            finops_user_id=row[4],
+            finops_tenant_id=row[5],
+            return_to=row[6],
+            pending_request_context_json=json.loads(row[7]) if row[7] else None,
+            expires_at=datetime.now(UTC),
+            consumed_at=datetime.now(UTC),
+        )
 
     async def acquire_delegated_graph_token(
         self,

@@ -1,0 +1,62 @@
+........................................................................ [  5%]
+........................................................................ [ 10%]
+........................................................................ [ 15%]
+........................................................................ [ 20%]
+........................................................................ [ 25%]
+........................................................................ [ 30%]
+........................................................................ [ 35%]
+........................................................................ [ 40%]
+........................................................................ [ 45%]
+........................................................................ [ 50%]
+......................sssss............................................. [ 55%]
+........................................................................ [ 60%]
+...........................s............................................ [ 65%]
+...................................s..............s..s.................. [ 70%]
+........................................................................ [ 75%]
+........................................................................ [ 80%]
+.................sss.................................................... [ 85%]
+................................s....................................... [ 90%]
+........................................................................ [ 95%]
+..................................................................       [100%]
+============================== warnings summary ===============================
+tests/test_databricks_phase4_e2e.py::test_databricks_system_tables_zero_sql_endpoint
+  C:\Users\pratik.bingewar\OneDrive - bizmetric.com\Desktop\Workspace\cloud-recommender-poc\backend\.venv\Lib\site-packages\pydantic_settings\sources\base.py:357: RuntimeWarning: coroutine 'Connection._cancel' was never awaited
+    original
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+tests/test_databricks_phase4_e2e.py::test_databricks_system_tables_zero_sql_endpoint
+  C:\Users\pratik.bingewar\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\email\feedparser.py:122: RuntimeWarning: coroutine 'Connection._cancel' was never awaited
+    self._lines.extend(lines)
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+tests/test_phase_05_8b_perf_and_rollups.py: 12 warnings
+  C:\Users\pratik.bingewar\OneDrive - bizmetric.com\Desktop\Workspace\cloud-recommender-poc\backend\.venv\Lib\site-packages\sqlalchemy\engine\default.py:1192: DeprecationWarning: The default datetime adapter is deprecated as of Python 3.12; see the sqlite3 documentation for suggested replacement recipes
+    cursor.execute(statement, parameters)
+
+tests/test_phase_05_8c_four_connections.py::test_phase_05_8c_native_aws_profile_backend_resolution
+tests/test_phase_c1_aws_connection.py::test_aws_access_keys_discovers_account_id_via_sts
+tests/test_phase_d9_4_2_aws_validation_fix.py::test_aws_validation_separates_sts_auth_from_optional_discovery
+tests/test_phase_d9_4_2_aws_validation_fix.py::test_aws_validation_rejects_mismatched_account_id
+  C:\Users\pratik.bingewar\OneDrive - bizmetric.com\Desktop\Workspace\cloud-recommender-poc\backend\.venv\Lib\site-packages\httpx\_config.py:51: DeprecationWarning: `verify=<str>` is deprecated. Use `verify=ssl.create_default_context(cafile=...)` or `verify=ssl.create_default_context(capath=...)` instead.
+    warnings.warn(message, DeprecationWarning)
+
+tests/test_phase_d9_3_microsoft_sso_and_one_click.py::test_microsoft_sso_token_exchange_encrypted_storage_and_tenant_check
+  C:\Users\pratik.bingewar\OneDrive - bizmetric.com\Desktop\Workspace\cloud-recommender-poc\backend\.venv\Lib\site-packages\jwt\api_jwt.py:149: InsecureKeyLengthWarning: The HMAC key is 13 bytes long, which is below the minimum recommended length of 32 bytes for SHA256. See RFC 7518 Section 3.2.
+    return self._jws.encode(
+
+tests/test_route_authorization_policy.py::test_non_get_operations_follow_the_user_and_restricted_classification
+  C:\Users\pratik.bingewar\OneDrive - bizmetric.com\Desktop\Workspace\cloud-recommender-poc\backend\src\cloud_recommender\api\routes\access_requests.py:112: StarletteDeprecationWarning: 'HTTP_422_UNPROCESSABLE_ENTITY' is deprecated. Use 'HTTP_422_UNPROCESSABLE_CONTENT' instead.
+    request_id=_parse_uuid(request_id),
+
+tests/test_route_authorization_policy.py::test_non_get_operations_follow_the_user_and_restricted_classification
+  C:\Users\pratik.bingewar\OneDrive - bizmetric.com\Desktop\Workspace\cloud-recommender-poc\backend\src\cloud_recommender\api\routes\access_requests.py:236: StarletteDeprecationWarning: 'HTTP_422_UNPROCESSABLE_ENTITY' is deprecated. Use 'HTTP_422_UNPROCESSABLE_CONTENT' instead.
+    request_id=_parse_uuid(request_id),
+
+tests/test_route_authorization_policy.py::test_non_get_operations_follow_the_user_and_restricted_classification
+  C:\Users\pratik.bingewar\OneDrive - bizmetric.com\Desktop\Workspace\cloud-recommender-poc\backend\src\cloud_recommender\api\routes\access_requests.py:270: StarletteDeprecationWarning: 'HTTP_422_UNPROCESSABLE_ENTITY' is deprecated. Use 'HTTP_422_UNPROCESSABLE_CONTENT' instead.
+    request_id=_parse_uuid(request_id),
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+1421 passed, 13 skipped, 22 warnings in 332.09s (0:05:32)

@@ -176,6 +176,7 @@ class DatabricksSqlService:
         profile: str | None = None,
         client_id: str | None = None,
         client_secret: str | None = None,
+        token: str | None = None,
     ) -> None:
         self.settings = settings or get_settings()
         self.auth_service = auth_service or DatabricksAuthService(settings=self.settings)
@@ -204,8 +205,14 @@ class DatabricksSqlService:
         )
         self.auth_type = auth_type or self.settings.databricks_auth_type
         self.profile = profile or self.settings.databricks_profile
-        self.client_id = client_id or self.settings.databricks_client_id
-        self.client_secret = client_secret or self.settings.databricks_client_secret
+        # Ambient (settings/.env) SP credentials are a fallback for Azure only. AWS workspaces use
+        # explicitly supplied credentials (stored connection) or CLI isolation, never ambient ones.
+        use_ambient_sp = self.cloud != "aws"
+        self.client_id = client_id or (self.settings.databricks_client_id if use_ambient_sp else None)
+        self.client_secret = client_secret or (
+            self.settings.databricks_client_secret if use_ambient_sp else None
+        )
+        self.token = token
         self._consumed_tokens: set[str] = set()
         self._inflight_tokens: set[str] = set()
         self._token_lock = threading.Lock()
@@ -232,6 +239,7 @@ class DatabricksSqlService:
             client_secret=self.client_secret,
             auth_type=self.auth_type,
             environment=self.settings.app_env,
+            token=self.token,
         )
 
     def check_warehouse_status(self) -> WarehouseHealthResult:

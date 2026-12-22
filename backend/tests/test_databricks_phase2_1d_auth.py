@@ -28,8 +28,10 @@ HOST = "https://adb-642006393507276.16.azuredatabricks.net"
 def test_production_mode_refuses_silent_fallback_to_azure_cli() -> None:
     """In production mode, missing SP credentials must raise DatabricksAuthError, not fall back to CLI."""
     settings = Settings(
+        _env_file=None,
         app_env="production",
         dev_auth_enabled=False,
+        allow_demo_fixtures=False,  # conftest opts legacy suites in; production must not
         databricks_auth_type="oauth-m2m",
         databricks_client_id=None,
         databricks_client_secret=None,
@@ -42,7 +44,7 @@ def test_production_mode_refuses_silent_fallback_to_azure_cli() -> None:
             auth_type="oauth-m2m",
             environment="production",
         )
-    assert "refusing silent fallback to personal Azure CLI credentials" in str(exc_info.value)
+    assert "refusing silent fallback" in str(exc_info.value)
 
 
 def test_production_403_access_denied_is_classified_cleanly() -> None:

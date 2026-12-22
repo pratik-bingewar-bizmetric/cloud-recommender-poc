@@ -3,12 +3,15 @@
 import asyncio
 import json
 import os
+import re
 from datetime import UTC, datetime
 from typing import Any
 
 import structlog
+from sqlalchemy import select
 
 from cloud_recommender.core.config import Settings, reload_settings
+from cloud_recommender.db.models import CloudConnectionModel
 from cloud_recommender.db.session import get_session_factory
 from cloud_recommender.schemas.databricks import (
     CategoryDiscoveryStatus,
@@ -17,7 +20,10 @@ from cloud_recommender.schemas.databricks import (
     DatabricksConnectionHealthResponse,
     DatabricksConnectionResponse,
     DatabricksConnectionStatus,
+    DatabricksConnectionTestRequest,
     DatabricksConnectionTestResponse,
+    DatabricksConnectionUpsertRequest,
+    DatabricksCredentialUpdateRequest,
     DatabricksResourceState,
     DatabricksWorkspaceDiscoveryResponse,
     LiveQueryHistoryResponse,
@@ -48,6 +54,7 @@ from cloud_recommender.schemas.databricks_source import (
     SourceIntelligenceResponse,
     SourceIntelligenceSummary,
 )
+from cloud_recommender.services.connections.secret_store import VaultBackedSecretStore
 from cloud_recommender.services.databricks.auth import (
     DatabricksAuthService,
     classify_databricks_error,
@@ -101,6 +108,7 @@ class DatabricksWorkspaceService:
 
     # Process-shared state keyed cleanly by connection_id for multi-workspace isolation
     _shared_workspaces: dict[str, dict[str, Any]] = {}
+    _pat_credentials: dict[str, dict[str, Any]] = {}
     _discovery_cache: dict[str, DatabricksWorkspaceDiscoveryResponse] = {}
     _uc_cache: dict[str, UnityCatalogMetadataResponse] = {}
     _system_tables_cache: dict[str, SystemTablesMetadataResponse] = {}
@@ -129,7 +137,65 @@ class DatabricksWorkspaceService:
             auth_service=self.auth_service, settings=self.settings
         )
         self.persistence_service = DatabricksPersistenceService()
+        self._vault_store: VaultBackedSecretStore | None = None
+        self._owner_key: str | None = None
         self._workspaces = self._build_workspace_registry(self.settings)
+
+    def _get_vault_store(self) -> VaultBackedSecretStore:
+        if self._vault_store is None:
+            self._vault_store = VaultBackedSecretStore(self.settings)
+        return self._vault_store
+
+    def _encrypt_pat(
+        self, connection_id: str, owner_key: str, token: str, save_preference: str = "persistent"
+    ) -> tuple[bytes, str]:
+        """Encrypt a Databricks PAT bound to (connection_id, owner_key). Never stores plaintext."""
+        ciphertext, kid = self._get_vault_store().encrypt_secret(token, connection_id, owner_key)
+        self._pat_credentials[connection_id] = {
+            "ciphertext": ciphertext,
+            "kid": kid,
+            "owner_key": owner_key,
+            "aad_connection_id": connection_id,
+            "save_preference": save_preference,
+        }
+        return ciphertext, kid
+
+    def _decrypt_pat(
+        self,
+        connection_id: str,
+        *,
+        caller_owner_key: str | None = None,
+    ) -> str | None:
+        """Decrypt a stored Databricks PAT using its exact AAD (connection_id, owner_key).
+
+        Enforces tenant/user ownership whenever ``caller_owner_key`` or ``self._owner_key``
+        is set. Background workers with no caller context (both ``None``) decrypt using the
+        stored ``owner_key`` and ``aad_connection_id`` from ``integration_config["connection_id"]``
+        with fallback to ``row.id``.
+        """
+        cred = self._pat_credentials.get(connection_id)
+        if not cred:
+            return None
+        effective_caller = caller_owner_key if caller_owner_key is not None else self._owner_key
+        stored_owner = cred.get("owner_key")
+        if effective_caller and stored_owner != effective_caller:
+            return None
+        if not stored_owner:
+            return None
+        aad_connection_id = str(cred.get("aad_connection_id") or connection_id)
+        return self._get_vault_store().decrypt_secret(
+            cred["ciphertext"],
+            cred["kid"],
+            aad_connection_id,
+            stored_owner,
+        )
+
+    def _resolve_auth_args(self, conn: dict[str, Any]) -> tuple[str | None, str | None]:
+        """Return (auth_type, decrypted_pat) for a connection. Never falls back to CLI for PAT."""
+        auth_method = str(conn.get("auth_method") or "").strip().lower()
+        if auth_method == "pat":
+            return "pat", self._decrypt_pat(conn["connection_id"])
+        return None, None
 
     def _effective_auth_method_label(
         self,
@@ -247,7 +313,7 @@ class DatabricksWorkspaceService:
             "region": "us-east-1",
             "auth_method": f"cli-profile ({aws_profile})",
             "profile_name": aws_profile,
-            "warehouse_id": None,
+            "warehouse_id": (os.environ.get("DATABRICKS_AWS_WAREHOUSE_ID") or "").strip() or None,
             "environment": "development",
             "status": DatabricksConnectionStatus.READY_TO_CONNECT,
             "last_connected_at": None,
@@ -304,7 +370,18 @@ class DatabricksWorkspaceService:
         # One process-wide mutable entry per connection. Every service instance (the API creates
         # one per request) must mutate the SAME dict, otherwise a status written by a long-running
         # discovery is lost when the next instance replaces the shared entry with a copy.
-        live_keys = {"status", "last_connected_at", "last_error", "updated_at", "created_at"}
+        live_keys = {
+            "status",
+            "last_connected_at",
+            "last_error",
+            "updated_at",
+            "created_at",
+            "auth_method",
+            "profile_name",
+            "warehouse_id",
+            "has_stored_token",
+            "db_synced",
+        }
         for cid, entry in list(registry.items()):
             prev = self._shared_workspaces.get(cid)
             if (
@@ -321,28 +398,93 @@ class DatabricksWorkspaceService:
 
         return registry
 
+    def _excluded_workspace_ids(self) -> set[str]:
+        # Use the injected settings: reading the process-global settings here made the exclusion
+        # list ignore the configuration this service was built with.
+        raw = (self.settings.databricks_excluded_workspace_ids or "").strip()
+        return {part.strip() for part in raw.split(",") if part.strip()}
+
     def list_connections(self) -> list[DatabricksConnectionResponse]:
         """List all configured Databricks workspace connections."""
-        return [DatabricksConnectionResponse(**data) for data in self._workspaces.values()]
+        excluded = self._excluded_workspace_ids()
+        return [
+            DatabricksConnectionResponse(
+                **{
+                    **data,
+                    "has_stored_token": data["connection_id"] in self._pat_credentials
+                    or bool(data.get("has_stored_token")),
+                }
+            )
+            for data in self._workspaces.values()
+            if data.get("workspace_id") not in excluded
+        ]
 
     def get_connection(self, connection_id: str) -> DatabricksConnectionResponse | None:
         """Fetch connection metadata by connection_id or workspace_id."""
-        data = self._workspaces.get(connection_id)
+        data = self._resolve_raw_connection(connection_id)
         if not data:
-            for candidate in self._workspaces.values():
-                if candidate["workspace_id"] == connection_id:
-                    data = candidate
-                    break
-        return DatabricksConnectionResponse(**data) if data else None
+            return None
+        return DatabricksConnectionResponse(
+            **{
+                **data,
+                "has_stored_token": data["connection_id"] in self._pat_credentials
+                or bool(data.get("has_stored_token")),
+            }
+        )
 
     def _resolve_raw_connection(self, identifier: str) -> dict[str, Any] | None:
         """Resolve mutable connection dict by connection_id or workspace_id."""
+        excluded = self._excluded_workspace_ids()
         if identifier in self._workspaces:
-            return self._workspaces[identifier]
+            entry = self._workspaces[identifier]
+            return None if entry.get("workspace_id") in excluded else entry
         for candidate in self._workspaces.values():
             if candidate["workspace_id"] == identifier:
-                return candidate
+                return None if candidate.get("workspace_id") in excluded else candidate
         return None
+
+    def list_warehouses(self, connection_id: str) -> list[SqlWarehouseStatus]:
+        """Discover SQL warehouses strictly scoped to the specified workspace connection."""
+        raw = self._resolve_raw_connection(connection_id)
+        if not raw:
+            raise ValueError(f"Unknown Databricks connection '{connection_id}'.")
+        cloud = raw["cloud"].value if hasattr(raw["cloud"], "value") else str(raw["cloud"])
+        auth_type, pat_token = self._resolve_auth_args(raw)
+        client = self.auth_service.create_workspace_client(
+            host=raw["workspace_url"],
+            cloud=cloud,
+            profile=raw.get("profile_name"),
+            auth_type=auth_type,
+            environment=raw.get("environment"),
+            token=pat_token,
+        )
+        warehouses: list[SqlWarehouseStatus] = []
+        for wh in client.warehouses.list():
+            wid = str(getattr(wh, "id", "") or "")
+            if not wid:
+                continue
+            state_obj = getattr(wh, "state", None)
+            state_str = (
+                str(getattr(state_obj, "value", state_obj) or "UNKNOWN")
+                .rsplit(".", 1)[-1]
+                .upper()
+            )
+            warehouses.append(
+                SqlWarehouseStatus(
+                    warehouse_id=wid,
+                    name=str(getattr(wh, "name", wid) or wid),
+                    state=state_str,
+                    cluster_size=getattr(wh, "cluster_size", None),
+                    auto_stop_mins=getattr(wh, "auto_stop_mins", None),
+                    num_clusters=getattr(wh, "num_clusters", None),
+                    warehouse_type=str(getattr(getattr(wh, "warehouse_type", None), "value", getattr(wh, "warehouse_type", None)) or "") or None,
+                    enable_serverless_compute=getattr(wh, "enable_serverless_compute", None),
+                    jdbc_url=getattr(wh, "jdbc_url", None),
+                )
+            )
+        if warehouses and not raw.get("warehouse_id"):
+            raw["warehouse_id"] = warehouses[0].warehouse_id
+        return warehouses
 
     def _status_from_error_text(self, error_text: str) -> DatabricksConnectionStatus:
         """Map an error diagnostic string to exact DatabricksConnectionStatus."""
@@ -368,13 +510,27 @@ class DatabricksWorkspaceService:
                 tested_at=now,
             )
 
-        success, details, username = await asyncio.to_thread(
-            self.auth_service.test_connection,
-            host=conn["workspace_url"],
-            cloud=conn["cloud"].value,
-            profile=conn["profile_name"],
-            environment=conn.get("environment"),
-        )
+        auth_type, pat_token = self._resolve_auth_args(conn)
+        try:
+            success, details, username = await asyncio.wait_for(
+                asyncio.to_thread(
+                    self.auth_service.test_connection,
+                    host=conn["workspace_url"],
+                    cloud=conn["cloud"].value,
+                    profile=conn["profile_name"],
+                    auth_type=auth_type,
+                    environment=conn.get("environment"),
+                    token=pat_token,
+                ),
+                timeout=18.0,
+            )
+        except TimeoutError:
+            success = False
+            username = None
+            details = (
+                "Databricks workspace connection test timed out after 18 seconds. "
+                "Verify the workspace URL, network reachability, and credentials."
+            )
 
         conn["updated_at"] = now
         if success:
@@ -424,6 +580,7 @@ class DatabricksWorkspaceService:
         elif canonical_cid in self._discovery_cache:
             return self._discovery_cache[canonical_cid]
 
+        auth_type, pat_token = self._resolve_auth_args(conn)
         resp = await self.discovery_service.discover_workspace(
             connection_id=canonical_cid,
             host=conn["workspace_url"],
@@ -432,6 +589,8 @@ class DatabricksWorkspaceService:
             workspace_name=conn["workspace_name"],
             profile=conn["profile_name"],
             environment=conn.get("environment"),
+            auth_type=auth_type,
+            token=pat_token,
         )
 
         # Update connection state based on discovery outcome without masking auth/permission failures
@@ -589,12 +748,15 @@ class DatabricksWorkspaceService:
         if (job_id is not None and category == "job_runs") or (
             page_token and category in ("jobs", "job_runs")
         ):
+            auth_type, pat_token = self._resolve_auth_args(conn)
             client, err_text, raw_exc = await asyncio.to_thread(
                 self.discovery_service.init_client,
                 host=conn["workspace_url"],
                 cloud=conn["cloud"],
                 profile=conn["profile_name"],
+                auth_type=auth_type,
                 environment=ws_env,
+                token=pat_token,
             )
             if not client:
                 cat_err = self.discovery_service._build_error_category_result(
@@ -758,12 +920,15 @@ class DatabricksWorkspaceService:
         if not force_refresh and not catalog_name and canonical_cid in self._uc_cache:
             return self._uc_cache[canonical_cid]
 
+        auth_type, pat_token = self._resolve_auth_args(conn)
         client, err_text, raw_exc = await asyncio.to_thread(
             self.discovery_service.init_client,
             host=conn["workspace_url"],
             cloud=conn["cloud"],
             profile=conn["profile_name"],
+            auth_type=auth_type,
             environment=conn.get("environment"),
+            token=pat_token,
         )
         res = await asyncio.to_thread(
             self.discovery_service.discover_unity_catalog_hierarchy,
@@ -815,12 +980,15 @@ class DatabricksWorkspaceService:
             or None
         )
 
+        auth_type, pat_token = self._resolve_auth_args(conn)
         client, err_text, raw_exc = await asyncio.to_thread(
             self.discovery_service.init_client,
             host=conn["workspace_url"],
             cloud=conn["cloud"],
             profile=conn["profile_name"],
+            auth_type=auth_type,
             environment=conn.get("environment"),
+            token=pat_token,
         )
         res = await asyncio.to_thread(
             self.discovery_service.discover_system_tables_metadata,
@@ -865,12 +1033,15 @@ class DatabricksWorkspaceService:
                 error_message=f"Databricks connection '{connection_id}' was not found.",
             )
 
+        auth_type, pat_token = self._resolve_auth_args(conn)
         client, err_text, raw_exc = await asyncio.to_thread(
             self.discovery_service.init_client,
             host=conn["workspace_url"],
             cloud=conn["cloud"],
             profile=conn["profile_name"],
+            auth_type=auth_type,
             environment=conn.get("environment"),
+            token=pat_token,
         )
         return await asyncio.to_thread(
             self.discovery_service.discover_query_history,
@@ -1444,3 +1615,402 @@ class DatabricksWorkspaceService:
                 cloud=cloud_str,
                 job_id=job_id,
             )
+
+    # ------------------------------------------------------------------
+    # Method B (PAT) & Dynamic Connection Management
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _normalize_workspace_slug(workspace_id: str, workspace_name: str, cloud: str) -> str:
+        slug = re.sub(r"[^a-z0-9-]+", "-", workspace_id.strip().lower()).strip("-")
+        if not slug:
+            slug = re.sub(r"[^a-z0-9-]+", "-", workspace_name.strip().lower()).strip("-") or "workspace"
+        return f"databricks-{cloud}-{slug}"[:64]
+
+    def _list_warehouses_with_args(
+        self,
+        *,
+        host: str,
+        cloud: str,
+        profile: str | None,
+        auth_type: str | None,
+        environment: str | None,
+        token: str | None,
+    ) -> list[SqlWarehouseStatus]:
+        client = self.auth_service.create_workspace_client(
+            host=host,
+            cloud=cloud,
+            profile=profile,
+            auth_type=auth_type,
+            environment=environment,
+            token=token,
+        )
+        warehouses: list[SqlWarehouseStatus] = []
+        for wh in client.warehouses.list():
+            wid = str(getattr(wh, "id", "") or "")
+            if not wid:
+                continue
+            state_obj = getattr(wh, "state", None)
+            state_str = (
+                str(getattr(state_obj, "value", state_obj) or "UNKNOWN")
+                .rsplit(".", 1)[-1]
+                .upper()
+            )
+            warehouses.append(
+                SqlWarehouseStatus(
+                    warehouse_id=wid,
+                    name=str(getattr(wh, "name", wid) or wid),
+                    state=state_str,
+                    cluster_size=getattr(wh, "cluster_size", None),
+                    auto_stop_mins=getattr(wh, "auto_stop_mins", None),
+                    num_clusters=getattr(wh, "num_clusters", None),
+                    warehouse_type=str(
+                        getattr(
+                            getattr(wh, "warehouse_type", None),
+                            "value",
+                            getattr(wh, "warehouse_type", None),
+                        )
+                        or ""
+                    )
+                    or None,
+                    enable_serverless_compute=getattr(wh, "enable_serverless_compute", None),
+                    jdbc_url=getattr(wh, "jdbc_url", None),
+                )
+            )
+        return warehouses
+
+    async def sync_from_db(self, owner_tid: str, owner_oid: str) -> None:
+        """Load persisted Databricks connections & encrypted PATs from PostgreSQL."""
+        self._owner_key = f"{owner_tid}:{owner_oid}"
+        try:
+            session_factory = get_session_factory()
+            async with session_factory() as session:
+                stmt = select(CloudConnectionModel).where(
+                    CloudConnectionModel.owner_tid == owner_tid,
+                    CloudConnectionModel.owner_oid == owner_oid,
+                    CloudConnectionModel.provider == "databricks",
+                )
+                rows = (await session.execute(stmt)).scalars().all()
+                for row in rows:
+                    cfg = dict(row.integration_config or {})
+                    aad_connection_id = str(cfg.get("connection_id") or row.id)
+                    cid = str(cfg.get("connection_id") or row.credential_client_id or row.id)
+                    wid = str(row.scope_id)
+                    existing = self._resolve_raw_connection(cid) or self._resolve_raw_connection(wid)
+                    cloud_str = str(cfg.get("cloud") or "aws").lower()
+                    cloud_enum = (
+                        DatabricksCloud(cloud_str)
+                        if cloud_str in ("azure", "aws", "gcp")
+                        else DatabricksCloud.AWS
+                    )
+                    entry_cid = existing["connection_id"] if existing else cid
+                    stored_owner_key = f"{row.owner_tid}:{row.owner_oid}"
+                    if row.secret_ciphertext and row.secret_kid:
+                        self._pat_credentials[entry_cid] = {
+                            "ciphertext": row.secret_ciphertext,
+                            "kid": row.secret_kid,
+                            "owner_key": stored_owner_key,
+                            "aad_connection_id": aad_connection_id,
+                            "save_preference": "persistent",
+                        }
+                    if existing:
+                        existing["auth_method"] = row.auth_method
+                        if cfg.get("warehouse_id"):
+                            existing["warehouse_id"] = cfg["warehouse_id"]
+                        if row.auth_method == "pat":
+                            existing["profile_name"] = None
+                        elif cfg.get("profile_name") is not None:
+                            existing["profile_name"] = cfg.get("profile_name")
+                        existing["has_stored_token"] = bool(row.secret_ciphertext)
+                        existing["db_synced"] = True
+                        if row.last_validated_at and not existing.get("last_connected_at"):
+                            existing["last_connected_at"] = row.last_validated_at
+                        if (
+                            row.status == "connected"
+                            and existing.get("status") == DatabricksConnectionStatus.READY_TO_CONNECT
+                        ):
+                            existing["status"] = DatabricksConnectionStatus.CONNECTED
+                    else:
+                        new_entry: dict[str, Any] = {
+                            "connection_id": entry_cid,
+                            "workspace_id": wid,
+                            "workspace_name": row.name,
+                            "workspace_url": str(cfg.get("workspace_url") or "").rstrip("/"),
+                            "cloud": cloud_enum,
+                            "region": cfg.get("region"),
+                            "auth_method": row.auth_method,
+                            "profile_name": cfg.get("profile_name"),
+                            "warehouse_id": cfg.get("warehouse_id"),
+                            "environment": cfg.get("environment") or "development",
+                            "status": DatabricksConnectionStatus.READY_TO_CONNECT,
+                            "last_connected_at": row.last_validated_at,
+                            "last_error": None,
+                            "has_stored_token": bool(row.secret_ciphertext),
+                            "created_at": row.created_at,
+                            "updated_at": row.updated_at,
+                        }
+                        self._shared_workspaces[entry_cid] = new_entry
+                        self._workspaces[entry_cid] = new_entry
+        except Exception as exc:
+            logger.debug("databricks_db_sync_skipped", error=str(exc))
+
+    async def _persist_connection_to_db(
+        self,
+        conn: dict[str, Any],
+        owner_tid: str,
+        owner_oid: str,
+        ciphertext: bytes | None,
+        kid: str | None,
+    ) -> None:
+        """Upsert Databricks connection & optional encrypted PAT into cloud_connections."""
+        try:
+            session_factory = get_session_factory()
+            async with session_factory() as session:
+                stmt = select(CloudConnectionModel).where(
+                    CloudConnectionModel.owner_tid == owner_tid,
+                    CloudConnectionModel.owner_oid == owner_oid,
+                    CloudConnectionModel.provider == "databricks",
+                    CloudConnectionModel.scope_id == str(conn["workspace_id"]),
+                )
+                row = (await session.execute(stmt)).scalars().first()
+                cloud_val = (
+                    conn["cloud"].value if hasattr(conn["cloud"], "value") else str(conn["cloud"])
+                )
+                cfg = {
+                    "connection_id": conn["connection_id"],
+                    "workspace_url": conn["workspace_url"],
+                    "cloud": cloud_val,
+                    "warehouse_id": conn.get("warehouse_id"),
+                    "profile_name": conn.get("profile_name"),
+                    "environment": conn.get("environment"),
+                    "region": conn.get("region"),
+                }
+                if row is None:
+                    row = CloudConnectionModel(
+                        owner_tid=owner_tid,
+                        owner_oid=owner_oid,
+                        provider="databricks",
+                        auth_method=str(conn["auth_method"]),
+                        name=str(conn["workspace_name"]),
+                        scope_id=str(conn["workspace_id"]),
+                        credential_client_id=str(conn["connection_id"])[:64],
+                        secret_ciphertext=ciphertext,
+                        secret_kid=kid,
+                        integration_config=cfg,
+                        status=str(conn["status"].value if hasattr(conn["status"], "value") else conn["status"]).lower(),
+                        last_validated_at=conn.get("last_connected_at"),
+                    )
+                    session.add(row)
+                else:
+                    row.auth_method = str(conn["auth_method"])
+                    row.name = str(conn["workspace_name"])
+                    row.integration_config = cfg
+                    row.status = str(
+                        conn["status"].value if hasattr(conn["status"], "value") else conn["status"]
+                    ).lower()
+                    row.last_validated_at = conn.get("last_connected_at")
+                    if ciphertext is not None and kid is not None:
+                        row.secret_ciphertext = ciphertext
+                        row.secret_kid = kid
+                    elif conn["auth_method"] != "pat":
+                        row.secret_ciphertext = None
+                        row.secret_kid = None
+                await session.commit()
+        except Exception as exc:
+            logger.warning("databricks_connection_db_persist_failed", error=str(exc))
+
+    async def test_connection_payload(
+        self, req: DatabricksConnectionTestRequest, owner_key: str
+    ) -> DatabricksConnectionTestResponse:
+        """Test CLI OAuth or PAT credentials without persisting or starting billable compute."""
+        now = datetime.now(UTC)
+        host_clean = req.workspace_url.strip().rstrip("/")
+        cloud_str = req.cloud.value
+        auth_type: str | None = "pat" if req.auth_method == "pat" else None
+        token_val: str | None = None
+        if req.auth_method == "pat":
+            if req.pat_token is not None and req.pat_token.get_secret_value().strip():
+                token_val = req.pat_token.get_secret_value().strip()
+            elif req.connection_id:
+                if not self._resolve_raw_connection(req.connection_id):
+                    await self.sync_from_db()
+                existing = self._resolve_raw_connection(req.connection_id)
+                if existing:
+                    token_val = self._decrypt_pat(
+                        existing["connection_id"], caller_owner_key=owner_key
+                    )
+
+        try:
+            success, details, username = await asyncio.wait_for(
+                asyncio.to_thread(
+                    self.auth_service.test_connection,
+                    host=host_clean,
+                    cloud=cloud_str,
+                    profile=req.profile_name,
+                    auth_type=auth_type,
+                    environment=req.environment,
+                    token=token_val,
+                ),
+                timeout=18.0,
+            )
+        except TimeoutError:
+            success = False
+            username = None
+            details = (
+                "Databricks workspace connection test timed out after 18 seconds. "
+                "Verify the workspace URL, network reachability, and PAT."
+            )
+
+        # Keep connection testing strictly focused on fast authentication/reachability;
+        # SQL warehouse discovery runs separately after connection save or explicit discovery.
+        warehouses: list[SqlWarehouseStatus] = []
+
+        conn_status = (
+            DatabricksConnectionStatus.CONNECTED
+            if success
+            else self._status_from_error_text(details)
+        )
+        return DatabricksConnectionTestResponse(
+            connection_id=req.connection_id or "preview",
+            workspace_id=req.workspace_id or "pending",
+            workspace_url=host_clean,
+            success=success,
+            status=conn_status,
+            current_user=username,
+            details=details,
+            tested_at=now,
+            auth_method=req.auth_method,
+            warehouses=warehouses,
+        )
+
+    async def save_connection_payload(
+        self,
+        req: DatabricksConnectionUpsertRequest,
+        owner_tid: str,
+        owner_oid: str,
+        owner_key: str,
+    ) -> DatabricksConnectionResponse:
+        """Create or update a Databricks workspace connection with encrypted PAT storage."""
+        now = datetime.now(UTC)
+        host_clean = req.workspace_url.strip().rstrip("/")
+        cloud_str = req.cloud.value
+        existing = (
+            self._resolve_raw_connection(req.connection_id) if req.connection_id else None
+        ) or self._resolve_raw_connection(req.workspace_id)
+        cid = (
+            existing["connection_id"]
+            if existing
+            else (
+                req.connection_id.strip()
+                if req.connection_id
+                else self._normalize_workspace_slug(req.workspace_id, req.workspace_name, cloud_str)
+            )
+        )
+
+        ciphertext: bytes | None = None
+        kid: str | None = None
+        if req.auth_method == "pat":
+            raw_tok = req.pat_token.get_secret_value().strip() if req.pat_token else ""
+            if raw_tok:
+                ciphertext, kid = self._encrypt_pat(cid, owner_key, raw_tok, req.save_preference)
+            elif (
+                cid in self._pat_credentials
+                and self._pat_credentials[cid].get("owner_key") == owner_key
+            ):
+                ciphertext = self._pat_credentials[cid]["ciphertext"]
+                kid = self._pat_credentials[cid]["kid"]
+            else:
+                raise ValueError(
+                    "Personal Access Token (PAT) is required when auth_method='pat'."
+                )
+        else:
+            self._pat_credentials.pop(cid, None)
+
+        if existing:
+            existing["workspace_name"] = req.workspace_name.strip()
+            existing["workspace_url"] = host_clean
+            existing["cloud"] = req.cloud
+            existing["auth_method"] = req.auth_method
+            existing["profile_name"] = req.profile_name if req.auth_method == "databricks-cli" else None
+            if req.warehouse_id is not None:
+                existing["warehouse_id"] = req.warehouse_id.strip() or None
+            if req.environment is not None:
+                existing["environment"] = req.environment
+            existing["has_stored_token"] = cid in self._pat_credentials
+            existing["updated_at"] = now
+            target = existing
+        else:
+            target = {
+                "connection_id": cid,
+                "workspace_id": req.workspace_id.strip(),
+                "workspace_name": req.workspace_name.strip(),
+                "workspace_url": host_clean,
+                "cloud": req.cloud,
+                "region": None,
+                "auth_method": req.auth_method,
+                "profile_name": req.profile_name if req.auth_method == "databricks-cli" else None,
+                "warehouse_id": (req.warehouse_id or "").strip() or None,
+                "environment": req.environment or "development",
+                "status": DatabricksConnectionStatus.READY_TO_CONNECT,
+                "last_connected_at": None,
+                "last_error": None,
+                "has_stored_token": cid in self._pat_credentials,
+                "created_at": now,
+                "updated_at": now,
+            }
+            self._shared_workspaces[cid] = target
+            self._workspaces[cid] = target
+
+        self._discovery_cache.pop(cid, None)
+        if req.save_preference == "persistent":
+            await self._persist_connection_to_db(target, owner_tid, owner_oid, ciphertext, kid)
+
+        return DatabricksConnectionResponse(**target)
+
+    async def update_connection_credentials(
+        self,
+        connection_id: str,
+        req: DatabricksCredentialUpdateRequest,
+        owner_tid: str,
+        owner_oid: str,
+        owner_key: str,
+    ) -> DatabricksConnectionResponse:
+        """Replace PAT or switch auth method while preserving connection_id & historical data."""
+        conn = self._resolve_raw_connection(connection_id)
+        if not conn:
+            raise LookupError(f"Databricks connection '{connection_id}' was not found.")
+        cid = conn["connection_id"]
+        now = datetime.now(UTC)
+
+        ciphertext: bytes | None = None
+        kid: str | None = None
+        if req.auth_method == "pat":
+            raw_tok = req.pat_token.get_secret_value().strip() if req.pat_token else ""
+            if raw_tok:
+                ciphertext, kid = self._encrypt_pat(cid, owner_key, raw_tok, req.save_preference)
+            elif (
+                cid in self._pat_credentials
+                and self._pat_credentials[cid].get("owner_key") == owner_key
+            ):
+                ciphertext = self._pat_credentials[cid]["ciphertext"]
+                kid = self._pat_credentials[cid]["kid"]
+            else:
+                raise ValueError("A new Personal Access Token (PAT) must be provided.")
+            conn["profile_name"] = None
+        else:
+            self._pat_credentials.pop(cid, None)
+            if req.profile_name is not None:
+                conn["profile_name"] = req.profile_name.strip() or None
+
+        conn["auth_method"] = req.auth_method
+        if req.warehouse_id is not None:
+            conn["warehouse_id"] = req.warehouse_id.strip() or None
+        conn["has_stored_token"] = cid in self._pat_credentials
+        conn["last_error"] = None
+        conn["updated_at"] = now
+        self._discovery_cache.pop(cid, None)
+
+        if req.save_preference == "persistent":
+            await self._persist_connection_to_db(conn, owner_tid, owner_oid, ciphertext, kid)
+
+        return DatabricksConnectionResponse(**conn)

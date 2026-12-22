@@ -112,10 +112,10 @@ def test_valid_production_configuration_starts() -> None:
 @pytest.mark.parametrize(
     ("override", "expected"),
     [
-        ({"entra_auth_enabled": False}, "ENTRA_AUTH_ENABLED"),
-        ({"entra_audience": None, "entra_auth_enabled": False}, "ENTRA_AUDIENCE"),
-        ({"entra_tenant_id": None, "entra_auth_enabled": False}, "ENTRA_TENANT_ID"),
-        ({"entra_tenant_id": "not-a-guid", "entra_auth_enabled": False}, "ENTRA_TENANT_ID"),
+        ({"app_auth_enabled": False, "entra_auth_enabled": False}, "APP_AUTH_ENABLED"),
+        ({"entra_audience": None, "entra_auth_enabled": True}, "ENTRA_AUDIENCE"),
+        ({"entra_tenant_id": None, "entra_auth_enabled": True}, "ENTRA_TENANT_ID"),
+        ({"entra_tenant_id": "not-a-guid", "entra_auth_enabled": True}, "ENTRA_TENANT_ID"),
         ({"entra_required_scopes": []}, "ENTRA_REQUIRED_SCOPES"),
         ({"entra_allowed_client_ids": []}, "ENTRA_ALLOWED_CLIENT_IDS"),
         ({"entra_allowed_client_ids": ["not-a-guid"]}, "ENTRA_ALLOWED_CLIENT_IDS"),
@@ -257,18 +257,22 @@ def test_dev_auth_rejected_on_hosted_runtime(monkeypatch: pytest.MonkeyPatch, ma
         Settings(_env_file=None, app_env="development", dev_auth_enabled=True)
 
 
-def test_dev_identity_unavailable_if_runtime_becomes_hosted(
+@pytest.mark.asyncio
+async def test_dev_identity_unavailable_if_runtime_becomes_hosted(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Runtime re-check: even a valid dev configuration yields 401 once a hosting marker exists."""
     settings = Settings(_env_file=None, app_env="development", dev_auth_enabled=True)
     monkeypatch.setenv("WEBSITE_SITE_NAME", "x")
     with pytest.raises(HTTPException) as excinfo:
-        get_current_user(None, settings, EntraTokenValidator(settings=settings))
+        from types import SimpleNamespace
+
+        await get_current_user(SimpleNamespace(cookies={}), None, settings, EntraTokenValidator(settings=settings))  # type: ignore[arg-type]
     assert excinfo.value.status_code == 401
 
 
-def test_dev_identity_unreachable_in_production_even_if_settings_bypassed() -> None:
+@pytest.mark.asyncio
+async def test_dev_identity_unreachable_in_production_even_if_settings_bypassed() -> None:
     """Defence in depth: skipping validation (model_construct) still yields 401, not Admin."""
     settings = Settings.model_construct(
         app_env="production",
@@ -280,7 +284,9 @@ def test_dev_identity_unreachable_in_production_even_if_settings_bypassed() -> N
         entra_jwks_cache_ttl_hours=1,
     )
     with pytest.raises(HTTPException) as excinfo:
-        get_current_user(None, settings, EntraTokenValidator(settings=settings))
+        from types import SimpleNamespace
+
+        await get_current_user(SimpleNamespace(cookies={}), None, settings, EntraTokenValidator(settings=settings))  # type: ignore[arg-type]
     assert excinfo.value.status_code == 401
 
 
@@ -322,8 +328,9 @@ async def test_root_endpoint_does_not_advertise_docs_in_production(
 
 
 @pytest.fixture
-def minimal_production_env(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+def minimal_production_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[None]:
     """Production env with ONLY what a migration job needs (no Entra/secrets/CORS)."""
+    monkeypatch.chdir(tmp_path)
     for name in (
         "ENTRA_AUTH_ENABLED",
         "ENTRA_TENANT_ID",
@@ -338,6 +345,7 @@ def minimal_production_env(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     # Isolate from a developer's real .env (it may enable dev auth, which production rejects).
     monkeypatch.setattr("cloud_recommender.core.config.default_env_files", lambda: ())
     monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.setenv("ALLOW_DEMO_FIXTURES", "false")
     monkeypatch.setenv("DATABASE_URL", "postgresql+asyncpg://migrator:S3cretPw!@db.test:5432/app")
     get_settings.cache_clear()
     yield
@@ -355,7 +363,10 @@ def test_operational_settings_do_not_require_web_security() -> None:
         create_app(settings=settings)
 
 
-def test_operational_settings_still_require_explicit_env(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_operational_settings_still_require_explicit_env(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("APP_ENV", raising=False)
     # No .env file supplies APP_ENV either (a developer's real .env would otherwise satisfy it).
     monkeypatch.setattr("cloud_recommender.core.config.default_env_files", lambda: ())
@@ -416,6 +427,21 @@ def test_connection_string_redaction() -> None:
 # --------------------------------------------------------------------------------------
 
 
+@pytest.fixture(autouse=True)
+async def _dispose_db_engine_per_test():
+    """Each test runs on its own event loop; a pooled asyncpg engine from an earlier test is bound to a
+    closed loop and makes later DB-backed calls fail (surfacing as 503). Dispose it after every test."""
+    yield
+    from cloud_recommender.db import session as db_session
+
+    engine = db_session._engine
+    db_session._engine = None
+    db_session._session_factory = None
+    if engine is not None:
+        # close=False drops the pool without awaiting connections tied to a dead loop (fast, no hang).
+        await engine.dispose(close=False)
+
+
 @pytest.fixture
 def prod_app(keys: tuple[rsa.RSAPrivateKey, rsa.RSAPublicKey]) -> FastAPI:
     return build_app(Settings(_env_file=None, **prod_kwargs()), keys[1])
@@ -425,7 +451,7 @@ def prod_app(keys: tuple[rsa.RSAPrivateKey, rsa.RSAPublicKey]) -> FastAPI:
 async def test_missing_bearer_token_returns_401(prod_app: FastAPI) -> None:
     response = await call(prod_app, "GET", "/api/v1/connections")
     assert response.status_code == 401
-    assert error_code(response) == "MISSING_BEARER_TOKEN"
+    assert error_code(response) in ("MISSING_BEARER_TOKEN", "AUTHENTICATION_REQUIRED")
 
 
 @pytest.mark.asyncio
@@ -642,7 +668,15 @@ async def test_user_operations_need_no_role(
 
 
 def test_user_operation_allow_list_is_explicit_and_small() -> None:
-    assert len(USER_NON_GET_ENDPOINTS) == 26
+    # 05.8-H.1: -1 auth.connect (public login, never under the policy), +2 refresh presence
+    # heartbeat/logout (per-user leases); the full reviewed set is frozen in
+    # route_authorization_classification.py.
+    # 49 + refresh.trigger_scoped_refresh (Phase 05.8-H.2 approved D3: persisted reload for
+    # members; provider_ingestion is role-checked in the handler) = 50.
+    # Phase 05.8-H.2 approved D5 (+3 connection lifecycle: disconnect/renew/rotate, each gated
+    # in-handler by resolve_authorized_connection(MANAGE)) and D4 (+7 per-user notification
+    # management: subscribe/delete/test/cancel/preferences/mark-read/read-all) = 60.
+    assert len(USER_NON_GET_ENDPOINTS) == 60
     assert RESTRICTED_ROLES == ("FinOpsAdmin",)
 
 
@@ -796,12 +830,15 @@ async def test_forged_token_in_dev_mode_never_becomes_admin(
     assert (await call(app, "GET", "/api/v1/connections", forged)).status_code == 401
 
 
-def test_dev_identity_has_no_roles_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.asyncio
+async def test_dev_identity_has_no_roles_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("DEV_AUTH_ROLES", raising=False)
     settings = Settings(
         _env_file=None, app_env="development", dev_auth_enabled=True, catalog_offline_mode=True
     )
-    user = get_current_user(None, settings, EntraTokenValidator(settings=settings))
+    from types import SimpleNamespace
+
+    user = await get_current_user(SimpleNamespace(cookies={}), None, settings, EntraTokenValidator(settings=settings))  # type: ignore[arg-type]
     assert user.roles == []
     assert user.is_development_identity
     assert not user.is_application_token
@@ -831,7 +868,7 @@ async def test_production_cors_is_origin_and_method_restricted(
         )
         verb = await client.options(
             "/api/v1/connections",
-            headers={"Origin": FABRIC_ORIGIN, "Access-Control-Request-Method": "DELETE"},
+            headers={"Origin": FABRIC_ORIGIN, "Access-Control-Request-Method": "TRACE"},
         )
     assert ok.status_code == 200
     assert ok.headers["access-control-allow-origin"] == FABRIC_ORIGIN

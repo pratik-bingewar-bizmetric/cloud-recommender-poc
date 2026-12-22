@@ -28,6 +28,8 @@ import {
   periodSuffix,
 } from "@/lib/financials";
 import { FinancialKpiDrawer } from "@/components/FinancialKpiDrawer";
+import { RefreshButton } from "@/components/shared/RefreshControls";
+import { useRefreshManager } from "@/lib/refreshCoordinator";
 
 interface DashboardViewProps {
   onNavigate: (view: "architect" | "inventory" | "monitoring" | "compare") => void;
@@ -51,6 +53,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const [isDrawerOpen, setIsDrawerOpen] = useState<boolean>(false);
   const [drawerKpiType, setDrawerKpiType] = useState<FinancialKpiType>("spend");
   const [selectedFindingId, setSelectedFindingId] = useState<string | null>(null);
+
+  const dashboardRefresh = useRefreshManager({
+    scopeKey: "dashboard:executive",
+    provider: connectedScope?.provider || null,
+    connectionId: connectedScope?.id || null,
+    dataSources: ["cost_billing", "optimization_evaluation"],
+    triggerType: "MANUAL_PAGE",
+  });
 
   // Canonical Financial Summary
   // null when there is no live source: the Dashboard never falls back to reference figures.
@@ -128,8 +138,18 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </p>
         </div>
 
-        {/* Controls: Time range & Currency */}
-        <div className="flex items-center gap-2 self-start sm:self-auto">
+        {/* Controls: Time range & Refresh */}
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <RefreshButton
+            onClick={dashboardRefresh.refreshNow}
+            isRefreshing={dashboardRefresh.isRefreshing}
+            label="Refresh"
+            lastUpdatedAt={dashboardRefresh.lastUpdatedAt}
+            nextScheduledAt={dashboardRefresh.nextScheduledAt}
+            autoRefreshEnabled={dashboardRefresh.autoRefreshEnabled}
+            error={dashboardRefresh.error}
+            testId="dashboard-refresh-btn"
+          />
           {/* Time range toggle */}
           <div className="flex items-center p-0.5 bg-slate-100 rounded-lg border border-slate-200 text-xs">
             {(["7d", "30d", "90d"] as const).map((range) => (

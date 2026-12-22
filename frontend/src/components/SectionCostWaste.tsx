@@ -10,6 +10,8 @@ import {
 } from "@/types";
 import { FinancialKpiDrawer } from "@/components/FinancialKpiDrawer";
 import { AzureHistoricalBillingPanel } from "@/components/AzureHistoricalBillingPanel";
+import { RefreshButton } from "@/components/shared/RefreshControls";
+import { useRefreshManager } from "@/lib/refreshCoordinator";
 import {
   buildCanonicalFinancialSummary,
   financialUnavailableReason,
@@ -27,7 +29,6 @@ import {
   ShieldAlert,
   ArrowRight,
   X,
-  RefreshCw,
   DollarSign,
   Layers,
   ChevronRight,
@@ -175,6 +176,14 @@ export const SectionCostWaste: React.FC<SectionCostWasteProps> = ({
       : `# Review resource in Azure Portal before manual modification`;
   };
 
+  const costWasteRefresh = useRefreshManager({
+    scopeKey: "monitoring:cost_waste",
+    provider: provider || null,
+    dataSources: ["cost_billing", "optimization_evaluation"],
+    triggerType: "MANUAL_TAB",
+    onRefresh: onRefresh,
+  });
+
   return (
     <div className="space-y-6">
       {provider === "azure" && (
@@ -212,15 +221,16 @@ export const SectionCostWaste: React.FC<SectionCostWasteProps> = ({
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={onRefresh}
-          disabled={isLoading}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 disabled:opacity-50 transition shadow-2xs self-start sm:self-auto"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? "animate-spin" : ""}`} />
-          <span>{isLoading ? "Analyzing..." : "Re-evaluate Scope"}</span>
-        </button>
+        <RefreshButton
+          onClick={costWasteRefresh.refreshNow}
+          isRefreshing={isLoading || costWasteRefresh.isRefreshing}
+          label={isLoading ? "Analyzing..." : "Re-evaluate Scope"}
+          lastUpdatedAt={costWasteRefresh.lastUpdatedAt}
+          nextScheduledAt={costWasteRefresh.nextScheduledAt}
+          autoRefreshEnabled={costWasteRefresh.autoRefreshEnabled}
+          error={costWasteRefresh.error}
+          testId="cost-waste-refresh-btn"
+        />
       </div>
 
       {financialNotice && !isLoading && (

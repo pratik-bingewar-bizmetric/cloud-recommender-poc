@@ -135,7 +135,7 @@ def test_d5_app_filter_uses_app_id_only() -> None:
 def _analytics(svc: BillingIngestionService) -> FinOpsAnalyticsService:
     analytics = FinOpsAnalyticsService.__new__(FinOpsAnalyticsService)
     analytics._billing_service = svc  # type: ignore[attr-defined]
-    analytics.validate_scope = lambda _w: ["all"]  # type: ignore[method-assign,assignment]
+    analytics.validate_scope = lambda _w, **_kw: ["all"]  # type: ignore[method-assign,assignment]
     return analytics
 
 

@@ -1,6 +1,8 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
+import { RefreshButton } from "@/components/shared/RefreshControls";
+import { useRefreshManager } from "@/lib/refreshCoordinator";
 import {
   DatabricksConnection,
   DatabricksConnectionHealth,
@@ -39,6 +41,7 @@ import {
 import { DatabricksAiOptimizationSection } from "@/components/DatabricksAiOptimizationSection";
 import { DatabricksOptimizationRoadmapSection } from "@/components/DatabricksOptimizationRoadmapSection";
 import { DatabricksJobDetailsModal } from "@/components/DatabricksJobDetailsModal";
+import { DatabricksConnectionModal } from "@/components/DatabricksConnectionModal";
 import { dateInputToMs } from "@/lib/finopsProvenance";
 import type { ConnectionView } from "@/lib/connectionState";
 import { formatUpdatedAt } from "@/lib/refreshScheduler";
@@ -74,6 +77,8 @@ import {
   X,
   Lock,
   Coins,
+  KeyRound,
+  Plus,
 } from "lucide-react";
 
 interface DatabricksWorkspaceDetailViewProps {
@@ -111,7 +116,19 @@ export const DatabricksWorkspaceDetailView: React.FC<DatabricksWorkspaceDetailVi
   onFocusScope,
 }) => {
   const [currentTab, setCurrentTab] = useState<DatabricksModuleId>(activeModuleId);
+
+  const dbxRefresh = useRefreshManager({
+    scopeKey: `databricks-workspace:${currentTab}`,
+    provider: "databricks",
+    connectionId: connection?.connection_id || null,
+    workspaceId: connection?.workspace_id || null,
+    dataSources: ["resource_inventory", "workspace_discovery", "cost_billing"],
+    triggerType: "MANUAL_PAGE",
+    onRefresh: onRefresh,
+  });
   const [filterQuery, setFilterQuery] = useState<string>("");
+  const [connModalOpen, setConnModalOpen] = useState<boolean>(false);
+  const [connModalMode, setConnModalMode] = useState<"create" | "edit">("edit");
 
   // Resource Detail Slide-Over Drawer
   const [drawerResource, setDrawerResource] = useState<DiscoveredResourceItem | null>(null);
@@ -203,8 +220,15 @@ export const DatabricksWorkspaceDetailView: React.FC<DatabricksWorkspaceDetailVi
     }
   };
 
+  // Prevent infinite zero-delay retry loops when a tab endpoint fails.
+  const attemptedTabsRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    attemptedTabsRef.current.clear();
+  }, [connection.connection_id]);
+
   // Fetch System Tables when tab opens
   const loadSystemTables = useCallback(async () => {
+    attemptedTabsRef.current.add("system_tables");
     setIsLoadingSystemTables(true);
     try {
       const data = await getFinOpsSystemTables(connection.connection_id, connection.workspace_id);
@@ -217,7 +241,12 @@ export const DatabricksWorkspaceDetailView: React.FC<DatabricksWorkspaceDetailVi
   }, [connection.connection_id, connection.workspace_id]);
 
   useEffect(() => {
-    if (currentTab === "system_tables" && !systemTablesData && !isLoadingSystemTables) {
+    if (
+      currentTab === "system_tables" &&
+      !systemTablesData &&
+      !isLoadingSystemTables &&
+      !attemptedTabsRef.current.has("system_tables")
+    ) {
       loadSystemTables();
     }
   }, [currentTab, systemTablesData, isLoadingSystemTables, loadSystemTables]);
@@ -279,13 +308,20 @@ export const DatabricksWorkspaceDetailView: React.FC<DatabricksWorkspaceDetailVi
   }, [connection.connection_id]);
 
   useEffect(() => {
-    if (currentTab === "jobs" && !jobIntelligenceData && !isLoadingJobIntelligence) {
+    if (
+      currentTab === "jobs" &&
+      !jobIntelligenceData &&
+      !isLoadingJobIntelligence &&
+      !attemptedTabsRef.current.has("jobs")
+    ) {
+      attemptedTabsRef.current.add("jobs");
       loadJobIntelligence();
     }
   }, [currentTab, jobIntelligenceData, isLoadingJobIntelligence, loadJobIntelligence]);
 
   // Fetch persisted Source Code Intelligence (GET never triggers live crawl)
   const loadSourceIntelligence = useCallback(async () => {
+    attemptedTabsRef.current.add("source_code");
     setIsLoadingSourceIntelligence(true);
     try {
       const data = await getDatabricksSourceIntelligence(connection.connection_id);
@@ -311,7 +347,12 @@ export const DatabricksWorkspaceDetailView: React.FC<DatabricksWorkspaceDetailVi
   }, [connection.connection_id]);
 
   useEffect(() => {
-    if (currentTab === "source_code" && !sourceIntelligenceData && !isLoadingSourceIntelligence) {
+    if (
+      currentTab === "source_code" &&
+      !sourceIntelligenceData &&
+      !isLoadingSourceIntelligence &&
+      !attemptedTabsRef.current.has("source_code")
+    ) {
       loadSourceIntelligence();
     }
   }, [currentTab, sourceIntelligenceData, isLoadingSourceIntelligence, loadSourceIntelligence]);
@@ -422,16 +463,40 @@ export const DatabricksWorkspaceDetailView: React.FC<DatabricksWorkspaceDetailVi
   }, [connection.connection_id]);
 
   useEffect(() => {
-    if (currentTab === "compute_performance" && !computePerformanceData && !isLoadingComputePerformance) {
+    if (
+      currentTab === "compute_performance" &&
+      !computePerformanceData &&
+      !isLoadingComputePerformance &&
+      !attemptedTabsRef.current.has("compute_performance")
+    ) {
+      attemptedTabsRef.current.add("compute_performance");
       loadComputePerformance();
     }
-    if (currentTab === "cost_analysis" && !costAnalysisData && !isLoadingCostAnalysis) {
+    if (
+      currentTab === "cost_analysis" &&
+      !costAnalysisData &&
+      !isLoadingCostAnalysis &&
+      !attemptedTabsRef.current.has("cost_analysis")
+    ) {
+      attemptedTabsRef.current.add("cost_analysis");
       loadCostAnalysis();
     }
-    if (currentTab === "ai_optimization" && !optimizationData && !isLoadingOptimization) {
+    if (
+      currentTab === "ai_optimization" &&
+      !optimizationData &&
+      !isLoadingOptimization &&
+      !attemptedTabsRef.current.has("ai_optimization")
+    ) {
+      attemptedTabsRef.current.add("ai_optimization");
       loadOptimization();
     }
-    if (currentTab === "optimization_roadmap" && !roadmapData && !isLoadingRoadmap) {
+    if (
+      currentTab === "optimization_roadmap" &&
+      !roadmapData &&
+      !isLoadingRoadmap &&
+      !attemptedTabsRef.current.has("optimization_roadmap")
+    ) {
+      attemptedTabsRef.current.add("optimization_roadmap");
       loadOptimizationRoadmap();
     }
   }, [
@@ -664,6 +729,12 @@ export const DatabricksWorkspaceDetailView: React.FC<DatabricksWorkspaceDetailVi
                 >
                   {statusBadgeInfo.label}
                 </span>
+                <span
+                  className="px-2 py-0.5 rounded-full text-[10px] font-semibold border bg-indigo-50 text-indigo-700 border-indigo-200"
+                  title={`Authentication method: ${connection.auth_method}`}
+                >
+                  {connection.auth_method === "pat" ? "PAT" : "CLI OAuth"}
+                </span>
                 {view?.stale && (
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold border bg-amber-50 text-amber-800 border-amber-300" title="The latest refresh failed; showing the last successful data">
                     Stale
@@ -730,15 +801,56 @@ export const DatabricksWorkspaceDetailView: React.FC<DatabricksWorkspaceDetailVi
               </select>
             )}
             <button
-              onClick={onRefresh}
-              disabled={isLoading}
-              className="px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition disabled:opacity-50"
+              type="button"
+              onClick={() => {
+                setConnModalMode("edit");
+                setConnModalOpen(true);
+              }}
+              className="px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? "animate-spin text-brand-600" : ""}`} />
-              <span>{isLoading ? "Discovering..." : "Refresh Discovery"}</span>
+              <KeyRound className="w-3.5 h-3.5 text-indigo-600" />
+              <span>Edit Credentials</span>
             </button>
+            <button
+              type="button"
+              onClick={() => {
+                setConnModalMode("create");
+                setConnModalOpen(true);
+              }}
+              className="px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition"
+            >
+              <Plus className="w-3.5 h-3.5 text-blue-600" />
+              <span>Add Workspace</span>
+            </button>
+            <RefreshButton
+              onClick={dbxRefresh.refreshNow}
+              isRefreshing={isLoading || dbxRefresh.isRefreshing}
+              label={isLoading ? "Discovering..." : "Refresh Discovery"}
+              lastUpdatedAt={dbxRefresh.lastUpdatedAt}
+              nextScheduledAt={dbxRefresh.nextScheduledAt}
+              autoRefreshEnabled={dbxRefresh.autoRefreshEnabled}
+              error={dbxRefresh.error}
+              testId="databricks-workspace-refresh-btn"
+            />
           </div>
         </div>
+        <DatabricksConnectionModal
+          isOpen={connModalOpen}
+          mode={connModalMode}
+          existingConnection={connection}
+          onClose={() => setConnModalOpen(false)}
+          onSaved={(saved) => {
+            if (connModalMode === "create" && onSelectScope && activeScope) {
+              onSelectScope({
+                ...activeScope,
+                workspace_id: saved.workspace_id,
+                workspace_name: saved.workspace_name,
+                workspace_url: saved.workspace_url,
+              });
+            }
+            onRefresh();
+          }}
+        />
         {isAuthOrConnectionFailed && (
           <div className="mt-4 p-3 rounded-lg border border-rose-200 bg-rose-50/70 text-xs text-rose-900 flex items-start gap-2.5">
             <ShieldAlert className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />

@@ -1,0 +1,144 @@
+{
+  "plan": "../docs/evidence/05_8h2/migration/plan_strict.json",
+  "plan_sha256": "145493376a6947225d604d882b74fc80d4f9fbd6f8c99c8ae2d60c8614bb6c7a",
+  "summary": {
+    "workspaces": {
+      "2250283018608626": {
+        "status": "ambiguous",
+        "tenant": null
+      },
+      "642006393507276": {
+        "status": "mapped",
+        "tenant": "bizmetric"
+      }
+    },
+    "tables": {
+      "billing_price_records": {
+        "default_rows": 680,
+        "moves": {
+          "bizmetric": 31
+        },
+        "retained": {
+          "ambiguous:aws": 649
+        }
+      },
+      "billing_usage_records": {
+        "default_rows": 80475,
+        "moves": {
+          "bizmetric": 46968
+        },
+        "retained": {
+          "ambiguous:2250283018608626": 33507
+        }
+      },
+      "databricks_ai_invocation_records": {
+        "default_rows": 7,
+        "moves": {
+          "bizmetric": 7
+        },
+        "retained": {}
+      },
+      "databricks_complexity_assessments": {
+        "default_rows": 9,
+        "moves": {
+          "bizmetric": 9
+        },
+        "retained": {}
+      },
+      "databricks_compute_snapshots": {
+        "default_rows": 21,
+        "moves": {
+          "bizmetric": 21
+        },
+        "retained": {}
+      },
+      "databricks_compute_utilization": {
+        "default_rows": 9,
+        "moves": {
+          "bizmetric": 9
+        },
+        "retained": {}
+      },
+      "databricks_ingestion_checkpoints": {
+        "default_rows": 3,
+        "moves": {
+          "bizmetric": 3
+        },
+        "retained": {}
+      },
+      "databricks_job_runs": {
+        "default_rows": 52,
+        "moves": {
+          "bizmetric": 52
+        },
+        "retained": {}
+      },
+      "databricks_job_snapshots": {
+        "default_rows": 10,
+        "moves": {
+          "bizmetric": 10
+        },
+        "retained": {}
+      },
+      "databricks_job_tasks": {
+        "default_rows": 20,
+        "moves": {
+          "bizmetric": 20
+        },
+        "retained": {}
+      },
+      "databricks_optimization_recommendations": {
+        "default_rows": 18,
+        "moves": {
+          "bizmetric": 18
+        },
+        "retained": {}
+      },
+      "databricks_optimization_runs": {
+        "default_rows": 2,
+        "moves": {
+          "bizmetric": 2
+        },
+        "retained": {}
+      },
+      "databricks_source_findings": {
+        "default_rows": 7,
+        "moves": {
+          "bizmetric": 7
+        },
+        "retained": {}
+      },
+      "databricks_source_records": {
+        "default_rows": 21,
+        "moves": {
+          "bizmetric": 21
+        },
+        "retained": {}
+      },
+      "finops_daily_cost_rollups": {
+        "default_rows": 3832,
+        "moves": {
+          "bizmetric": 2373
+        },
+        "retained": {
+          "ambiguous:2250283018608626": 1459
+        }
+      }
+    },
+    "excluded_with_default_rows": {
+      "access_requests": 3,
+      "aws_ai_billing_snapshots": 52,
+      "aws_ai_recommendation_sets": 1,
+      "aws_cloudtrail_events": 613,
+      "aws_database_recovery_points": 46,
+      "aws_database_resources": 2,
+      "aws_glue_jobs": 4,
+      "aws_historical_resource_signals": 135,
+      "aws_lambda_functions": 8,
+      "aws_observability_metric_points": 82,
+      "aws_s3_buckets": 23,
+      "notification_events": 2
+    },
+    "ambiguities": 3
+  }
+}

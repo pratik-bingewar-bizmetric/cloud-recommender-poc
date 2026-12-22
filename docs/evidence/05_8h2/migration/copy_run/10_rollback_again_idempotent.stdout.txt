@@ -1,0 +1,6 @@
+{
+  "action": "rollback",
+  "result": "NO-OP (already rolled back)",
+  "plan_sha256": "9ce7713563d62fff8f0f4435e31a89f159fb333a8fa661a86d3a8091d54e517f",
+  "_audit_file": "..\\docs\\evidence\\05_8h2\\migration\\copy_run\\audit_rollback_20261218T045134676276Z_9ce7713563d6.json"
+}

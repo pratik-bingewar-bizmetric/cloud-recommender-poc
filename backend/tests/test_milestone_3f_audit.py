@@ -108,8 +108,8 @@ def test_audit_unit_isolation_no_dbu_token_currency_mixing(service: FinOpsAnalyt
 
 def test_audit_kpi_mathematical_reconciliation(service: FinOpsAnalyticsService) -> None:
     """Audit Test 5: Overview and Cost Explorer reconcile arithmetically."""
-    overview = service.get_executive_overview()
-    cost = service.get_cost_explorer()
+    overview = service.get_executive_overview(period="all")
+    cost = service.get_cost_explorer(period="all")
 
     spend = overview.kpis["databricks_spend"].value
     dbu = overview.kpis["dbu_consumption"].value
@@ -122,7 +122,7 @@ def test_audit_kpi_mathematical_reconciliation(service: FinOpsAnalyticsService) 
 
 def test_audit_spend_composition_vs_kpis(service: FinOpsAnalyticsService) -> None:
     """Audit Test 6: Spend Composition reconciles with the parent KPIs."""
-    overview = service.get_executive_overview()
+    overview = service.get_executive_overview(period="all")
     comp = {item["family"]: item["amount"] for item in overview.spend_composition}
     assert abs(sum(comp.values()) - overview.kpis["total_spend"].value) <= 0.01
     assert abs(comp["MODEL_SERVING"] - overview.kpis["ai_spend"].value) <= 0.01
@@ -160,10 +160,13 @@ def test_audit_query_history_records_are_historical(service: FinOpsAnalyticsServ
 
 def test_audit_unattributed_cost_isolation(service: FinOpsAnalyticsService) -> None:
     """Audit Test 9: untagged spend stays in an explicit Unallocated bucket and is never distributed."""
-    alloc = service.get_cost_allocation()
+    alloc = service.get_cost_allocation(period="all")
     buckets = {b["business_unit"]: b["spend"] for b in alloc.spend_by_bu}
     assert (
-        abs(sum(buckets.values()) - service.get_cost_explorer().kpis["gross_consumption"].value)
+        abs(
+            sum(buckets.values())
+            - service.get_cost_explorer(period="all").kpis["gross_consumption"].value
+        )
         <= 0.01
     )
     # The fixture's ledger rows all carry owner tags except none; Unallocated is either absent or explicit

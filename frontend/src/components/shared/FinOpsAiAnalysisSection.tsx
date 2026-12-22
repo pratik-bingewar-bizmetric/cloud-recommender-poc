@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import {
   Sparkles,
   ShieldCheck,
@@ -49,8 +49,11 @@ export const FinOpsAiAnalysisSection: React.FC<FinOpsAiAnalysisSectionProps> = (
   const [error, setError] = useState<string | null>(null);
   const [isExpanded, setIsExpanded] = useState<boolean>(true);
   const [activeDecisionTab, setActiveDecisionTab] = useState<string>("all");
+  const reqGenRef = useRef<number>(0);
 
   const fetchAnalysis = useCallback(async () => {
+    const gen = ++reqGenRef.current;
+    setAnalysis(null);
     setIsLoading(true);
     setError(null);
     try {
@@ -61,12 +64,16 @@ export const FinOpsAiAnalysisSection: React.FC<FinOpsAiAnalysisSectionProps> = (
         resourceId,
         resourceType
       );
+      if (gen !== reqGenRef.current) return;
       setAnalysis(data);
     } catch (err) {
+      if (gen !== reqGenRef.current) return;
       console.error(`Failed to fetch AI analysis for module ${moduleId}:`, err);
       setError(err instanceof Error ? err.message : "Failed to load AI intelligence");
     } finally {
-      setIsLoading(false);
+      if (gen === reqGenRef.current) {
+        setIsLoading(false);
+      }
     }
   }, [moduleId, connectionId, workspaceId, resourceId, resourceType]);
 

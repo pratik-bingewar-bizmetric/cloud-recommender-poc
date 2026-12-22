@@ -9,6 +9,71 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+FINOPS_CONTRACT_VERSION = "2026.12.v4"
+
+
+class FinancialCostBasis(StrEnum):
+    """Frozen cost-basis taxonomy separating estimates, provider-reported, and reconciled costs."""
+
+    LIST_PRICE_ESTIMATE = "LIST_PRICE_ESTIMATE"
+    PROVIDER_REPORTED = "PROVIDER_REPORTED"
+    INVOICE_RECONCILED = "INVOICE_RECONCILED"
+    ALLOCATED = "ALLOCATED"
+    FREE_TIER = "FREE_TIER"
+    METERED_USAGE = "METERED_USAGE"
+
+
+class IngestionCompletenessInfo(BaseModel):
+    """Frozen ingestion completeness contract."""
+
+    expected_pages: int = 1
+    received_pages: int = 1
+    completeness_ratio: float = 1.0
+    is_complete: bool = True
+
+
+class PricingCoverageInfo(BaseModel):
+    """Frozen pricing coverage contract (partial pricing != zero cost)."""
+
+    priced_rows: int = 0
+    unpriced_rows: int = 0
+    free_tier_rows: int = 0
+    coverage_ratio: float = 0.0
+    currencies: list[str] = Field(default_factory=list)
+    is_mixed_currency: bool = False
+
+
+class RecommendationEvidenceContract(BaseModel):
+    """Frozen evidence-backed optimization recommendation contract (F25, Phase 05.5)."""
+
+    rule_id: str
+    affected_resource: str
+    observation_period: str
+    evidence: str
+    cost_basis: FinancialCostBasis = FinancialCostBasis.LIST_PRICE_ESTIMATE
+    proposed_action: str
+    savings_formula: str
+    assumptions: list[str] = Field(default_factory=list)
+    confidence_pct: int = Field(ge=0, le=100)
+    operational_risk: str = "Low"
+    data_sufficiency: str = "SUFFICIENT"
+    overlap_group: str = "default"
+    estimated_monthly_savings_usd: float | None = None
+
+
+class AlertLifecycleContract(BaseModel):
+    """Frozen alert lifecycle contract (F27, Phase 05.6)."""
+
+    alert_id: str
+    dedup_key: str
+    status: str = "OPEN"  # OPEN, ACKNOWLEDGED, RESOLVED, SUPPRESSED
+    severity: str = "MEDIUM"
+    category: str
+    title: str
+    financial_impact_usd: float | None = None
+    is_provisional: bool = False
+    cooldown_until: str | None = None
+
 
 class KpiStatus(StrEnum):
     """Certified status of a KPI metric."""
@@ -107,6 +172,18 @@ class SectionProvenance(BaseModel):
     record_count: int | None = Field(default=None, description="Records behind the section")
 
 
+class DataFreshnessInfo(BaseModel):
+    """Authoritative data freshness metadata for a FinOps response."""
+
+    earliest_usage_date: str | None = None
+    latest_usage_date: str | None = None
+    latest_ingested_at: str | None = None
+    checkpoint_refreshed_at: str | None = None
+    staleness_hours: float | None = None
+    freshness_status: str = "SOURCE_UNAVAILABLE"
+    record_count: int = 0
+
+
 # 1. Executive Cost Overview
 class CostDriverItem(BaseModel):
     driver: str
@@ -176,6 +253,8 @@ class ExecutiveOverviewResponse(BaseModel):
     decisions_requiring_attention: list[DecisionItem]
     global_filters: dict[str, Any]
     provenance: dict[str, SectionProvenance] = Field(default_factory=dict)
+    data_freshness: DataFreshnessInfo | None = None
+    applied_filters: dict[str, Any] = Field(default_factory=dict)
 
 
 # 2. Cost Explorer
@@ -198,6 +277,8 @@ class CostExplorerResponse(BaseModel):
     cost_by_product_family: list[dict[str, Any]]
     billing_ledger: list[CostExplorerItem]
     provenance: dict[str, SectionProvenance] = Field(default_factory=dict)
+    data_freshness: DataFreshnessInfo | None = None
+    applied_filters: dict[str, Any] = Field(default_factory=dict)
 
 
 # 3. Cost Allocation
@@ -216,6 +297,8 @@ class CostAllocationResponse(BaseModel):
     allocation_completeness: dict[str, int]
     rulebook: list[AllocationRuleItem]
     provenance: dict[str, SectionProvenance] = Field(default_factory=dict)
+    data_freshness: DataFreshnessInfo | None = None
+    applied_filters: dict[str, Any] = Field(default_factory=dict)
 
 
 # 4. Compute & Warehouses
@@ -339,6 +422,8 @@ class AiEconomicsResponse(BaseModel):
     training: list[TrainingEvaluationItem]
     unit_economics: list[dict[str, Any]]
     provenance: dict[str, SectionProvenance] = Field(default_factory=dict)
+    data_freshness: DataFreshnessInfo | None = None
+    applied_filters: dict[str, Any] = Field(default_factory=dict)
 
 
 # 6. Data & Storage

@@ -2,9 +2,9 @@
 
 from datetime import datetime
 from enum import StrEnum
-from typing import Any
+from typing import Any, Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, SecretStr, model_validator
 
 
 class DatabricksCloud(StrEnum):
@@ -114,6 +114,9 @@ class DatabricksConnectionResponse(BaseModel):
     last_error: str | None = Field(
         default=None, description="Last recorded connection or auth error message"
     )
+    has_stored_token: bool = Field(
+        default=False, description="True when an encrypted PAT is stored for this connection"
+    )
     created_at: datetime = Field(description="Record creation timestamp")
     updated_at: datetime = Field(description="Record last updated timestamp")
 
@@ -208,6 +211,10 @@ class DatabricksConnectionTestResponse(BaseModel):
     )
     details: str
     tested_at: datetime
+    auth_method: str | None = Field(default=None, description="Authentication method used for test")
+    warehouses: list[SqlWarehouseStatus] = Field(
+        default_factory=list, description="Non-billable SQL warehouse inventory discovered during test"
+    )
 
 
 class DatabricksConnectionHealthResponse(BaseModel):
@@ -487,3 +494,64 @@ class LiveQueryHistoryResponse(BaseModel):
         if self.data_status is None:
             self.data_status = self.discovery_state
         return self
+
+
+DatabricksAuthMethodLiteral = Literal["databricks-cli", "pat"]
+
+
+class DatabricksConnectionTestRequest(BaseModel):
+    """Payload for testing a Databricks workspace connection (CLI OAuth or PAT)."""
+
+    connection_id: str | None = Field(
+        default=None, description="Optional existing connection_id to reuse/retest"
+    )
+    workspace_id: str | None = Field(default=None, description="Databricks workspace ID")
+    workspace_name: str | None = Field(default=None, description="Human-readable workspace name")
+    workspace_url: str = Field(description="Canonical HTTPS Databricks workspace URL")
+    cloud: DatabricksCloud = Field(default=DatabricksCloud.AWS, description="Host cloud provider")
+    auth_method: DatabricksAuthMethodLiteral = Field(
+        default="pat", description="Authentication method: 'databricks-cli' or 'pat'"
+    )
+    profile_name: str | None = Field(
+        default=None, description="Local Databricks CLI profile name (required for databricks-cli)"
+    )
+    warehouse_id: str | None = Field(
+        default=None, description="Optional SQL warehouse ID for this workspace"
+    )
+    pat_token: SecretStr | None = Field(
+        default=None,
+        description="Databricks Personal Access Token (never returned or logged)",
+    )
+    environment: str | None = Field(default=None, description="Environment classification")
+
+
+class DatabricksConnectionUpsertRequest(DatabricksConnectionTestRequest):
+    """Payload for saving or updating a Databricks workspace connection."""
+
+    workspace_id: str = Field(description="Databricks workspace ID")
+    workspace_name: str = Field(description="Human-readable workspace name")
+    save_preference: Literal["persistent", "session"] = Field(
+        default="persistent",
+        description="Whether to persist encrypted credentials to PostgreSQL or session-only memory",
+    )
+
+
+class DatabricksCredentialUpdateRequest(BaseModel):
+    """Payload for replacing credentials or switching auth method on an existing connection."""
+
+    auth_method: DatabricksAuthMethodLiteral = Field(
+        description="Target authentication method: 'databricks-cli' or 'pat'"
+    )
+    profile_name: str | None = Field(
+        default=None, description="CLI profile name when auth_method='databricks-cli'"
+    )
+    pat_token: SecretStr | None = Field(
+        default=None, description="New Personal Access Token when auth_method='pat'"
+    )
+    warehouse_id: str | None = Field(
+        default=None, description="Optional updated SQL warehouse ID"
+    )
+    save_preference: Literal["persistent", "session"] = Field(
+        default="persistent",
+        description="Whether to persist encrypted credentials to PostgreSQL or session-only memory",
+    )

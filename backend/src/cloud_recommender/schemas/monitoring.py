@@ -36,6 +36,9 @@ class MonitoringQueryRequest(BaseModel):
 
     provider: CloudProvider = Field(..., description="Cloud provider (azure or gcp).")
     scope_id: str = Field(..., description="Target subscription or project identifier.")
+    connection_id: str | None = Field(
+        default=None, description="Optional authorized cloud connection ID."
+    )
     resource_id: str | None = Field(
         default=None,
         description="Optional target ARM ID or GCP resource name for single resource deep-dive.",

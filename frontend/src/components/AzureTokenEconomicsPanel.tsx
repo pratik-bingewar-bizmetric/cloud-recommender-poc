@@ -3,6 +3,8 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Calendar, Coins, Download, RefreshCw, Sparkles } from "lucide-react";
 import { downloadRecommendationsExcel, ExcelRecommendationRow } from "@/lib/excelExport";
+import { RefreshButton } from "@/components/shared/RefreshControls";
+import { useRefreshManager } from "@/lib/refreshCoordinator";
 
 const API_BASE =
   typeof window !== "undefined"
@@ -153,6 +155,15 @@ export const AzureTokenEconomicsPanel: React.FC<Props> = ({
     };
   }, [fetchTokens]);
 
+  const azureTokenRefresh = useRefreshManager({
+    scopeKey: "azure-token-economics:tab",
+    provider: "azure",
+    connectionId: effectiveConnId || null,
+    dataSources: ["token_telemetry"],
+    triggerType: "MANUAL_TAB",
+    onRefresh: fetchTokens,
+  });
+
   const handleAi = async () => {
     setAiLoading(true);
     try {
@@ -287,6 +298,17 @@ export const AzureTokenEconomicsPanel: React.FC<Props> = ({
             <Sparkles className={`w-3.5 h-3.5 ${aiLoading ? "animate-spin" : ""}`} />
             <span>{aiLoading ? "Analyzing..." : "Analyze with AI"}</span>
           </button>
+
+          <RefreshButton
+            onClick={azureTokenRefresh.refreshNow}
+            isRefreshing={loading || azureTokenRefresh.isRefreshing}
+            label="Refresh"
+            lastUpdatedAt={azureTokenRefresh.lastUpdatedAt}
+            nextScheduledAt={azureTokenRefresh.nextScheduledAt}
+            autoRefreshEnabled={azureTokenRefresh.autoRefreshEnabled}
+            error={azureTokenRefresh.error}
+            testId="azure-token-refresh-btn"
+          />
 
           <button
             type="button"
