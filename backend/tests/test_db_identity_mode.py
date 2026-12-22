@@ -40,11 +40,16 @@ def _make_settings(**overrides: Any) -> SimpleNamespace:
 
 def _mock_pg_session(
     row_data: dict[str, Any],
+    *,
+    owned_rls_tables: list[str] | None = None,
 ) -> AsyncMock:
     """Create an AsyncMock session that returns row_data from execute().mappings().first().
 
     get_bind() is synchronous in SQLAlchemy — override it with a plain MagicMock
     so it returns the bind object directly instead of wrapping it in a coroutine.
+
+    ``owned_rls_tables``: when set, the second ``session.execute()`` call returns these
+    table names (simulating the ownership query in ``_validate_direct_restricted_identity``).
     """
     session = AsyncMock()
     bind_mock = MagicMock()
@@ -53,7 +58,13 @@ def _mock_pg_session(
 
     role_result = MagicMock()
     role_result.mappings.return_value.first.return_value = row_data
-    session.execute.return_value = role_result
+
+    if owned_rls_tables is not None:
+        ownership_result = MagicMock()
+        ownership_result.scalars.return_value.all.return_value = owned_rls_tables
+        session.execute.side_effect = [role_result, ownership_result]
+    else:
+        session.execute.return_value = role_result
 
     return session
 
@@ -148,50 +159,68 @@ class TestValidateRuntimeRoleMode:
 
 class TestValidateDirectRestrictedMode:
     @pytest.mark.asyncio
-    async def test_passes_with_restricted_login(self) -> None:
+    async def test_passes_with_non_owner_login(self) -> None:
+        """A non-owner login with no dangerous privileges passes validation."""
         settings = _make_settings(db_identity_mode="direct_restricted")
-        session = _mock_pg_session({
-            "session_user": "unifiedcloudfinops_rw",
-            "current_user": "unifiedcloudfinops_rw",
-            "any_super": False,
-            "any_bypassrls": False,
-            "any_createrole": False,
-            "any_dangerous_builtin": False,
-        })
+        session = _mock_pg_session(
+            {
+                "session_user": "finops_api",
+                "current_user": "finops_api",
+                "any_super": False,
+                "any_bypassrls": False,
+                "any_createrole": False,
+                "any_dangerous_builtin": False,
+            },
+            owned_rls_tables=[],
+        )
         with patch.object(db_session, "get_settings", return_value=settings):
             info = await db_session.validate_runtime_db_identity(session)
         assert info["validated"] is True
         assert info["identity_mode"] == "direct_restricted"
-        assert info["session_user"] == "unifiedcloudfinops_rw"
+        assert info["session_user"] == "finops_api"
+        assert info["owned_rls_tables"] == []
 
     @pytest.mark.asyncio
-    async def test_accepts_table_owning_login(self) -> None:
-        """Table-owning logins are safe after migration 0034 replaced definer_owner_access
-        with session-variable-based definer_bypass policies."""
+    async def test_rejects_table_owning_login(self) -> None:
+        """A login that owns tables with FORCE RLS + definer_owner_access is rejected
+        because it can bypass tenant isolation during normal queries."""
         settings = _make_settings(db_identity_mode="direct_restricted")
-        session = _mock_pg_session({
-            "session_user": "unifiedcloudfinops_rw",
-            "current_user": "unifiedcloudfinops_rw",
-            "any_super": False,
-            "any_bypassrls": False,
-            "any_createrole": False,
-            "any_dangerous_builtin": False,
-        })
+        session = _mock_pg_session(
+            {
+                "session_user": "unifiedcloudfinops_rw",
+                "current_user": "unifiedcloudfinops_rw",
+                "any_super": False,
+                "any_bypassrls": False,
+                "any_createrole": False,
+                "any_dangerous_builtin": False,
+            },
+            owned_rls_tables=[
+                "app_user_sessions",
+                "customer_refresh_settings",
+                "finops_ingestion_jobs",
+                "microsoft_oauth_states",
+                "notification_device_subscriptions",
+                "notification_events",
+            ],
+        )
         with patch.object(db_session, "get_settings", return_value=settings):
-            info = await db_session.validate_runtime_db_identity(session)
-        assert info["validated"] is True
+            with pytest.raises(RuntimeError, match="definer_owner_access"):
+                await db_session.validate_runtime_db_identity(session)
 
     @pytest.mark.asyncio
     async def test_rejects_superuser(self) -> None:
         settings = _make_settings(db_identity_mode="direct_restricted")
-        session = _mock_pg_session({
-            "session_user": "admin",
-            "current_user": "admin",
-            "any_super": True,
-            "any_bypassrls": False,
-            "any_createrole": False,
-            "any_dangerous_builtin": False,
-        })
+        session = _mock_pg_session(
+            {
+                "session_user": "admin",
+                "current_user": "admin",
+                "any_super": True,
+                "any_bypassrls": False,
+                "any_createrole": False,
+                "any_dangerous_builtin": False,
+            },
+            owned_rls_tables=[],
+        )
         with patch.object(db_session, "get_settings", return_value=settings):
             with pytest.raises(RuntimeError, match="SUPERUSER"):
                 await db_session.validate_runtime_db_identity(session)
@@ -199,14 +228,17 @@ class TestValidateDirectRestrictedMode:
     @pytest.mark.asyncio
     async def test_rejects_bypassrls(self) -> None:
         settings = _make_settings(db_identity_mode="direct_restricted")
-        session = _mock_pg_session({
-            "session_user": "bypass_user",
-            "current_user": "bypass_user",
-            "any_super": False,
-            "any_bypassrls": True,
-            "any_createrole": False,
-            "any_dangerous_builtin": False,
-        })
+        session = _mock_pg_session(
+            {
+                "session_user": "bypass_user",
+                "current_user": "bypass_user",
+                "any_super": False,
+                "any_bypassrls": True,
+                "any_createrole": False,
+                "any_dangerous_builtin": False,
+            },
+            owned_rls_tables=[],
+        )
         with patch.object(db_session, "get_settings", return_value=settings):
             with pytest.raises(RuntimeError, match="BYPASSRLS"):
                 await db_session.validate_runtime_db_identity(session)
@@ -214,14 +246,17 @@ class TestValidateDirectRestrictedMode:
     @pytest.mark.asyncio
     async def test_rejects_createrole(self) -> None:
         settings = _make_settings(db_identity_mode="direct_restricted")
-        session = _mock_pg_session({
-            "session_user": "creator",
-            "current_user": "creator",
-            "any_super": False,
-            "any_bypassrls": False,
-            "any_createrole": True,
-            "any_dangerous_builtin": False,
-        })
+        session = _mock_pg_session(
+            {
+                "session_user": "creator",
+                "current_user": "creator",
+                "any_super": False,
+                "any_bypassrls": False,
+                "any_createrole": True,
+                "any_dangerous_builtin": False,
+            },
+            owned_rls_tables=[],
+        )
         with patch.object(db_session, "get_settings", return_value=settings):
             with pytest.raises(RuntimeError, match="CREATEROLE"):
                 await db_session.validate_runtime_db_identity(session)
@@ -229,14 +264,17 @@ class TestValidateDirectRestrictedMode:
     @pytest.mark.asyncio
     async def test_rejects_dangerous_builtin(self) -> None:
         settings = _make_settings(db_identity_mode="direct_restricted")
-        session = _mock_pg_session({
-            "session_user": "data_reader",
-            "current_user": "data_reader",
-            "any_super": False,
-            "any_bypassrls": False,
-            "any_createrole": False,
-            "any_dangerous_builtin": True,
-        })
+        session = _mock_pg_session(
+            {
+                "session_user": "data_reader",
+                "current_user": "data_reader",
+                "any_super": False,
+                "any_bypassrls": False,
+                "any_createrole": False,
+                "any_dangerous_builtin": True,
+            },
+            owned_rls_tables=[],
+        )
         with patch.object(db_session, "get_settings", return_value=settings):
             with pytest.raises(RuntimeError, match="pg_.*_all_data"):
                 await db_session.validate_runtime_db_identity(session)
