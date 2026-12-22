@@ -173,3 +173,7 @@ docs/evidence/**/*.log
 
 # Local FinOps launcher owned PID registry
 .finops-pids.json
+
+# Track React source libraries
+!/frontend-vite/src/lib/
+!/frontend-vite/src/lib/**
