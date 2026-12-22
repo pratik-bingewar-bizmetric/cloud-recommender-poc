@@ -457,7 +457,7 @@ class ConnectionService:
                         )
 
                     # Probe ARM subscription
-                    sub_url = f"{self.settings.azure_arm_base_url}/subscriptions/{req.scope_id.strip()}?api-version=2020-01-01"
+                    sub_url = f"{self.settings.azure_arm_base_url}/subscriptions/{req.scope_id.strip()}?api-version=2020-01-01"  # type: ignore[union-attr]
                     sub_resp = await client.get(
                         sub_url, headers={"Authorization": f"Bearer {access_token}"}
                     )
@@ -488,7 +488,7 @@ class ConnectionService:
             conn_meta = {
                 "name": req.name,
                 "provider": CloudProvider.AZURE,
-                "scope_id": req.scope_id.strip(),
+                "scope_id": req.scope_id.strip(),  # type: ignore[union-attr]
                 "display_name": f"{display_name} (Custom SP)",
                 "tenant_or_org_id": req.azure_tenant_id.strip(),
                 "auth_method": "service_principal_oauth2",
@@ -502,7 +502,7 @@ class ConnectionService:
                 id=conn_id,
                 name=req.name,
                 provider=CloudProvider.AZURE,
-                scope_id=req.scope_id.strip(),
+                scope_id=req.scope_id.strip(),  # type: ignore[union-attr]
                 display_name=str(conn_meta["display_name"]),
                 tenant_or_org_id=req.azure_tenant_id.strip(),
                 auth_method="service_principal_oauth2",
@@ -528,7 +528,7 @@ class ConnectionService:
             conn_meta = {
                 "name": req.name,
                 "provider": CloudProvider.GCP,
-                "scope_id": req.scope_id.strip(),
+                "scope_id": req.scope_id.strip(),  # type: ignore[union-attr]
                 "display_name": f"{req.name} ({req.scope_id})",
                 "tenant_or_org_id": None,
                 "auth_method": "gcp_service_account",
@@ -542,7 +542,7 @@ class ConnectionService:
                 id=conn_id,
                 name=req.name,
                 provider=CloudProvider.GCP,
-                scope_id=req.scope_id.strip(),
+                scope_id=req.scope_id.strip(),  # type: ignore[union-attr]
                 display_name=str(conn_meta["display_name"]),
                 tenant_or_org_id=None,
                 auth_method="gcp_service_account",

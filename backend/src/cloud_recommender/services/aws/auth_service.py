@@ -299,7 +299,11 @@ class AwsAuthService:
         """Call STS GetCallerIdentity via SigV4 and return (account_id, arn, user_id)."""
         ak = (creds.access_key_id or "").strip()
         sk = (creds.secret_access_key or "").strip()
-        st = creds.session_token.strip() if isinstance(creds.session_token, str) and creds.session_token.strip() else None
+        st = (
+            creds.session_token.strip()
+            if isinstance(creds.session_token, str) and creds.session_token.strip()
+            else None
+        )
         if not ak or not sk:
             raise AwsAuthenticationError(
                 "AWS Access Key ID and Secret Access Key are required.",
@@ -372,7 +376,11 @@ class AwsAuthService:
             if resp.status_code in (400, 403):
                 body_lower = resp.text.lower()
                 sanitized = _sanitize_aws_error(resp.text)
-                if "expiredtoken" in body_lower or "requestexpired" in body_lower or "tokenrefreshrequired" in body_lower:
+                if (
+                    "expiredtoken" in body_lower
+                    or "requestexpired" in body_lower
+                    or "tokenrefreshrequired" in body_lower
+                ):
                     raise AwsAuthenticationError(
                         f"AWS temporary session token has expired: {sanitized}",
                         "AWS_SESSION_EXPIRED",
@@ -382,7 +390,11 @@ class AwsAuthService:
                         f"AWS SigV4 signature mismatch (verify Secret Access Key, Session Token, and region): {sanitized}",
                         "AWS_SIGNATURE_INVALID",
                     )
-                if "invalidclienttokenid" in body_lower or "unrecognizedclientexception" in body_lower or "authfailure" in body_lower:
+                if (
+                    "invalidclienttokenid" in body_lower
+                    or "unrecognizedclientexception" in body_lower
+                    or "authfailure" in body_lower
+                ):
                     raise AwsAuthenticationError(
                         f"Invalid AWS Access Key ID or security token: {sanitized}",
                         "AWS_INVALID_CREDENTIALS",

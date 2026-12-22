@@ -126,9 +126,7 @@ async def test_pg_issue_verify_consume_replay_across_service_instances(engine: A
         # ORM select so the per-test schema_translate_map applies (raw text SQL would not).
         row = (
             await session.execute(
-                select(
-                    BillingApprovalTokenModel.is_consumed, BillingApprovalTokenModel.consumed_at
-                )
+                select(BillingApprovalTokenModel.is_consumed, BillingApprovalTokenModel.consumed_at)
             )
         ).one_or_none()
         assert row is not None and row[0] is True and row[1] is not None

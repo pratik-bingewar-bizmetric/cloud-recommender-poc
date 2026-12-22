@@ -160,7 +160,8 @@ class IngestionQueueService:
                 FinopsIngestionJobModel.tenant_id == tenant_id,
                 FinopsIngestionJobModel.next_run_at <= ref_now,
                 FinopsIngestionJobModel.attempts < FinopsIngestionJobModel.max_attempts,
-                FinopsIngestionJobModel.budget_used_units < FinopsIngestionJobModel.budget_limit_units,
+                FinopsIngestionJobModel.budget_used_units
+                < FinopsIngestionJobModel.budget_limit_units,
                 or_(
                     FinopsIngestionJobModel.status == "QUEUED",
                     and_(
@@ -348,7 +349,7 @@ class IngestionQueueService:
         elif job.attempts >= job.max_attempts:
             job.status = "DEAD_LETTER"
         else:
-            backoff = min(3600, (2 ** job.attempts) * 15 + random.randint(1, 10))
+            backoff = min(3600, (2**job.attempts) * 15 + random.randint(1, 10))
             job.status = "QUEUED"
             job.next_run_at = ref_now + timedelta(seconds=backoff)
 

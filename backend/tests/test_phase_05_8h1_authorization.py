@@ -104,8 +104,11 @@ CREDENTIAL_USER_OPERATIONS = [
 MEMBER_OPERATIONS = [
     ("POST", "/api/v1/refresh/trigger", {}),
 ]
-ALL_SENSITIVE = ADMIN_OPERATIONS + CREDENTIAL_ADMIN_OPERATIONS + SENSITIVE_READS + (
-    CREDENTIAL_USER_OPERATIONS + MEMBER_OPERATIONS
+ALL_SENSITIVE = (
+    ADMIN_OPERATIONS
+    + CREDENTIAL_ADMIN_OPERATIONS
+    + SENSITIVE_READS
+    + (CREDENTIAL_USER_OPERATIONS + MEMBER_OPERATIONS)
 )
 
 
@@ -515,7 +518,9 @@ async def test_oauth_callback_rejects_a_state_from_another_browser(app: FastAPI)
             "Cookie": f"{ms_routes.OAUTH_BINDING_COOKIE}="
             + hashlib.sha256(b"good-state").hexdigest()
         }
-        ok = await send(app, "GET", "/api/v1/auth/microsoft/callback?code=c&state=good-state", bound)
+        ok = await send(
+            app, "GET", "/api/v1/auth/microsoft/callback?code=c&state=good-state", bound
+        )
     assert ok.status_code == 302
     assert ok.headers["location"].endswith("/?ms_status=connected")
     handle.assert_awaited_once()

@@ -329,8 +329,7 @@ class RefreshOrchestratorService:
         active_sessions_count: int = 0,
     ) -> CustomerRefreshSettingsSchema:
         eff = {
-            src: self.resolve_effective_interval(row, src)
-            for src in DEPLOYMENT_DEFAULT_INTERVALS
+            src: self.resolve_effective_interval(row, src) for src in DEPLOYMENT_DEFAULT_INTERVALS
         }
         state, next_at = self.compute_refresh_state(row, active_sessions_count)
         mode_val: RefreshMode = (
@@ -350,12 +349,8 @@ class RefreshOrchestratorService:
             optimization_interval_seconds=row.optimization_interval_seconds,
             refresh_on_login=row.refresh_on_login,
             refresh_mode=mode_val,
-            heartbeat_interval_seconds=int(
-                getattr(row, "heartbeat_interval_seconds", 30) or 30
-            ),
-            presence_timeout_seconds=int(
-                getattr(row, "presence_timeout_seconds", 90) or 90
-            ),
+            heartbeat_interval_seconds=int(getattr(row, "heartbeat_interval_seconds", 30) or 30),
+            presence_timeout_seconds=int(getattr(row, "presence_timeout_seconds", 90) or 90),
             hidden_grace_seconds=int(getattr(row, "hidden_grace_seconds", 90) or 90),
             provider_overrides_json=dict(row.provider_overrides_json or {}),
             connection_overrides_json=dict(row.connection_overrides_json or {}),

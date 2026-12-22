@@ -39,7 +39,12 @@ def upgrade() -> None:
             sa.Column("forecast_cost", sa.Numeric(24, 14), nullable=True),
             sa.Column("currency", sa.String(12), nullable=False, server_default="USD"),
             sa.Column("is_partial_period", sa.Boolean(), nullable=False, server_default=sa.false()),
-            sa.Column("source_filename", sa.String(255), nullable=False, server_default="cost-analysis.csv"),
+            sa.Column(
+                "source_filename",
+                sa.String(255),
+                nullable=False,
+                server_default="cost-analysis.csv",
+            ),
             sa.Column("source_checksum", sa.String(64), nullable=False, server_default=""),
             sa.Column("import_timestamp", sa.DateTime(timezone=True), nullable=False),
             sa.Column(
@@ -48,7 +53,9 @@ def upgrade() -> None:
                 nullable=False,
                 server_default="Historical CSV Snapshot",
             ),
-            sa.Column("availability_status", sa.String(24), nullable=False, server_default="accessible"),
+            sa.Column(
+                "availability_status", sa.String(24), nullable=False, server_default="accessible"
+            ),
             sa.PrimaryKeyConstraint("id"),
             sa.UniqueConstraint(
                 "owner_key",
@@ -61,10 +68,22 @@ def upgrade() -> None:
                 name="uq_azure_billing_snapshot_period",
             ),
         )
-        op.create_index("ix_azure_billing_snapshots_owner_key", "azure_billing_snapshots", ["owner_key"])
-        op.create_index("ix_azure_billing_snapshots_connection_id", "azure_billing_snapshots", ["connection_id"])
-        op.create_index("ix_azure_billing_snapshots_subscription_id", "azure_billing_snapshots", ["subscription_id"])
-        op.create_index("ix_azure_billing_sub_month", "azure_billing_snapshots", ["subscription_id", "billing_month"])
+        op.create_index(
+            "ix_azure_billing_snapshots_owner_key", "azure_billing_snapshots", ["owner_key"]
+        )
+        op.create_index(
+            "ix_azure_billing_snapshots_connection_id", "azure_billing_snapshots", ["connection_id"]
+        )
+        op.create_index(
+            "ix_azure_billing_snapshots_subscription_id",
+            "azure_billing_snapshots",
+            ["subscription_id"],
+        )
+        op.create_index(
+            "ix_azure_billing_sub_month",
+            "azure_billing_snapshots",
+            ["subscription_id", "billing_month"],
+        )
 
     if not inspector.has_table("azure_billing_sync_states"):
         op.create_table(
@@ -88,7 +107,9 @@ def upgrade() -> None:
                 name="uq_azure_billing_sync_scope",
             ),
         )
-        op.create_index("ix_azure_billing_sync_states_owner_key", "azure_billing_sync_states", ["owner_key"])
+        op.create_index(
+            "ix_azure_billing_sync_states_owner_key", "azure_billing_sync_states", ["owner_key"]
+        )
 
     if not inspector.has_table("azure_token_telemetry"):
         op.create_table(
@@ -121,7 +142,9 @@ def upgrade() -> None:
             sa.Column("billed_quantity", sa.Numeric(24, 6), nullable=True),
             sa.Column("expenditure", sa.Numeric(24, 12), nullable=True),
             sa.Column("currency", sa.String(12), nullable=False, server_default="USD"),
-            sa.Column("data_source", sa.String(64), nullable=False, server_default="Cost Details CSV"),
+            sa.Column(
+                "data_source", sa.String(64), nullable=False, server_default="Cost Details CSV"
+            ),
             sa.Column("source_checksum", sa.String(64), nullable=False, server_default=""),
             sa.Column("import_timestamp", sa.DateTime(timezone=True), nullable=False),
             sa.PrimaryKeyConstraint("id"),
@@ -139,10 +162,18 @@ def upgrade() -> None:
                 name="uq_azure_token_telemetry_key",
             ),
         )
-        op.create_index("ix_azure_token_telemetry_owner_key", "azure_token_telemetry", ["owner_key"])
-        op.create_index("ix_azure_token_telemetry_connection_id", "azure_token_telemetry", ["connection_id"])
-        op.create_index("ix_azure_token_telemetry_subscription_id", "azure_token_telemetry", ["subscription_id"])
-        op.create_index("ix_azure_token_sub_date", "azure_token_telemetry", ["subscription_id", "usage_date"])
+        op.create_index(
+            "ix_azure_token_telemetry_owner_key", "azure_token_telemetry", ["owner_key"]
+        )
+        op.create_index(
+            "ix_azure_token_telemetry_connection_id", "azure_token_telemetry", ["connection_id"]
+        )
+        op.create_index(
+            "ix_azure_token_telemetry_subscription_id", "azure_token_telemetry", ["subscription_id"]
+        )
+        op.create_index(
+            "ix_azure_token_sub_date", "azure_token_telemetry", ["subscription_id", "usage_date"]
+        )
 
     if not inspector.has_table("azure_provider_billing_services"):
         op.create_table(
@@ -185,10 +216,26 @@ def upgrade() -> None:
                 name="uq_azure_prov_billing_svc_row",
             ),
         )
-        op.create_index("ix_azure_provider_billing_services_owner_key", "azure_provider_billing_services", ["owner_key"])
-        op.create_index("ix_azure_provider_billing_services_connection_id", "azure_provider_billing_services", ["connection_id"])
-        op.create_index("ix_azure_provider_billing_services_subscription_id", "azure_provider_billing_services", ["subscription_id"])
-        op.create_index("ix_azure_prov_svc_sub_date", "azure_provider_billing_services", ["subscription_id", "usage_date"])
+        op.create_index(
+            "ix_azure_provider_billing_services_owner_key",
+            "azure_provider_billing_services",
+            ["owner_key"],
+        )
+        op.create_index(
+            "ix_azure_provider_billing_services_connection_id",
+            "azure_provider_billing_services",
+            ["connection_id"],
+        )
+        op.create_index(
+            "ix_azure_provider_billing_services_subscription_id",
+            "azure_provider_billing_services",
+            ["subscription_id"],
+        )
+        op.create_index(
+            "ix_azure_prov_svc_sub_date",
+            "azure_provider_billing_services",
+            ["subscription_id", "usage_date"],
+        )
 
     if not inspector.has_table("app_users"):
         op.create_table(
@@ -205,7 +252,9 @@ def upgrade() -> None:
                 nullable=False,
             ),
             sa.Column("is_active", sa.Boolean(), nullable=False, server_default=sa.true()),
-            sa.Column("must_rotate_password", sa.Boolean(), nullable=False, server_default=sa.false()),
+            sa.Column(
+                "must_rotate_password", sa.Boolean(), nullable=False, server_default=sa.false()
+            ),
             sa.Column(
                 "created_at",
                 sa.DateTime(timezone=True),
@@ -238,7 +287,12 @@ def upgrade() -> None:
             sa.Column("revoked_at", sa.DateTime(timezone=True), nullable=True),
             sa.PrimaryKeyConstraint("id"),
         )
-        op.create_index("ix_app_user_sessions_session_token_hash", "app_user_sessions", ["session_token_hash"], unique=True)
+        op.create_index(
+            "ix_app_user_sessions_session_token_hash",
+            "app_user_sessions",
+            ["session_token_hash"],
+            unique=True,
+        )
         op.create_index("ix_app_user_sessions_user_id", "app_user_sessions", ["user_id"])
         op.create_index("ix_app_user_sessions_owner_key", "app_user_sessions", ["owner_key"])
 

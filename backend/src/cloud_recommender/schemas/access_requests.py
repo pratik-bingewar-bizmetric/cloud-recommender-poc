@@ -203,4 +203,3 @@ class OneClickBatchResponse(BaseModel):
     requests: list[AccessRequestDetail] = Field(default_factory=list)
     grouped_count: int = 0
     message: str
-

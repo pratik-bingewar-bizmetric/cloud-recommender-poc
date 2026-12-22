@@ -107,7 +107,9 @@ def who(org: str, *roles: str, oid: str = OID) -> dict[str, str]:
     return {"X-Org": org, "X-Roles": ",".join(roles), "X-Oid": oid}
 
 
-async def send(app: FastAPI, method: str, path: str, headers: dict[str, str], body: Any = None) -> Any:
+async def send(
+    app: FastAPI, method: str, path: str, headers: dict[str, str], body: Any = None
+) -> Any:
     async with AsyncClient(
         transport=ASGITransport(app=app, raise_app_exceptions=False), base_url="http://t"
     ) as client:
@@ -139,8 +141,12 @@ def test_machine_identity_provisioning_is_deny_by_default_and_never_admin() -> N
     assert load_provisioned_machine_identities(_settings()) == []
     raw = json.dumps(
         [
-            {"tenant_id": SP_TENANT, "client_id": SP_CLIENT, "organization": ORG_A,
-             "roles": ["FinOpsAdmin", "FinOpsAnalyst", "Owner"]},
+            {
+                "tenant_id": SP_TENANT,
+                "client_id": SP_CLIENT,
+                "organization": ORG_A,
+                "roles": ["FinOpsAdmin", "FinOpsAnalyst", "Owner"],
+            },
             {"tenant_id": "not-a-guid", "client_id": SP_CLIENT, "organization": ORG_A},
             {"tenant_id": SP_TENANT, "client_id": SP_CLIENT, "organization": "bad org!"},
         ]
@@ -188,31 +194,57 @@ async def test_provisioned_machine_session_gets_scoped_roles_and_cannot_administ
 
     monkeypatch.setenv(
         "SERVICE_PRINCIPAL_LOGIN_IDENTITIES_JSON",
-        json.dumps([{"tenant_id": SP_TENANT, "client_id": SP_CLIENT, "organization": ORG_A,
-                     "roles": ["FinOpsAdmin"]}]),
+        json.dumps(
+            [
+                {
+                    "tenant_id": SP_TENANT,
+                    "client_id": SP_CLIENT,
+                    "organization": ORG_A,
+                    "roles": ["FinOpsAdmin"],
+                }
+            ]
+        ),
     )
     get_settings.cache_clear()
     token = AzureToken(value="arm-token", expires_at=time.time() + 3600)
-    source = DataSource(connection_id="conn-x", tenant_id=SP_TENANT, client_id=SP_CLIENT,
-                        subscription_id=SUB, api="GET /subscriptions/{id}",
-                        fetched_at=datetime.now(UTC))
-    ok = DataDomain(domain="requested_subscription", state=DataAccessState.ACCESSIBLE, items=[],
-                    source=source, http_status=200)
+    source = DataSource(
+        connection_id="conn-x",
+        tenant_id=SP_TENANT,
+        client_id=SP_CLIENT,
+        subscription_id=SUB,
+        api="GET /subscriptions/{id}",
+        fetched_at=datetime.now(UTC),
+    )
+    ok = DataDomain(
+        domain="requested_subscription",
+        state=DataAccessState.ACCESSIBLE,
+        items=[],
+        source=source,
+        http_status=200,
+    )
     app = create_app()
     with (
-        patch("cloud_recommender.api.routes.auth.acquire_service_principal_token",
-              new=AsyncMock(return_value=token)),
-        patch("cloud_recommender.api.routes.auth.AzureLiveDataService.verify_subscription",
-              new=AsyncMock(return_value=ok)),
-        patch("cloud_recommender.api.routes.auth.AzureLiveDataService.cost",
-              new=AsyncMock(return_value=ok)),
+        patch(
+            "cloud_recommender.api.routes.auth.acquire_service_principal_token",
+            new=AsyncMock(return_value=token),
+        ),
+        patch(
+            "cloud_recommender.api.routes.auth.AzureLiveDataService.verify_subscription",
+            new=AsyncMock(return_value=ok),
+        ),
+        patch(
+            "cloud_recommender.api.routes.auth.AzureLiveDataService.cost",
+            new=AsyncMock(return_value=ok),
+        ),
     ):
         response = await send(app, "POST", "/api/v1/auth/connect", {}, _connect_body())
     assert response.status_code == 200, response.text
     data = response.json()
     assert data["roles"] == [] and data["organization"] == ORG_A  # FinOpsAdmin is dropped
     bearer = {"Authorization": f"Bearer {data['session_token']}"}
-    denied = await send(app, "PUT", "/api/v1/refresh/settings", bearer, {"auto_refresh_enabled": False})
+    denied = await send(
+        app, "PUT", "/api/v1/refresh/settings", bearer, {"auto_refresh_enabled": False}
+    )
     assert denied.status_code == 403 and code(denied) == "INSUFFICIENT_PERMISSIONS"
     session = await send(app, "GET", "/api/v1/auth/session", bearer)
     assert session.status_code == 200 and session.json()["roles"] == []
@@ -222,11 +254,16 @@ async def test_provisioned_machine_session_gets_scoped_roles_and_cannot_administ
 @pytest.mark.asyncio
 async def test_session_without_provisioned_organization_is_rejected() -> None:
     raw, _ = get_app_session_store().create_session(
-        account_name="legacy", tenant_id=SP_TENANT, subscription_id=SUB,
-        subscription_name="s", client_id=SP_CLIENT, connection_id="conn-legacy",
+        account_name="legacy",
+        tenant_id=SP_TENANT,
+        subscription_id=SUB,
+        subscription_name="s",
+        client_id=SP_CLIENT,
+        connection_id="conn-legacy",
     )
-    response = await send(create_app(), "GET", "/api/v1/auth/session",
-                          {"Authorization": f"Bearer {raw}"})
+    response = await send(
+        create_app(), "GET", "/api/v1/auth/session", {"Authorization": f"Bearer {raw}"}
+    )
     assert response.status_code == 401 and code(response) == "SESSION_NOT_PROVISIONED"
 
 
@@ -236,8 +273,7 @@ def test_only_the_login_routes_mint_application_sessions_aws_never_does() -> Non
     minting = sorted(
         str(p.relative_to(src))
         for p in src.rglob("*.py")
-        if "create_session(" in p.read_text(encoding="utf-8")
-        and p.name not in ("app_sessions.py",)
+        if "create_session(" in p.read_text(encoding="utf-8") and p.name not in ("app_sessions.py",)
     )
     assert minting == [str(Path("api/routes/auth.py"))]
     cookie_setters = sorted(
@@ -261,8 +297,12 @@ async def test_resolver_deployment_connection_requires_organization_binding(
     ctx = await resolve_authorized_connection(member(ORG_A), DBX)
     assert ctx.tenant_id == ORG_A and ctx.shared and ctx.source == "deployment"
     assert ctx.cache_scope() == f"{ORG_A}|{DBX}"
-    for user, cid in ((member(ORG_B), DBX), (member(ORG_A), "databricks-finops-dev"),
-                      (member(ORG_A), "no-such-connection"), (member(ORG_A), "../etc")):
+    for user, cid in (
+        (member(ORG_B), DBX),
+        (member(ORG_A), "databricks-finops-dev"),
+        (member(ORG_A), "no-such-connection"),
+        (member(ORG_A), "../etc"),
+    ):
         with pytest.raises(HTTPException) as exc:
             await resolve_authorized_connection(user, cid)
         assert exc.value.status_code == 404  # foreign and missing are indistinguishable
@@ -275,14 +315,30 @@ async def test_resolver_deployment_connection_requires_organization_binding(
 @pytest.mark.asyncio
 async def test_resolver_persistent_connection_owner_shared_and_permissions(env: None) -> None:
     repo = InMemoryConnectionRepository()
-    priv = StoredConnection(id="00000000-0000-0000-0000-0000000000a1", owner_key=f"{ORG_A}:{OID}",
-                            provider="azure", auth_method="service_principal", name="p", scope_id=SUB)
-    shared = StoredConnection(id="00000000-0000-0000-0000-0000000000a2", owner_key=f"{ORG_A}:{OID}",
-                              provider="azure", auth_method="service_principal", name="s",
-                              scope_id=SUB + "x", integration_config={"organization_shared": True})
+    priv = StoredConnection(
+        id="00000000-0000-0000-0000-0000000000a1",
+        owner_key=f"{ORG_A}:{OID}",
+        provider="azure",
+        auth_method="service_principal",
+        name="p",
+        scope_id=SUB,
+    )
+    shared = StoredConnection(
+        id="00000000-0000-0000-0000-0000000000a2",
+        owner_key=f"{ORG_A}:{OID}",
+        provider="azure",
+        auth_method="service_principal",
+        name="s",
+        scope_id=SUB + "x",
+        integration_config={"organization_shared": True},
+    )
     await repo.add(priv)
     await repo.add(shared)
-    owner, colleague, foreign = member(ORG_A), member(ORG_A, oid=OTHER_OID), member(ORG_B, "FinOpsAdmin")
+    owner, colleague, foreign = (
+        member(ORG_A),
+        member(ORG_A, oid=OTHER_OID),
+        member(ORG_B, "FinOpsAdmin"),
+    )
 
     assert (await resolve_authorized_connection(owner, priv.id, repo=repo)).shared is False
     ctx = await resolve_authorized_connection(colleague, shared.id, repo=repo)
@@ -292,10 +348,15 @@ async def test_resolver_persistent_connection_owner_shared_and_permissions(env: 
             await resolve_authorized_connection(user, cid, repo=repo)
         assert exc.value.status_code == 404
     with pytest.raises(HTTPException) as exc:  # shared but not owner/admin
-        await resolve_authorized_connection(colleague, shared.id, ConnectionPermission.MANAGE, repo=repo)
+        await resolve_authorized_connection(
+            colleague, shared.id, ConnectionPermission.MANAGE, repo=repo
+        )
     assert exc.value.status_code == 403
     await resolve_authorized_connection(
-        member(ORG_A, "FinOpsAdmin", oid=OTHER_OID), shared.id, ConnectionPermission.MANAGE, repo=repo
+        member(ORG_A, "FinOpsAdmin", oid=OTHER_OID),
+        shared.id,
+        ConnectionPermission.MANAGE,
+        repo=repo,
     )
     with pytest.raises(HTTPException) as exc:
         await resolve_authorized_connection(owner, priv.id, ConnectionPermission.OPERATE, repo=repo)
@@ -317,14 +378,23 @@ CROSS_TENANT_SURFACES = [
     ("optimization", "GET", f"/api/v1/finops/optimization-advisor?connection_id={DBX}", None),
     ("anomalies", "GET", f"/api/v1/finops/anomaly-detection?connection_id={DBX}", None),
     ("discovery", "GET", f"/api/v1/databricks/connections/{DBX}/discovery", None),
-    ("dbx optimization", "GET", f"/api/v1/databricks/connections/{DBX}/optimization-recommendations", None),
+    (
+        "dbx optimization",
+        "GET",
+        f"/api/v1/databricks/connections/{DBX}/optimization-recommendations",
+        None,
+    ),
     ("dbx cost analysis", "GET", f"/api/v1/databricks/connections/{DBX}/cost-analysis", None),
     ("configuration", "GET", f"/api/v1/configuration/{DBX}", None),
     ("ingestion", "GET", f"/api/v1/ingestion/{DBX}/runs", None),
     ("refresh history", "GET", f"/api/v1/refresh/history?connection_id={DBX}", None),
     ("refresh trigger", "POST", "/api/v1/refresh/trigger", {"connection_id": DBX}),
-    ("provider enqueue", "POST", "/api/v1/refresh/trigger",
-     {"connection_id": DBX, "refresh_kind": "provider_ingestion"}),
+    (
+        "provider enqueue",
+        "POST",
+        "/api/v1/refresh/trigger",
+        {"connection_id": DBX, "refresh_kind": "provider_ingestion"},
+    ),
 ]
 
 
@@ -336,10 +406,13 @@ async def test_every_surface_group_returns_404_for_another_tenants_connection(
     finops_service = MagicMock()
     app.dependency_overrides[finops_routes.get_finops_service] = lambda: finops_service
     orchestrator = MagicMock()
-    with patch("cloud_recommender.api.routes.refresh.get_refresh_orchestrator",
-               return_value=orchestrator):
+    with patch(
+        "cloud_recommender.api.routes.refresh.get_refresh_orchestrator", return_value=orchestrator
+    ):
         for group, method, path, body in CROSS_TENANT_SURFACES:
-            response = await send(app, method, path, who(ORG_B, "FinOpsAdmin", "FinOpsAnalyst"), body)
+            response = await send(
+                app, method, path, who(ORG_B, "FinOpsAdmin", "FinOpsAnalyst"), body
+            )
             assert response.status_code == 404, (group, response.status_code, response.text)
             assert code(response) == "CONNECTION_NOT_FOUND", group
     assert finops_service.mock_calls == []  # nothing was computed, cached or exported
@@ -354,19 +427,38 @@ async def test_authorized_tenant_reads_and_cache_keys_bind_tenant_and_connection
     service = MagicMock()
     service.export_cost_ledger_csv.return_value = "a,b\n1,2\n"
     app.dependency_overrides[finops_routes.get_finops_service] = lambda: service
-    response = await send(app, "GET", f"/api/v1/finops/cost-explorer/csv?connection_id={DBX}",
-                          who(ORG_A))
+    response = await send(
+        app, "GET", f"/api/v1/finops/cost-explorer/csv?connection_id={DBX}", who(ORG_A)
+    )
     assert response.status_code == 200 and response.text == "a,b\n1,2\n"
 
     key_a = finops_routes._build_route_cache_key(
-        current_user=member(ORG_A), service=service, connection_id=DBX, workspace_id=None,
-        period="month", resource_id=None, resource_type=None)
+        current_user=member(ORG_A),
+        service=service,
+        connection_id=DBX,
+        workspace_id=None,
+        period="month",
+        resource_id=None,
+        resource_type=None,
+    )
     key_b = finops_routes._build_route_cache_key(
-        current_user=member(ORG_B), service=service, connection_id=DBX, workspace_id=None,
-        period="month", resource_id=None, resource_type=None)
+        current_user=member(ORG_B),
+        service=service,
+        connection_id=DBX,
+        workspace_id=None,
+        period="month",
+        resource_id=None,
+        resource_type=None,
+    )
     key_other_conn = finops_routes._build_route_cache_key(
-        current_user=member(ORG_A), service=service, connection_id="databricks-finops-dev",
-        workspace_id=None, period="month", resource_id=None, resource_type=None)
+        current_user=member(ORG_A),
+        service=service,
+        connection_id="databricks-finops-dev",
+        workspace_id=None,
+        period="month",
+        resource_id=None,
+        resource_type=None,
+    )
     assert len({key_a, key_b, key_other_conn}) == 3
     with pytest.raises(HTTPException):  # no "default" tenant for real users
         finops_routes._tenant_id_for(AuthenticatedUser(sub="x", is_session_token=True))
@@ -394,12 +486,16 @@ async def test_live_azure_billing_history_and_xlsx_import_are_owner_bound(
 ) -> None:
     app = build()
     session = azure_session_store.create(
-        owner_key=f"{ORG_A}:{OID}", tenant_id=SP_TENANT, client_id=SP_CLIENT,
+        owner_key=f"{ORG_A}:{OID}",
+        tenant_id=SP_TENANT,
+        client_id=SP_CLIENT,
         token=AzureToken(value="t", expires_at=time.time() + 3600),
     )
     base = f"/api/v1/azure/connections/{session.connection_id}/subscriptions/{SUB}"
-    for method, path in (("GET", f"{base}/billing/historical"),
-                         ("POST", f"{base}/billing/import-provider-export")):
+    for method, path in (
+        ("GET", f"{base}/billing/historical"),
+        ("POST", f"{base}/billing/import-provider-export"),
+    ):
         response = await send(app, method, path, who(ORG_B, "FinOpsAdmin"))
         assert response.status_code == 404, (path, response.status_code)
 
@@ -410,8 +506,13 @@ async def test_live_azure_billing_history_and_xlsx_import_are_owner_bound(
 
 
 def _refresh_result() -> RefreshTriggerResponse:
-    return RefreshTriggerResponse(status="COMPLETED", data_publication_version=2, message="ok",
-                                  triggered_at=datetime.now(UTC), history_ids=["h1"])
+    return RefreshTriggerResponse(
+        status="COMPLETED",
+        data_publication_version=2,
+        message="ok",
+        triggered_at=datetime.now(UTC),
+        history_ids=["h1"],
+    )
 
 
 @pytest.mark.asyncio
@@ -423,24 +524,45 @@ async def test_viewer_persisted_refresh_never_enqueues_and_provider_refresh_need
     orchestrator.trigger_scoped_refresh = AsyncMock(return_value=_refresh_result())
     enqueue = AsyncMock()
     with (
-        patch("cloud_recommender.api.routes.refresh.get_refresh_orchestrator", return_value=orchestrator),
-        patch("cloud_recommender.services.databricks.ingestion_queue_service."
-              "IngestionQueueService.enqueue_or_coalesce", new=enqueue),
+        patch(
+            "cloud_recommender.api.routes.refresh.get_refresh_orchestrator",
+            return_value=orchestrator,
+        ),
+        patch(
+            "cloud_recommender.services.databricks.ingestion_queue_service."
+            "IngestionQueueService.enqueue_or_coalesce",
+            new=enqueue,
+        ),
     ):
         viewer = who(ORG_A)  # no FinOps role = implicit viewer
-        ok = await send(app, "POST", "/api/v1/refresh/trigger", viewer,
-                        {"connection_id": DBX, "data_sources": ["dbu_usage", "resource_inventory"]})
+        ok = await send(
+            app,
+            "POST",
+            "/api/v1/refresh/trigger",
+            viewer,
+            {"connection_id": DBX, "data_sources": ["dbu_usage", "resource_inventory"]},
+        )
         assert ok.status_code == 200, ok.text
         assert ok.json()["refresh_kind"] == "persisted_data" and ok.json()["enqueued_job_ids"] == []
-        denied = await send(app, "POST", "/api/v1/refresh/trigger", viewer,
-                            {"connection_id": DBX, "refresh_kind": "provider_ingestion"})
+        denied = await send(
+            app,
+            "POST",
+            "/api/v1/refresh/trigger",
+            viewer,
+            {"connection_id": DBX, "refresh_kind": "provider_ingestion"},
+        )
         assert denied.status_code == 403
         assert code(denied) == "INSUFFICIENT_ROLE_FOR_PROVIDER_REFRESH"
         assert enqueue.await_count == 0
         assert orchestrator.trigger_scoped_refresh.await_count == 1
 
-        missing = await send(app, "POST", "/api/v1/refresh/trigger", who(ORG_A, "FinOpsAnalyst"),
-                             {"refresh_kind": "provider_ingestion"})
+        missing = await send(
+            app,
+            "POST",
+            "/api/v1/refresh/trigger",
+            who(ORG_A, "FinOpsAnalyst"),
+            {"refresh_kind": "provider_ingestion"},
+        )
         assert missing.status_code == 422
 
         job = MagicMock(id="job-1")
@@ -454,9 +576,17 @@ async def test_viewer_persisted_refresh_never_enqueues_and_provider_refresh_need
             return job
 
         enqueue.side_effect = fake_enqueue
-        analyst = await send(app, "POST", "/api/v1/refresh/trigger", who(ORG_A, "FinOpsAnalyst"),
-                             {"connection_id": DBX, "refresh_kind": "provider_ingestion",
-                              "data_sources": ["dbu_usage", "resource_inventory", "query_history"]})
+        analyst = await send(
+            app,
+            "POST",
+            "/api/v1/refresh/trigger",
+            who(ORG_A, "FinOpsAnalyst"),
+            {
+                "connection_id": DBX,
+                "refresh_kind": "provider_ingestion",
+                "data_sources": ["dbu_usage", "resource_inventory", "query_history"],
+            },
+        )
     assert analyst.status_code == 200, analyst.text
     body = analyst.json()
     assert body["enqueued_job_ids"] == ["job-1"]
@@ -473,8 +603,9 @@ async def test_viewer_persisted_refresh_never_enqueues_and_provider_refresh_need
 @pytest.mark.asyncio
 async def test_demo_ownership_migration_is_disabled_outside_development(env: None) -> None:
     app = build()
-    response = await send(app, "POST", "/api/v1/connections/migrate-demo-ownership",
-                          who(ORG_A, "FinOpsAdmin"))
+    response = await send(
+        app, "POST", "/api/v1/connections/migrate-demo-ownership", who(ORG_A, "FinOpsAdmin")
+    )
     assert response.status_code == 404
     assert code(response) == "ROUTE_DISABLED_OUTSIDE_DEVELOPMENT"
 
@@ -502,15 +633,21 @@ def test_aws_explicit_sp_selects_oauth_m2m_and_never_the_cli_profile() -> None:
         return MagicMock()
 
     with (
-        patch("cloud_recommender.services.databricks.auth.WorkspaceClient", side_effect=fake_client),
+        patch(
+            "cloud_recommender.services.databricks.auth.WorkspaceClient", side_effect=fake_client
+        ),
         patch("cloud_recommender.services.databricks.auth.find_databricks_cli_executable") as cli,
     ):
         _dbx_auth().create_workspace_client(
-            host=AWS_HOST, cloud="aws", client_id=SP_ID, client_secret=SP_SECRET,
+            host=AWS_HOST,
+            cloud="aws",
+            client_id=SP_ID,
+            client_secret=SP_SECRET,
             environment="development",
         )
-    assert created == [{"host": AWS_HOST, "client_id": SP_ID, "client_secret": SP_SECRET,
-                        "auth_type": "oauth-m2m"}]
+    assert created == [
+        {"host": AWS_HOST, "client_id": SP_ID, "client_secret": SP_SECRET, "auth_type": "oauth-m2m"}
+    ]
     cli.assert_not_called()
 
 
@@ -528,7 +665,10 @@ def test_aws_incomplete_explicit_sp_fails_instead_of_falling_back(
         pytest.raises(DatabricksAuthError, match="refusing fallback"),
     ):
         _dbx_auth().create_workspace_client(
-            host=AWS_HOST, cloud="aws", client_id=cid, client_secret=secret,
+            host=AWS_HOST,
+            cloud="aws",
+            client_id=cid,
+            client_secret=secret,
             environment="development",
         )
     client.assert_not_called()
@@ -587,7 +727,6 @@ def test_d4_owner_and_tenant_are_token_derived_and_tenant_scoped() -> None:
     """Notification ownership is the token's tenant+subject, so two users of different tenants can
     never resolve to the same owner key, and a caller without a tenant is refused (cross-tenant)."""
     from cloud_recommender.api.routes.notifications import _tenant_of
-
     from cloud_recommender.core.auth import owner_key_for
 
     a, b = member(ORG_A), member(ORG_B, oid=OTHER_OID)
@@ -627,8 +766,12 @@ async def test_d4_notification_management_is_open_to_any_authenticated_user(env:
 async def test_d5_admin_manages_a_foreign_personal_connection_only_under_manage(env: None) -> None:
     repo = InMemoryConnectionRepository()
     priv = StoredConnection(
-        id="00000000-0000-0000-0000-0000000000d5", owner_key=f"{ORG_A}:{OID}",
-        provider="azure", auth_method="service_principal", name="p", scope_id=SUB,
+        id="00000000-0000-0000-0000-0000000000d5",
+        owner_key=f"{ORG_A}:{OID}",
+        provider="azure",
+        auth_method="service_principal",
+        name="p",
+        scope_id=SUB,
     )
     await repo.add(priv)
     admin = member(ORG_A, "FinOpsAdmin", oid=OTHER_OID)
@@ -638,10 +781,14 @@ async def test_d5_admin_manages_a_foreign_personal_connection_only_under_manage(
         with pytest.raises(HTTPException) as exc:
             await resolve_authorized_connection(admin, priv.id, perm, repo=repo)
         assert exc.value.status_code == 404
-    ctx = await resolve_authorized_connection(admin, priv.id, ConnectionPermission.MANAGE, repo=repo)
+    ctx = await resolve_authorized_connection(
+        admin, priv.id, ConnectionPermission.MANAGE, repo=repo
+    )
     assert ctx.owner_key == f"{ORG_A}:{OID}"  # acts on the real owner's record
     with pytest.raises(HTTPException) as exc:  # a non-admin colleague still cannot (404, hidden)
-        await resolve_authorized_connection(colleague, priv.id, ConnectionPermission.MANAGE, repo=repo)
+        await resolve_authorized_connection(
+            colleague, priv.id, ConnectionPermission.MANAGE, repo=repo
+        )
     assert exc.value.status_code == 404
 
 
@@ -653,8 +800,12 @@ async def test_d5_lifecycle_routes_enforce_manage(env: None) -> None:
 
     repo = InMemoryConnectionRepository()
     priv = StoredConnection(
-        id="00000000-0000-0000-0000-0000000000d6", owner_key=f"{ORG_A}:{OID}",
-        provider="azure", auth_method="service_principal", name="p", scope_id=SUB,
+        id="00000000-0000-0000-0000-0000000000d6",
+        owner_key=f"{ORG_A}:{OID}",
+        provider="azure",
+        auth_method="service_principal",
+        name="p",
+        scope_id=SUB,
     )
     await repo.add(priv)
     manager = MagicMock()
@@ -696,8 +847,12 @@ async def test_d5_shared_connection_management_is_admin_only(env: None) -> None:
 
     repo = InMemoryConnectionRepository()
     shared = StoredConnection(
-        id="00000000-0000-0000-0000-0000000000d7", owner_key=f"{ORG_A}:{OID}",
-        provider="azure", auth_method="service_principal", name="s", scope_id=SUB + "z",
+        id="00000000-0000-0000-0000-0000000000d7",
+        owner_key=f"{ORG_A}:{OID}",
+        provider="azure",
+        auth_method="service_principal",
+        name="s",
+        scope_id=SUB + "z",
         integration_config={"organization_shared": True},
     )
     await repo.add(shared)

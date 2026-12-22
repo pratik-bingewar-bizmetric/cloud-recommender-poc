@@ -303,10 +303,7 @@ class AwsPricingService:
         if not price_list:
             return None
 
-        parsed_items = [
-            json.loads(item) if isinstance(item, str) else item
-            for item in price_list
-        ]
+        parsed_items = [json.loads(item) if isinstance(item, str) else item for item in price_list]
         # Reject ambiguous multi-product responses rather than picking an arbitrary first item
         if len(parsed_items) != 1:
             return None

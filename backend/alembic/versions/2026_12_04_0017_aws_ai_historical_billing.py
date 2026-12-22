@@ -8,6 +8,7 @@ Create Date: 2026-12-04
 from __future__ import annotations
 
 import sqlalchemy as sa
+
 from alembic import op
 
 revision = "2026_12_04_0017"
@@ -38,7 +39,9 @@ def upgrade() -> None:
         sa.Column("currency", sa.String(length=8), nullable=False, server_default="USD"),
         sa.Column("is_estimated", sa.Boolean(), nullable=False, server_default=sa.text("false")),
         sa.Column("cost_category", sa.String(length=48), nullable=False),
-        sa.Column("collected_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+        sa.Column(
+            "collected_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint(
             "owner_key",
@@ -50,7 +53,9 @@ def upgrade() -> None:
             name="uq_aws_ai_bill_snap",
         ),
     )
-    op.create_index("ix_aws_ai_bill_owner_conn", "aws_ai_billing_snapshots", ["owner_key", "connection_id"])
+    op.create_index(
+        "ix_aws_ai_bill_owner_conn", "aws_ai_billing_snapshots", ["owner_key", "connection_id"]
+    )
 
 
 def downgrade() -> None:

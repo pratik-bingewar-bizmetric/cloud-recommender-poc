@@ -45,7 +45,10 @@ def test_token_unit_normalization_and_model_alias_reconciliation() -> None:
     assert normalize_billing_usage_quantity(Decimal("120"), "GB-Mo") is None
 
     assert reconcile_model_alias("USE1-ClaudeOpus5-Input-Tokens", "Amazon Bedrock") == "Claude Opus"
-    assert reconcile_model_alias("USE1-GPT6Astra-Input", "Bedrock Mantle") == "OpenAI on Bedrock Mantle"
+    assert (
+        reconcile_model_alias("USE1-GPT6Astra-Input", "Bedrock Mantle")
+        == "OpenAI on Bedrock Mantle"
+    )
     assert reconcile_model_alias("EUN1-NovaMicro-Output", "Amazon Bedrock") == "Amazon Nova Micro"
     assert reconcile_model_alias("Unrelated-Storage", "Amazon S3") is None
 
@@ -121,7 +124,10 @@ async def test_billing_only_intelligence_and_tenant_isolation(
         assert res_a.billing_summary.has_billing_data is True
         assert res_a.billing_coverage is not None and res_a.billing_coverage.auto_selected is True
         assert res_a.observed_billed_spend_usd == Decimal("48.420000")
-        assert res_a.billing_telemetry_banner == "Billing data available; operational token telemetry unavailable"
+        assert (
+            res_a.billing_telemetry_banner
+            == "Billing data available; operational token telemetry unavailable"
+        )
         assert res_a.total_requests == 0
 
         res_b = await svc._load_persisted(
@@ -135,6 +141,8 @@ async def test_billing_only_intelligence_and_tenant_isolation(
         assert res_b is None
     finally:
         await db_session.execute(
-            delete(AwsAiBillingSnapshotModel).where(AwsAiBillingSnapshotModel.connection_id == conn_a)
+            delete(AwsAiBillingSnapshotModel).where(
+                AwsAiBillingSnapshotModel.connection_id == conn_a
+            )
         )
         await db_session.commit()

@@ -71,7 +71,12 @@ def _dimensions_hash(dims: dict[str, str]) -> str:
 
 def _classify_aws_error(exc: Exception) -> DatabaseDiscoveryStatus:
     msg = str(exc).lower()
-    if "accessdenied" in msg or "unauthorized" in msg or "403" in msg or "not in the approved" in msg:
+    if (
+        "accessdenied" in msg
+        or "unauthorized" in msg
+        or "403" in msg
+        or "not in the approved" in msg
+    ):
         return "ACCESS_RESTRICTED"
     if "invalidaction" in msg or "unsupported" in msg or "not supported" in msg or "opt-in" in msg:
         return "UNSUPPORTED_REGION"
@@ -120,7 +125,9 @@ class AwsDatabaseIntelligenceService:
         )
         resp = await client.post(endpoint, headers=signed, content=body)
         if resp.status_code != 200:
-            raise RuntimeError(f"{service} HTTP {resp.status_code}: {_sanitize_aws_error(resp.text[:240])}")
+            raise RuntimeError(
+                f"{service} HTTP {resp.status_code}: {_sanitize_aws_error(resp.text[:240])}"
+            )
         return resp.text
 
     async def _post_json_target(
@@ -152,7 +159,9 @@ class AwsDatabaseIntelligenceService:
         )
         resp = await client.post(endpoint, headers=signed, content=body)
         if resp.status_code != 200:
-            raise RuntimeError(f"{service} {target} HTTP {resp.status_code}: {_sanitize_aws_error(resp.text[:240])}")
+            raise RuntimeError(
+                f"{service} {target} HTTP {resp.status_code}: {_sanitize_aws_error(resp.text[:240])}"
+            )
         return dict(resp.json())
 
     # ------------------------------------------------------------------
@@ -191,7 +200,9 @@ class AwsDatabaseIntelligenceService:
                 scanned_regions=target_regions,
                 data_source="persisted_cache",
                 cost_summary=self._build_cost_summary(account_id),
-                access_restrictions=["AWS credentials are unavailable; refresh requires active read-only credentials."],
+                access_restrictions=[
+                    "AWS credentials are unavailable; refresh requires active read-only credentials."
+                ],
             )
 
         matrix: list[AwsDatabaseServiceRegionStatus] = []
@@ -218,7 +229,13 @@ class AwsDatabaseIntelligenceService:
                 )
 
                 # 2. Redshift Serverless (workgroups, namespaces, usage limits, recovery points, snapshots, tags)
-                reg_wgs, reg_nss, reg_limits, reg_rps, reg_snaps = await self._probe_redshift_serverless(
+                (
+                    reg_wgs,
+                    reg_nss,
+                    reg_limits,
+                    reg_rps,
+                    reg_snaps,
+                ) = await self._probe_redshift_serverless(
                     client,
                     creds,
                     region=reg,
@@ -375,8 +392,16 @@ class AwsDatabaseIntelligenceService:
         except Exception as exc:
             st = _classify_aws_error(exc)
             restrictions.append(f"aurora/docdb DescribeDBClusters in {region}: {exc}")
-            matrix.append(AwsDatabaseServiceRegionStatus(service="aurora", region=region, status=st, detail=str(exc)))
-            matrix.append(AwsDatabaseServiceRegionStatus(service="docdb", region=region, status=st, detail=str(exc)))
+            matrix.append(
+                AwsDatabaseServiceRegionStatus(
+                    service="aurora", region=region, status=st, detail=str(exc)
+                )
+            )
+            matrix.append(
+                AwsDatabaseServiceRegionStatus(
+                    service="docdb", region=region, status=st, detail=str(exc)
+                )
+            )
 
         # Redshift Provisioned
         await self._probe_query_list(
@@ -450,7 +475,11 @@ class AwsDatabaseIntelligenceService:
         except Exception as exc:
             st = _classify_aws_error(exc)
             restrictions.append(f"dynamodb ListTables in {region}: {exc}")
-            matrix.append(AwsDatabaseServiceRegionStatus(service="dynamodb", region=region, status=st, detail=str(exc)))
+            matrix.append(
+                AwsDatabaseServiceRegionStatus(
+                    service="dynamodb", region=region, status=st, detail=str(exc)
+                )
+            )
 
         # MemoryDB
         try:
@@ -488,7 +517,11 @@ class AwsDatabaseIntelligenceService:
         except Exception as exc:
             st = _classify_aws_error(exc)
             restrictions.append(f"memorydb DescribeClusters in {region}: {exc}")
-            matrix.append(AwsDatabaseServiceRegionStatus(service="memorydb", region=region, status=st, detail=str(exc)))
+            matrix.append(
+                AwsDatabaseServiceRegionStatus(
+                    service="memorydb", region=region, status=st, detail=str(exc)
+                )
+            )
 
     async def _probe_query_list(
         self,
@@ -546,7 +579,9 @@ class AwsDatabaseIntelligenceService:
             st = _classify_aws_error(exc)
             restrictions.append(f"{display_service} {action} in {region}: {exc}")
             matrix.append(
-                AwsDatabaseServiceRegionStatus(service=display_service, region=region, status=st, detail=str(exc))
+                AwsDatabaseServiceRegionStatus(
+                    service=display_service, region=region, status=st, detail=str(exc)
+                )
             )
 
     @staticmethod
@@ -606,7 +641,9 @@ class AwsDatabaseIntelligenceService:
                         )
                         detail = gw.get("workgroup") or rw
                     except Exception as exc:
-                        restrictions.append(f"redshift-serverless GetWorkgroup({wg_name}) in {region}: {exc}")
+                        restrictions.append(
+                            f"redshift-serverless GetWorkgroup({wg_name}) in {region}: {exc}"
+                        )
 
                 cfg_map = {
                     str(p.get("parameterKey")): str(p.get("parameterValue"))
@@ -630,7 +667,9 @@ class AwsDatabaseIntelligenceService:
                         require_ssl=(cfg_map.get("require_ssl", "").lower() == "true")
                         if "require_ssl" in cfg_map
                         else None,
-                        enable_user_activity_logging=(cfg_map.get("enable_user_activity_logging", "").lower() == "true")
+                        enable_user_activity_logging=(
+                            cfg_map.get("enable_user_activity_logging", "").lower() == "true"
+                        )
                         if "enable_user_activity_logging" in cfg_map
                         else None,
                         tags=tags,
@@ -661,7 +700,9 @@ class AwsDatabaseIntelligenceService:
                         )
                         detail = gn.get("namespace") or rn
                     except Exception as exc:
-                        restrictions.append(f"redshift-serverless GetNamespace({ns_name}) in {region}: {exc}")
+                        restrictions.append(
+                            f"redshift-serverless GetNamespace({ns_name}) in {region}: {exc}"
+                        )
                 ns_arn = detail.get("namespaceArn")
                 tags = await self._fetch_rs_tags(client, creds, region=region, resource_arn=ns_arn)
                 # Strip adminPasswordSecretArn and adminUsername intentionally (never exposed)
@@ -725,7 +766,9 @@ class AwsDatabaseIntelligenceService:
                             )
                         )
                 except Exception as exc:
-                    restrictions.append(f"redshift-serverless ListRecoveryPoints in {region}: {exc}")
+                    restrictions.append(
+                        f"redshift-serverless ListRecoveryPoints in {region}: {exc}"
+                    )
 
                 try:
                     sn_resp = await self._post_json_target(
@@ -765,7 +808,9 @@ class AwsDatabaseIntelligenceService:
             st = _classify_aws_error(exc)
             restrictions.append(f"redshift-serverless in {region}: {exc}")
             matrix.append(
-                AwsDatabaseServiceRegionStatus(service="redshift-serverless", region=region, status=st, detail=str(exc))
+                AwsDatabaseServiceRegionStatus(
+                    service="redshift-serverless", region=region, status=st, detail=str(exc)
+                )
             )
         return wgs, nss, limits, rps, snaps
 
@@ -828,7 +873,11 @@ class AwsDatabaseIntelligenceService:
                 creds,
                 service="monitoring",
                 region=region,
-                params={"Action": "ListMetrics", "Version": "2010-08-01", "Namespace": "AWS/Redshift-Serverless"},
+                params={
+                    "Action": "ListMetrics",
+                    "Version": "2010-08-01",
+                    "Namespace": "AWS/Redshift-Serverless",
+                },
             )
             root = ET.fromstring(xml_txt)
             for m in root.iter():
@@ -854,10 +903,14 @@ class AwsDatabaseIntelligenceService:
                     else "namespace"
                 )
                 descriptors.append(
-                    AwsRedshiftMetricDescriptor(metric_name=m_name, dimensions=dims, dimension_scope=scope)
+                    AwsRedshiftMetricDescriptor(
+                        metric_name=m_name, dimensions=dims, dimension_scope=scope
+                    )
                 )
         except Exception as exc:
-            restrictions.append(f"cloudwatch ListMetrics(AWS/Redshift-Serverless) in {region}: {exc}")
+            restrictions.append(
+                f"cloudwatch ListMetrics(AWS/Redshift-Serverless) in {region}: {exc}"
+            )
 
         if not include_metrics:
             for d in descriptors:
@@ -869,7 +922,9 @@ class AwsDatabaseIntelligenceService:
                         metric_name=d.metric_name,
                         dimensions=d.dimensions,
                         dimension_scope=d.dimension_scope,
-                        statistic="Sum" if d.metric_name in ("ComputeSeconds", "ChargedSeconds") else "Average",
+                        statistic="Sum"
+                        if d.metric_name in ("ComputeSeconds", "ChargedSeconds")
+                        else "Average",
                         collection_status="APPROVAL_REQUIRED",
                         semantic_note="Explicit metric retrieval approval (include_metrics=true) required before fetching datapoints.",
                     )
@@ -878,7 +933,13 @@ class AwsDatabaseIntelligenceService:
 
         end_dt = datetime.now(UTC)
         start_dt = end_dt - timedelta(days=7)
-        spec_lookup = {m: (stat, note) for m, stat, note in (*REDSHIFT_WORKGROUP_METRIC_SPECS, *REDSHIFT_NAMESPACE_METRIC_SPECS)}
+        spec_lookup = {
+            m: (stat, note)
+            for m, stat, note in (
+                *REDSHIFT_WORKGROUP_METRIC_SPECS,
+                *REDSHIFT_NAMESPACE_METRIC_SPECS,
+            )
+        }
 
         for d in descriptors:
             stat, sem_note = spec_lookup.get(d.metric_name, ("Average", ""))
@@ -935,7 +996,9 @@ class AwsDatabaseIntelligenceService:
             params[f"Dimensions.member.{idx}.Name"] = k
             params[f"Dimensions.member.{idx}.Value"] = v
         try:
-            xml_txt = await self._post_query(client, creds, service="monitoring", region=region, params=params)
+            xml_txt = await self._post_query(
+                client, creds, service="monitoring", region=region, params=params
+            )
         except Exception:
             return [], None
 
@@ -953,7 +1016,11 @@ class AwsDatabaseIntelligenceService:
             if u:
                 raw_unit = u
             val = float(val_str)
-            rpu_hrs = round(val / 3600.0, 4) if metric_name in ("ComputeSeconds", "ChargedSeconds") else None
+            rpu_hrs = (
+                round(val / 3600.0, 4)
+                if metric_name in ("ComputeSeconds", "ChargedSeconds")
+                else None
+            )
             pts.append(
                 AwsRedshiftMetricPoint(
                     timestamp=datetime.fromisoformat(ts_str.replace("Z", "+00:00")),
@@ -1068,7 +1135,9 @@ class AwsDatabaseIntelligenceService:
                 )
             )
 
-        if workgroups and (not include_metrics or all(s.collection_status != "LIVE" for s in metric_series)):
+        if workgroups and (
+            not include_metrics or all(s.collection_status != "LIVE" for s in metric_series)
+        ):
             findings.append(
                 AwsDatabaseGovernanceFinding(
                     finding_id="db-telemetry-pending",
@@ -1171,17 +1240,21 @@ class AwsDatabaseIntelligenceService:
             )
         for rp in (*recovery_points, *snapshots):
             existing_rp = (
-                await db.execute(
-                    select(AwsDatabaseRecoveryPointModel).where(
-                        AwsDatabaseRecoveryPointModel.owner_key == owner_key,
-                        AwsDatabaseRecoveryPointModel.connection_id == connection_id,
-                        AwsDatabaseRecoveryPointModel.region == rp.region,
-                        AwsDatabaseRecoveryPointModel.service == rp.service,
-                        AwsDatabaseRecoveryPointModel.item_type == rp.item_type,
-                        AwsDatabaseRecoveryPointModel.item_id == rp.item_id,
+                (
+                    await db.execute(
+                        select(AwsDatabaseRecoveryPointModel).where(
+                            AwsDatabaseRecoveryPointModel.owner_key == owner_key,
+                            AwsDatabaseRecoveryPointModel.connection_id == connection_id,
+                            AwsDatabaseRecoveryPointModel.region == rp.region,
+                            AwsDatabaseRecoveryPointModel.service == rp.service,
+                            AwsDatabaseRecoveryPointModel.item_type == rp.item_type,
+                            AwsDatabaseRecoveryPointModel.item_id == rp.item_id,
+                        )
                     )
                 )
-            ).scalars().first()
+                .scalars()
+                .first()
+            )
             if existing_rp is None:
                 db.add(
                     AwsDatabaseRecoveryPointModel(
@@ -1213,20 +1286,24 @@ class AwsDatabaseIntelligenceService:
             d_hash = _dimensions_hash(s.dimensions)
             for pt in s.datapoints:
                 existing_pt = (
-                    await db.execute(
-                        select(AwsObservabilityMetricPointModel).where(
-                            AwsObservabilityMetricPointModel.owner_key == owner_key,
-                            AwsObservabilityMetricPointModel.connection_id == connection_id,
-                            AwsObservabilityMetricPointModel.region == s.region,
-                            AwsObservabilityMetricPointModel.resource_id == s.resource_id,
-                            AwsObservabilityMetricPointModel.namespace == s.namespace,
-                            AwsObservabilityMetricPointModel.metric_name == s.metric_name,
-                            AwsObservabilityMetricPointModel.dimensions_hash == d_hash,
-                            AwsObservabilityMetricPointModel.bucket_timestamp == pt.timestamp,
-                            AwsObservabilityMetricPointModel.statistic == s.statistic,
+                    (
+                        await db.execute(
+                            select(AwsObservabilityMetricPointModel).where(
+                                AwsObservabilityMetricPointModel.owner_key == owner_key,
+                                AwsObservabilityMetricPointModel.connection_id == connection_id,
+                                AwsObservabilityMetricPointModel.region == s.region,
+                                AwsObservabilityMetricPointModel.resource_id == s.resource_id,
+                                AwsObservabilityMetricPointModel.namespace == s.namespace,
+                                AwsObservabilityMetricPointModel.metric_name == s.metric_name,
+                                AwsObservabilityMetricPointModel.dimensions_hash == d_hash,
+                                AwsObservabilityMetricPointModel.bucket_timestamp == pt.timestamp,
+                                AwsObservabilityMetricPointModel.statistic == s.statistic,
+                            )
                         )
                     )
-                ).scalars().first()
+                    .scalars()
+                    .first()
+                )
                 if existing_pt is None:
                     db.add(
                         AwsObservabilityMetricPointModel(
@@ -1272,17 +1349,21 @@ class AwsDatabaseIntelligenceService:
         synced_at: datetime,
     ) -> None:
         existing = (
-            await db.execute(
-                select(AwsDatabaseResourceModel).where(
-                    AwsDatabaseResourceModel.owner_key == owner_key,
-                    AwsDatabaseResourceModel.connection_id == connection_id,
-                    AwsDatabaseResourceModel.region == region,
-                    AwsDatabaseResourceModel.service == service,
-                    AwsDatabaseResourceModel.resource_type == resource_type,
-                    AwsDatabaseResourceModel.resource_id == resource_id,
+            (
+                await db.execute(
+                    select(AwsDatabaseResourceModel).where(
+                        AwsDatabaseResourceModel.owner_key == owner_key,
+                        AwsDatabaseResourceModel.connection_id == connection_id,
+                        AwsDatabaseResourceModel.region == region,
+                        AwsDatabaseResourceModel.service == service,
+                        AwsDatabaseResourceModel.resource_type == resource_type,
+                        AwsDatabaseResourceModel.resource_id == resource_id,
+                    )
                 )
             )
-        ).scalars().first()
+            .scalars()
+            .first()
+        )
         if existing is None:
             db.add(
                 AwsDatabaseResourceModel(
@@ -1321,14 +1402,18 @@ class AwsDatabaseIntelligenceService:
         regions: list[str],
     ) -> AwsDatabaseIntelligenceResponse | None:
         rows = (
-            await db.execute(
-                select(AwsDatabaseResourceModel).where(
-                    AwsDatabaseResourceModel.owner_key == owner_key,
-                    AwsDatabaseResourceModel.connection_id == connection_id,
-                    AwsDatabaseResourceModel.region.in_(regions),
+            (
+                await db.execute(
+                    select(AwsDatabaseResourceModel).where(
+                        AwsDatabaseResourceModel.owner_key == owner_key,
+                        AwsDatabaseResourceModel.connection_id == connection_id,
+                        AwsDatabaseResourceModel.region.in_(regions),
+                    )
                 )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         if not rows:
             return None
 
@@ -1365,14 +1450,18 @@ class AwsDatabaseIntelligenceService:
                 )
 
         rp_rows = (
-            await db.execute(
-                select(AwsDatabaseRecoveryPointModel).where(
-                    AwsDatabaseRecoveryPointModel.owner_key == owner_key,
-                    AwsDatabaseRecoveryPointModel.connection_id == connection_id,
-                    AwsDatabaseRecoveryPointModel.region.in_(regions),
+            (
+                await db.execute(
+                    select(AwsDatabaseRecoveryPointModel).where(
+                        AwsDatabaseRecoveryPointModel.owner_key == owner_key,
+                        AwsDatabaseRecoveryPointModel.connection_id == connection_id,
+                        AwsDatabaseRecoveryPointModel.region.in_(regions),
+                    )
                 )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         rps: list[AwsDatabaseRecoveryPointItem] = []
         snaps: list[AwsDatabaseRecoveryPointItem] = []
         for rp in rp_rows:
@@ -1392,15 +1481,19 @@ class AwsDatabaseIntelligenceService:
                 snaps.append(item)
 
         metric_rows = (
-            await db.execute(
-                select(AwsObservabilityMetricPointModel).where(
-                    AwsObservabilityMetricPointModel.owner_key == owner_key,
-                    AwsObservabilityMetricPointModel.connection_id == connection_id,
-                    AwsObservabilityMetricPointModel.namespace == "AWS/Redshift-Serverless",
-                    AwsObservabilityMetricPointModel.region.in_(regions),
+            (
+                await db.execute(
+                    select(AwsObservabilityMetricPointModel).where(
+                        AwsObservabilityMetricPointModel.owner_key == owner_key,
+                        AwsObservabilityMetricPointModel.connection_id == connection_id,
+                        AwsObservabilityMetricPointModel.namespace == "AWS/Redshift-Serverless",
+                        AwsObservabilityMetricPointModel.region.in_(regions),
+                    )
                 )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         grouped: dict[tuple[str, str, str, str], AwsRedshiftMetricSeries] = {}
         for m in metric_rows:
             k = (m.region, m.resource_id, m.metric_name, m.dimensions_hash)
@@ -1459,7 +1552,9 @@ class AwsDatabaseIntelligenceService:
             recovery_points=rps,
             snapshots=snaps,
             metric_series=series_list,
-            charged_seconds_descriptor_present=any(s.metric_name == "ChargedSeconds" for s in series_list),
+            charged_seconds_descriptor_present=any(
+                s.metric_name == "ChargedSeconds" for s in series_list
+            ),
             cost_summary=self._build_cost_summary(account_id),
             governance_findings=findings,
             last_synced_at=max(r.last_synced_at for r in rows),

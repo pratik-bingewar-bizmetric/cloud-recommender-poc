@@ -61,6 +61,7 @@ PROVIDER_REFRESH_ROLES: tuple[str, ...] = (ROLE_FINOPS_ANALYST, ROLE_FINOPS_ADMI
 def has_any_role(user: "AuthenticatedUser", roles: tuple[str, ...]) -> bool:
     return bool(set(getattr(user, "roles", None) or []) & set(roles))
 
+
 SAFE_METHODS: frozenset[str] = frozenset({"GET", "HEAD", "OPTIONS"})
 
 _ROUTES = "cloud_recommender.api.routes"
@@ -630,7 +631,10 @@ def describe_auth_mode(settings: Settings) -> tuple[str, str]:
     authentication is configured). Used for an actionable startup message; contains no secrets.
     """
     if settings.app_auth_enabled:
-        return "app_session", "Application username/password login with PostgreSQL sessions is active."
+        return (
+            "app_session",
+            "Application username/password login with PostgreSQL sessions is active.",
+        )
     if settings.entra_auth_enabled:
         return "entra", "Microsoft Entra bearer tokens are required."
     if settings.dev_auth_enabled and settings.app_env in ("development", "testing"):
@@ -650,7 +654,11 @@ def describe_auth_mode(settings: Settings) -> tuple[str, str]:
 
 def owner_key_for(user: AuthenticatedUser) -> str:
     """Ownership key derived from the validated token: tenant + object id (never client input)."""
-    if user.is_session_token and isinstance(user.raw_claims, dict) and user.raw_claims.get("owner_key"):
+    if (
+        user.is_session_token
+        and isinstance(user.raw_claims, dict)
+        and user.raw_claims.get("owner_key")
+    ):
         return str(user.raw_claims["owner_key"])
     if user.is_development_identity:
         return "dev:local-development"

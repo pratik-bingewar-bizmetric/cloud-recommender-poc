@@ -159,7 +159,11 @@ def select_snapshots(rows: Sequence[SnapshotLike], interval: ResolvedInterval) -
     kept_daily_ids: set[int] = {id(d) for ds in dailies.values() for d in ds}
     for agg in aggregates:
         for d in dailies.get(_key(agg), []):
-            if _utc(agg.billing_period_start) <= _utc(d.billing_period_start) < _utc(agg.billing_period_end):
+            if (
+                _utc(agg.billing_period_start)
+                <= _utc(d.billing_period_start)
+                < _utc(agg.billing_period_end)
+            ):
                 if id(d) in kept_daily_ids:
                     kept_daily_ids.discard(id(d))
                     sel.dropped_overlap.append(d)

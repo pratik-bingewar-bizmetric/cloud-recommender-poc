@@ -14,8 +14,6 @@ from cloud_recommender.core.auth import (
     owner_key_for,
     rls_tenant_for,
 )
-
-CurrentUser = Annotated[AuthenticatedUser, Depends(get_current_user)]
 from cloud_recommender.db.session import get_db_session
 from cloud_recommender.schemas.access_requests import (
     AccessRequestApprovalAction,
@@ -32,6 +30,8 @@ from cloud_recommender.schemas.access_requests import (
 from cloud_recommender.services.access_requests.access_request_service import (
     AccessRequestService,
 )
+
+CurrentUser = Annotated[AuthenticatedUser, Depends(get_current_user)]
 
 router = APIRouter(prefix="/access-requests", tags=["Access Requests"])
 
@@ -95,7 +95,9 @@ async def one_click_access_request(
     )
 
 
-@router.post("/one-click-batch", response_model=OneClickBatchResponse, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/one-click-batch", response_model=OneClickBatchResponse, status_code=status.HTTP_201_CREATED
+)
 async def one_click_batch_access_request(
     payload: OneClickBatchAccessRequestInput,
     user: CurrentUser,

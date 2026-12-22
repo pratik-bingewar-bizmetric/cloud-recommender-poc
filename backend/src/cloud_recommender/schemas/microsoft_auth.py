@@ -58,4 +58,3 @@ class MicrosoftDisconnectResponse(BaseModel):
 
     status: str = "disconnected"
     message: str
-

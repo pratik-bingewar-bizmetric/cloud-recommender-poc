@@ -31,8 +31,16 @@ SUITES: list[tuple[str, list[str], dict[str, str]]] = [
         ["tests/test_p0_postgres_integration.py"],
         {"TEST_POSTGRES_URL": "{url}", "TEST_POSTGRES_MIGRATE": "1"},
     ),
-    ("postgres_integration", ["tests/test_postgres_integration.py"], {"TEST_DATABASE_URL": "{url}"}),
-    ("secret_vault_and_store", ["tests/test_secret_vault_and_store.py"], {"TEST_DATABASE_URL": "{url}"}),
+    (
+        "postgres_integration",
+        ["tests/test_postgres_integration.py"],
+        {"TEST_DATABASE_URL": "{url}"},
+    ),
+    (
+        "secret_vault_and_store",
+        ["tests/test_secret_vault_and_store.py"],
+        {"TEST_DATABASE_URL": "{url}"},
+    ),
 ]
 
 
@@ -54,7 +62,8 @@ def main() -> int:
     ap.add_argument(
         "--admin-url",
         default=os.environ.get(
-            "DISPOSABLE_DB_ADMIN_URL", "postgresql+asyncpg://postgres:postgres@localhost:5432/postgres"
+            "DISPOSABLE_DB_ADMIN_URL",
+            "postgresql+asyncpg://postgres:postgres@localhost:5432/postgres",
         ),
     )
     args = ap.parse_args()
@@ -68,8 +77,18 @@ def main() -> int:
             env = {**os.environ, **{k: v.format(url=url) for k, v in extra.items()}}
             print(f"== {label}: {_safe(url)}", flush=True)
             rc = subprocess.run(
-                [sys.executable, "-m", "pytest", *targets, "-q", "-p", "no:cacheprovider",
-                 "-o", "timeout=300", "-rs"],
+                [
+                    sys.executable,
+                    "-m",
+                    "pytest",
+                    *targets,
+                    "-q",
+                    "-p",
+                    "no:cacheprovider",
+                    "-o",
+                    "timeout=300",
+                    "-rs",
+                ],
                 cwd=BACKEND,
                 env=env,
             ).returncode

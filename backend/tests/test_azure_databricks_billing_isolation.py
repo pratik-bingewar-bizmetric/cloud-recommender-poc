@@ -117,7 +117,5 @@ def test_azure_empty_state_never_leaks_aws_records_or_prices() -> None:
     assert aws_status.last_successful_ingestion is not None
 
     # Non-matching resource filter on AWS returns NO_DATA without hiding workspace data
-    aws_empty_filter = svc.get_billing_summary(
-        "2250283018608626", resource_id="nonexistent-job"
-    )
+    aws_empty_filter = svc.get_billing_summary("2250283018608626", resource_id="nonexistent-job")
     assert aws_empty_filter.data_status == "NO_DATA"

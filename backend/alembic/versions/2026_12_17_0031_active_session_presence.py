@@ -8,8 +8,9 @@ Create Date: 2026-12-17
 from __future__ import annotations
 
 import sqlalchemy as sa
-from alembic import op
 from sqlalchemy.dialects import postgresql
+
+from alembic import op
 
 revision = "2026_12_17_0031"
 down_revision = "2026_12_17_0030"
@@ -51,7 +52,9 @@ def upgrade() -> None:
         sa.Column("tenant_id", sa.String(length=128), nullable=False),
         sa.Column("session_id", sa.String(length=128), nullable=False),
         sa.Column("user_id", sa.String(length=128), nullable=False, server_default="anonymous"),
-        sa.Column("visibility_state", sa.String(length=24), nullable=False, server_default="visible"),
+        sa.Column(
+            "visibility_state", sa.String(length=24), nullable=False, server_default="visible"
+        ),
         sa.Column(
             "last_heartbeat_at",
             sa.DateTime(timezone=True),
@@ -71,7 +74,9 @@ def upgrade() -> None:
             nullable=False,
             server_default=sa.text("now()"),
         ),
-        sa.UniqueConstraint("tenant_id", "session_id", name="uq_customer_active_session_tenant_sid"),
+        sa.UniqueConstraint(
+            "tenant_id", "session_id", name="uq_customer_active_session_tenant_sid"
+        ),
     )
     op.create_index(
         "ix_customer_active_sessions_tenant_expires",
@@ -110,7 +115,9 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.execute("DROP POLICY IF EXISTS tenant_isolation_policy ON customer_active_sessions;")
-    op.drop_index("ix_customer_active_sessions_tenant_expires", table_name="customer_active_sessions")
+    op.drop_index(
+        "ix_customer_active_sessions_tenant_expires", table_name="customer_active_sessions"
+    )
     op.drop_table("customer_active_sessions")
     op.drop_column("customer_refresh_settings", "hidden_grace_seconds")
     op.drop_column("customer_refresh_settings", "presence_timeout_seconds")

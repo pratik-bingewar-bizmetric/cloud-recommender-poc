@@ -82,7 +82,14 @@ def _is_ai_meter(service_name: str, meter_name: str) -> bool:
     combined = f"{service_name} {meter_name}".lower()
     return any(
         k in combined
-        for k in ("azure openai", "cognitive services", "openai", "gpt", "ai foundry", "machine learning")
+        for k in (
+            "azure openai",
+            "cognitive services",
+            "openai",
+            "gpt",
+            "ai foundry",
+            "machine learning",
+        )
     )
 
 
@@ -113,12 +120,16 @@ class AzureBillingCsvImporter:
                 connection_id=connection_id,
                 subscription_id=expected_subscription_id,
                 quarantined_count=1,
-                quarantined_rows=[AzureBillingQuarantinedRow(row_number=1, reason="Empty or missing CSV header.")],
+                quarantined_rows=[
+                    AzureBillingQuarantinedRow(row_number=1, reason="Empty or missing CSV header.")
+                ],
             )
 
         normalized_fields = {f.strip() for f in reader.fieldnames if f}
         if "UsageDate" in normalized_fields and (
-            "CostUSD" in normalized_fields or "Cost" in normalized_fields or "ForecastCost" in normalized_fields
+            "CostUSD" in normalized_fields
+            or "Cost" in normalized_fields
+            or "ForecastCost" in normalized_fields
         ):
             return self._import_subscription_summary_csv(
                 csv_text=csv_text,
@@ -172,20 +183,40 @@ class AzureBillingCsvImporter:
                 datetime.fromisoformat(p_end[:10])
             except ValueError:
                 quarantined.append(
-                    AzureBillingQuarantinedRow(row_number=idx, reason=f"Invalid date format '{p_start}'.")
+                    AzureBillingQuarantinedRow(
+                        row_number=idx, reason=f"Invalid date format '{p_start}'."
+                    )
                 )
                 continue
 
             try:
                 qty = Decimal((raw.get("Quantity") or raw.get("UsageQuantity") or "").strip())
-                cost = Decimal((raw.get("CostInBillingCurrency") or raw.get("PreTaxCost") or "").strip())
+                cost = Decimal(
+                    (raw.get("CostInBillingCurrency") or raw.get("PreTaxCost") or "").strip()
+                )
             except (InvalidOperation, ValueError):
                 quarantined.append(
-                    AzureBillingQuarantinedRow(row_number=idx, reason="Non-numeric Quantity or Cost.")
+                    AzureBillingQuarantinedRow(
+                        row_number=idx, reason="Non-numeric Quantity or Cost."
+                    )
                 )
                 continue
 
-            row_key = "|".join([owner_key, connection_id, sub_id.lower(), p_start, p_end, res_id, meter_id, unit, str(qty), str(cost), charge_type])
+            row_key = "|".join(
+                [
+                    owner_key,
+                    connection_id,
+                    sub_id.lower(),
+                    p_start,
+                    p_end,
+                    res_id,
+                    meter_id,
+                    unit,
+                    str(qty),
+                    str(cost),
+                    charge_type,
+                ]
+            )
             row_hash = hashlib.sha256(row_key.encode("utf-8")).hexdigest()
             if row_hash in seen:
                 dup_skipped += 1
@@ -301,7 +332,9 @@ class AzureBillingCsvImporter:
                 dt = datetime.fromisoformat(u_date[:10])
             except ValueError:
                 quarantined.append(
-                    AzureBillingQuarantinedRow(row_number=idx, reason=f"Invalid UsageDate '{u_date}'.")
+                    AzureBillingQuarantinedRow(
+                        row_number=idx, reason=f"Invalid UsageDate '{u_date}'."
+                    )
                 )
                 continue
 
@@ -312,12 +345,24 @@ class AzureBillingCsvImporter:
                     f_dec = Decimal(forecast_raw)
                 except (InvalidOperation, ValueError):
                     quarantined.append(
-                        AzureBillingQuarantinedRow(row_number=idx, reason="Non-numeric ForecastCost.")
+                        AzureBillingQuarantinedRow(
+                            row_number=idx, reason="Non-numeric ForecastCost."
+                        )
                     )
                     continue
                 p_start = dt.strftime("%Y-%m-%d")
                 p_end = p_start
-                row_key = "|".join([owner_key, connection_id, sub_id.lower(), p_start, p_end, "forecast", str(f_dec)])
+                row_key = "|".join(
+                    [
+                        owner_key,
+                        connection_id,
+                        sub_id.lower(),
+                        p_start,
+                        p_end,
+                        "forecast",
+                        str(f_dec),
+                    ]
+                )
                 row_hash = hashlib.sha256(row_key.encode("utf-8")).hexdigest()
                 if row_hash in seen:
                     dup_skipped += 1
@@ -353,7 +398,9 @@ class AzureBillingCsvImporter:
             chosen_cost_raw = cost_usd_raw or cost_raw
             if not chosen_cost_raw:
                 quarantined.append(
-                    AzureBillingQuarantinedRow(row_number=idx, reason="Missing CostUSD/Cost and ForecastCost.")
+                    AzureBillingQuarantinedRow(
+                        row_number=idx, reason="Missing CostUSD/Cost and ForecastCost."
+                    )
                 )
                 continue
             try:
@@ -374,7 +421,9 @@ class AzureBillingCsvImporter:
             p_end = next_month.strftime("%Y-%m-%d")
             is_partial = month_start.strftime("%Y-%m") in forecast_months
 
-            row_key = "|".join([owner_key, connection_id, sub_id.lower(), p_start, p_end, "actual", str(cost_dec)])
+            row_key = "|".join(
+                [owner_key, connection_id, sub_id.lower(), p_start, p_end, "actual", str(cost_dec)]
+            )
             row_hash = hashlib.sha256(row_key.encode("utf-8")).hexdigest()
             if row_hash in seen:
                 dup_skipped += 1
@@ -422,4 +471,3 @@ class AzureBillingCsvImporter:
             records=records,
             quarantined_rows=quarantined,
         )
-

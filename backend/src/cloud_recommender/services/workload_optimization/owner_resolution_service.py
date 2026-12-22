@@ -25,7 +25,12 @@ def _is_service_principal_like(identity: str | None) -> bool:
     if not identity:
         return True
     low = identity.strip().lower()
-    if low.startswith("sp:") or low.startswith("arn:") or "serviceprincipal" in low or "gserviceaccount.com" in low:
+    if (
+        low.startswith("sp:")
+        or low.startswith("arn:")
+        or "serviceprincipal" in low
+        or "gserviceaccount.com" in low
+    ):
         return True
     # UUID-like application IDs
     if re.match(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", low):
@@ -82,7 +87,11 @@ class OwnerResolutionService:
             ("databricks_job_creator", creator_user_name),
         ]
         for source_label, candidate in candidate_emails:
-            if candidate and _is_valid_email(candidate) and not _is_service_principal_like(candidate):
+            if (
+                candidate
+                and _is_valid_email(candidate)
+                and not _is_service_principal_like(candidate)
+            ):
                 clean_email = candidate.strip()
                 display = owner_tag or clean_email.split("@")[0].replace(".", " ").title()
                 return OwnerResolutionResult(
@@ -107,7 +116,9 @@ class OwnerResolutionService:
 
         # 3. Unresolved human owner -> allow authorized routing to configured platform administrator
         admin_email = self.settings.access_request_fallback_approver_email
-        admin_name = self.settings.access_request_fallback_approver_name or "Platform Access Administrator"
+        admin_name = (
+            self.settings.access_request_fallback_approver_name or "Platform Access Administrator"
+        )
         has_admin = _is_valid_email(admin_email)
 
         return OwnerResolutionResult(
@@ -140,4 +151,3 @@ class OwnerResolutionService:
                 else "Owner Resolution Required: no verified owner email or fallback administrator configured."
             ),
         )
-

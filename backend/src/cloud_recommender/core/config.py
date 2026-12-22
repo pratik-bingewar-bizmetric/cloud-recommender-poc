@@ -382,25 +382,46 @@ class Settings(BaseSettings):
         description="Single fallback Groq model used once after a rate-limit or server failure on the primary model.",
     )
     groq_timeout_seconds: int = Field(
-        default=30, ge=5, le=180, description="HTTP timeout in seconds for shared Groq recommendation requests."
+        default=30,
+        ge=5,
+        le=180,
+        description="HTTP timeout in seconds for shared Groq recommendation requests.",
     )
     groq_max_completion_tokens: int = Field(
-        default=2048, ge=256, le=8192, description="Maximum completion tokens per shared Groq recommendation request."
+        default=2048,
+        ge=256,
+        le=8192,
+        description="Maximum completion tokens per shared Groq recommendation request.",
     )
     aws_ai_recovery_max_requests: int = Field(
-        default=10, ge=1, le=10, description="Hard server-side ceiling on Cost Explorer requests per recovery operation."
+        default=10,
+        ge=1,
+        le=10,
+        description="Hard server-side ceiling on Cost Explorer requests per recovery operation.",
     )
     aws_ai_recovery_max_charge_usd: Decimal = Field(
-        default=Decimal("0.10"), gt=0, le=Decimal("0.10"), description="Hard server-side ceiling on estimated Cost Explorer charge per recovery operation."
+        default=Decimal("0.10"),
+        gt=0,
+        le=Decimal("0.10"),
+        description="Hard server-side ceiling on estimated Cost Explorer charge per recovery operation.",
     )
     aws_cloudwatch_retrieval_max_requests: int = Field(
-        default=12, ge=1, le=12, description="Hard server-side ceiling on CloudWatch GetMetricData requests per operation."
+        default=12,
+        ge=1,
+        le=12,
+        description="Hard server-side ceiling on CloudWatch GetMetricData requests per operation.",
     )
     aws_cloudwatch_retrieval_max_charge_usd: Decimal = Field(
-        default=Decimal("0.05"), gt=0, le=Decimal("0.05"), description="Hard server-side ceiling on estimated CloudWatch charge per operation."
+        default=Decimal("0.05"),
+        gt=0,
+        le=Decimal("0.05"),
+        description="Hard server-side ceiling on estimated CloudWatch charge per operation.",
     )
     groq_max_generations_per_hour: int = Field(
-        default=3, ge=1, le=60, description="Per owner and connection cap on external Groq recommendation generations per hour."
+        default=3,
+        ge=1,
+        le=60,
+        description="Per owner and connection cap on external Groq recommendation generations per hour.",
     )
     databricks_llm_enabled: bool = Field(
         default=False,
@@ -995,7 +1016,15 @@ class Settings(BaseSettings):
             if boot_pw and (
                 len(boot_pw) < 12
                 or boot_pw.lower()
-                in {"admin", "admin123", "password", "demo123", "changeme", "bizmetric123", "123456"}
+                in {
+                    "admin",
+                    "admin123",
+                    "password",
+                    "demo123",
+                    "changeme",
+                    "bizmetric123",
+                    "123456",
+                }
             ):
                 problems.append("APP_BOOTSTRAP_PASSWORD must be strong (>=12 chars) in production")
         if "localhost" in self.database_url.lower() or "127.0.0.1" in self.database_url:
@@ -1008,7 +1037,9 @@ class Settings(BaseSettings):
             if not self.entra_required_scopes:
                 problems.append("ENTRA_REQUIRED_SCOPES must contain at least one scope")
             if not self.entra_allowed_client_ids:
-                problems.append("ENTRA_ALLOWED_CLIENT_IDS must list the approved client applications")
+                problems.append(
+                    "ENTRA_ALLOWED_CLIENT_IDS must list the approved client applications"
+                )
             elif any(not _GUID_PATTERN.match(c) for c in self.entra_allowed_client_ids):
                 problems.append("ENTRA_ALLOWED_CLIENT_IDS must contain only GUIDs")
         if is_insecure_secret(self.secret_key):

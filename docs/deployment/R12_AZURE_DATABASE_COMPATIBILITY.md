@@ -102,3 +102,4 @@ The `finops_app_runtime_absent` test failed during local rehearsal because the l
 | `4fcb30d` | Harden direct_restricted to reject table-owning logins |
 | `0db1849` | Eliminate mandatory finops_app_runtime (broken definer_bypass) |
 | `c799bf8` | Replace caller-controlled variable with non-owner login architecture |
+| `3874acd` | Add R12 security integration test evidence and updated deployment guide |

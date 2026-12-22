@@ -8,6 +8,7 @@ Create Date: 2026-12-03 23:25:00.000000
 from __future__ import annotations
 
 import sqlalchemy as sa
+
 from alembic import op
 
 revision = "2026_12_03_0012"
@@ -36,7 +37,9 @@ def upgrade() -> None:
         sa.Column("value", sa.Float(), nullable=True),
         sa.Column("data_source", sa.String(64), nullable=False, default="aws_cloudwatch_sdk"),
         sa.Column("collection_status", sa.String(64), nullable=False, default="LIVE"),
-        sa.Column("collected_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+        sa.Column(
+            "collected_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+        ),
         sa.UniqueConstraint(
             "owner_key",
             "connection_id",
@@ -67,7 +70,9 @@ def upgrade() -> None:
         sa.Column("actor", sa.String(256), nullable=True),
         sa.Column("error_code", sa.String(128), nullable=True),
         sa.Column("resources_json", sa.JSON(), nullable=False),
-        sa.Column("collected_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+        sa.Column(
+            "collected_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+        ),
         sa.UniqueConstraint(
             "owner_key",
             "connection_id",
@@ -81,4 +86,3 @@ def upgrade() -> None:
 def downgrade() -> None:
     op.drop_table("aws_cloudtrail_events")
     op.drop_table("aws_observability_metric_points")
-

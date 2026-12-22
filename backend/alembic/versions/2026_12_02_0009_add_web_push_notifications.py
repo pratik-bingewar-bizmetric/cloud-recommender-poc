@@ -8,8 +8,9 @@ Create Date: 2026-12-02 10:40:00.000000
 from __future__ import annotations
 
 import sqlalchemy as sa
-from alembic import op
 from sqlalchemy.dialects import postgresql
+
+from alembic import op
 
 revision = "2026_12_02_0009"
 down_revision = "2026_12_01_0008"
@@ -183,4 +184,3 @@ def downgrade() -> None:
         table_name="notification_device_subscriptions",
     )
     op.drop_table("notification_device_subscriptions")
-

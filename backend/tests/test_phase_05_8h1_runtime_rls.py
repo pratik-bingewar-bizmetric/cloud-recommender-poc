@@ -197,7 +197,9 @@ EXPECTED = {
 async def _visible(session: Any) -> dict[str, dict[str, int]]:
     out: dict[str, dict[str, int]] = {}
     for table, col in TABLES.items():
-        rows = (await session.execute(text(f"SELECT {col}, count(*) FROM {table} GROUP BY 1"))).all()
+        rows = (
+            await session.execute(text(f"SELECT {col}, count(*) FROM {table} GROUP BY 1"))
+        ).all()
         out[table] = {str(r[0]): int(r[1]) for r in rows}
     return out
 
@@ -294,12 +296,14 @@ async def test_cross_tenant_writes_are_denied_or_affect_zero_rows(iso: dict) -> 
             ).scalar()
             b_conn = (
                 await c.execute(
-                    text("SELECT count(*) FROM cloud_connections WHERE owner_tid=:b"), {"b": TENANT_B}
+                    text("SELECT count(*) FROM cloud_connections WHERE owner_tid=:b"),
+                    {"b": TENANT_B},
                 )
             ).scalar()
             a_conn = (
                 await c.execute(
-                    text("SELECT count(*) FROM cloud_connections WHERE owner_tid=:a"), {"a": TENANT_A}
+                    text("SELECT count(*) FROM cloud_connections WHERE owner_tid=:a"),
+                    {"a": TENANT_A},
                 )
             ).scalar()
     finally:
@@ -416,9 +420,8 @@ async def test_api_request_runs_as_restricted_login_with_tenant_bound_rls(iso: d
     from httpx import ASGITransport, AsyncClient
 
     from cloud_recommender.core.auth import AuthenticatedUser, get_current_user
-    from cloud_recommender.main import create_app
-
     from cloud_recommender.core.config import get_settings
+    from cloud_recommender.main import create_app
 
     _use_app_engine(iso["api_url"])
     app = create_app()
@@ -478,7 +481,7 @@ async def test_authenticated_request_binds_its_tenant_for_rls_without_explicit_c
         _user: AuthenticatedUser = Depends(get_current_user),
         db: AsyncSession = Depends(get_db_session),
     ) -> dict[str, Any]:
-        return {k: v for k, v in (await _visible(db)).items()}
+        return dict((await _visible(db)).items())
 
     for tenant in (TENANT_A, TENANT_B):
         user = AuthenticatedUser(sub=f"u-{tenant}", oid=f"u-{tenant}", tid=tenant)

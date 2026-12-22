@@ -145,7 +145,12 @@ def _map_billing_record_to_focus_15(
     token_count = rec.product_features.get("tokens") or rec.usage_metadata.get("tokens")
     is_token = (rec.usage_unit or "").upper() == "TOKENS" or token_count is not None
 
-    if is_token and token_count is not None and rec.effective_cost is not None and not is_mixed_currency:
+    if (
+        is_token
+        and token_count is not None
+        and rec.effective_cost is not None
+        and not is_mixed_currency
+    ):
         tokens_int = int(token_count)
         unit_price_per_1m = (
             (rec.effective_cost / Decimal(tokens_int)) * Decimal("1000000")
@@ -179,9 +184,7 @@ def _map_billing_record_to_focus_15(
         )
 
     eff_cost = (
-        Decimal("0")
-        if (is_mixed_currency or rec.effective_cost is None)
-        else rec.effective_cost
+        Decimal("0") if (is_mixed_currency or rec.effective_cost is None) else rec.effective_cost
     )
     is_estimated = (
         is_mixed_currency
@@ -363,9 +366,7 @@ class FinOpsExportReconciliationService:
             )
 
         if export_format == ExportFormat.EXCEL:
-            xlsx_bytes = self._render_xlsx_bytes(
-                unique_rows, metadata, agg, effective_owner_fn
-            )
+            xlsx_bytes = self._render_xlsx_bytes(unique_rows, metadata, agg, effective_owner_fn)
             return ExportBundle(
                 format=ExportFormat.EXCEL,
                 media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -629,7 +630,12 @@ class FinOpsExportReconciliationService:
                 _decimal_str(agg.effective_dbu_rate),
                 3,
             ),
-            ("allocated_cost", _round_float(agg.allocated_cost, 2), _decimal_str(agg.allocated_cost), 2),
+            (
+                "allocated_cost",
+                _round_float(agg.allocated_cost, 2),
+                _decimal_str(agg.allocated_cost),
+                2,
+            ),
             (
                 "unallocated_cost",
                 _round_float(agg.unallocated_cost, 2),
@@ -675,7 +681,10 @@ class FinOpsExportReconciliationService:
         ledger_rows: list[str] = [
             _xlsx_row(
                 1,
-                [_xlsx_cell(1, c_idx, h, style_id=1) for c_idx, h in enumerate(ledger_headers, start=1)],
+                [
+                    _xlsx_cell(1, c_idx, h, style_id=1)
+                    for c_idx, h in enumerate(ledger_headers, start=1)
+                ],
             )
         ]
         for r_idx, r in enumerate(rows, start=2):
@@ -695,7 +704,9 @@ class FinOpsExportReconciliationService:
                         _xlsx_cell(r_idx, 2, r.usage_date),
                         _xlsx_cell(r_idx, 3, r.workspace_id),
                         _xlsx_cell(r_idx, 4, r.sku_name),
-                        _xlsx_cell(r_idx, 5, format(r.usage_quantity, "f"), numeric=True, style_id=3),
+                        _xlsx_cell(
+                            r_idx, 5, format(r.usage_quantity, "f"), numeric=True, style_id=3
+                        ),
                         _xlsx_cell(r_idx, 6, (r.usage_unit or "DBU").upper()),
                         _xlsx_cell(
                             r_idx,
@@ -864,7 +875,11 @@ class FinOpsExportReconciliationService:
                 _round_float(agg.effective_dbu_rate, 4),
                 _decimal_str(agg.effective_dbu_rate),
             ),
-            ("allocated_cost", _round_float(agg.allocated_cost, 2), _decimal_str(agg.allocated_cost)),
+            (
+                "allocated_cost",
+                _round_float(agg.allocated_cost, 2),
+                _decimal_str(agg.allocated_cost),
+            ),
             (
                 "unallocated_cost",
                 _round_float(agg.unallocated_cost, 2),
@@ -973,7 +988,9 @@ def verify_export_numeric_parity(
     if bundle.format == ExportFormat.CSV:
         lines = [ln for ln in bundle.content.splitlines() if not ln.startswith("#")]
         reader = csv.DictReader(lines)
-        cost_col = next((c for c in (reader.fieldnames or []) if c.startswith("effective_cost")), "")
+        cost_col = next(
+            (c for c in (reader.fieldnames or []) if c.startswith("effective_cost")), ""
+        )
         sum_cost = Decimal("0")
         sum_dbu = Decimal("0")
         has_cost = False
@@ -1067,7 +1084,9 @@ def verify_export_numeric_parity(
             if rec["ConsumedUnit"] == "DBU":
                 sum_dbu += Decimal(str(rec["ConsumedQuantity"]))
                 has_dbu = True
-            if rec.get("SkuPriceId") is not None or Decimal(str(rec["EffectiveCost"])) != Decimal("0"):
+            if rec.get("SkuPriceId") is not None or Decimal(str(rec["EffectiveCost"])) != Decimal(
+                "0"
+            ):
                 sum_cost += Decimal(str(rec["EffectiveCost"]))
                 has_cost = True
         actual_cost = sum_cost if has_cost else None
@@ -1096,10 +1115,14 @@ def verify_export_numeric_parity(
         assert actual_cost is None, f"Expected None cost, got {actual_cost}"
     else:
         assert actual_cost is not None
-        assert actual_cost == expected_total_cost, f"Cost mismatch: {actual_cost} != {expected_total_cost}"
+        assert actual_cost == expected_total_cost, (
+            f"Cost mismatch: {actual_cost} != {expected_total_cost}"
+        )
 
     if expected_total_dbu is None:
         assert actual_dbu is None, f"Expected None DBU, got {actual_dbu}"
     else:
         assert actual_dbu is not None
-        assert actual_dbu == expected_total_dbu, f"DBU mismatch: {actual_dbu} != {expected_total_dbu}"
+        assert actual_dbu == expected_total_dbu, (
+            f"DBU mismatch: {actual_dbu} != {expected_total_dbu}"
+        )

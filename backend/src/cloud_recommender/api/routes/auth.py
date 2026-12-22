@@ -402,11 +402,9 @@ async def app_login(
         or request.headers.get("x-forwarded-proto", "").lower() == "https"
     )
     max_age = int(
-
-            settings.remember_me_days * 86400
-            if payload.remember_me
-            else settings.session_ttl_hours * 3600
-
+        settings.remember_me_days * 86400
+        if payload.remember_me
+        else settings.session_ttl_hours * 3600
     )
     response.set_cookie(
         key=settings.session_cookie_name,
@@ -460,7 +458,12 @@ async def app_me(
                 "user": serialize_app_user(app_user, app_sess),
             }
 
-    if not settings.app_auth_enabled and not settings.entra_auth_enabled and settings.dev_auth_enabled and settings.app_env in ("development", "testing"):
+    if (
+        not settings.app_auth_enabled
+        and not settings.entra_auth_enabled
+        and settings.dev_auth_enabled
+        and settings.app_env in ("development", "testing")
+    ):
         return {
             "authenticated": True,
             "app_auth_enabled": False,
@@ -491,7 +494,10 @@ async def provision_user(
     validated identity; it can never be created in another organization.
     """
     if not any(r in RESTRICTED_ROLES for r in (admin.roles or [])):
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail={"error_code": "ADMIN_REQUIRED", "message": "Admin role required."})
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"error_code": "ADMIN_REQUIRED", "message": "Admin role required."},
+        )
     organization = admin.tid or ("bizmetric" if admin.is_development_identity else None)
     if not organization:
         raise HTTPException(
@@ -525,6 +531,9 @@ async def bootstrap_admin_check(
 ) -> dict[str, object]:
     """Ensure bootstrap admin exists when APP_BOOTSTRAP_PASSWORD is configured."""
     if not any(r in RESTRICTED_ROLES for r in (admin.roles or [])):
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail={"error_code": "ADMIN_REQUIRED", "message": "Admin role required."})
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"error_code": "ADMIN_REQUIRED", "message": "Admin role required."},
+        )
     user = await ensure_bootstrap_admin(db, settings)
     return {"provisioned": user is not None, "username": user.username if user else None}

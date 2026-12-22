@@ -8,8 +8,9 @@ Create Date: 2026-12-04
 from __future__ import annotations
 
 import sqlalchemy as sa
-from alembic import op
 from sqlalchemy.dialects import postgresql
+
+from alembic import op
 
 revision = "2026_12_04_0016"
 down_revision = "2026_12_04_0015"
@@ -41,14 +42,24 @@ def upgrade() -> None:
         sa.Column("estimated_cost_usd", sa.Numeric(12, 6), nullable=True),
         sa.Column("pricing_status", sa.String(length=32), nullable=False),
         sa.Column("attribution_json", _json_type(), nullable=False, server_default=sa.text("'{}'")),
-        sa.Column("last_synced_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+        sa.Column(
+            "last_synced_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.func.now(),
+            nullable=False,
+        ),
         sa.PrimaryKeyConstraint("id"),
-        sa.UniqueConstraint("owner_key", "connection_id", "region", "request_id", name="uq_aws_bedrock_inv_dedup"),
+        sa.UniqueConstraint(
+            "owner_key", "connection_id", "region", "request_id", name="uq_aws_bedrock_inv_dedup"
+        ),
     )
-    op.create_index("ix_aws_bedrock_inv_owner_conn", "aws_bedrock_invocation_records", ["owner_key", "connection_id"])
+    op.create_index(
+        "ix_aws_bedrock_inv_owner_conn",
+        "aws_bedrock_invocation_records",
+        ["owner_key", "connection_id"],
+    )
 
 
 def downgrade() -> None:
     op.drop_index("ix_aws_bedrock_inv_owner_conn", table_name="aws_bedrock_invocation_records")
     op.drop_table("aws_bedrock_invocation_records")
-

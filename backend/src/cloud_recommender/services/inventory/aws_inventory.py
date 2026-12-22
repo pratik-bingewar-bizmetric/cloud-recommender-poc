@@ -214,7 +214,7 @@ class AwsInventoryService:
             region=clean_region,
             sku_or_tier=item.details.get("instance_type") or item.details.get("tier"),
             parent_scope_id=account_id,
-            account_id=account_id,
+            account_id=account_id,  # type: ignore[call-arg]
             estimated_monthly_cost=monthly_cost,
             pricing_status=pricing_status,
             calculation_explanation=cost_explanation,
@@ -253,13 +253,26 @@ class AwsInventoryService:
             saved_conns = await manager.list(owner_key)
             aws_scopes: list[CloudScopeSummary] = []
             for conn in saved_conns:
-                prov = str(getattr(getattr(conn, "provider", ""), "value", getattr(conn, "provider", ""))).lower()
+                prov = str(
+                    getattr(getattr(conn, "provider", ""), "value", getattr(conn, "provider", ""))
+                ).lower()
                 if prov != "aws":
                     continue
-                raw_state = str(getattr(conn, "status", None) or getattr(conn, "state", "connected") or "connected").lower()
+                raw_state = str(
+                    getattr(conn, "status", None)
+                    or getattr(conn, "state", "connected")
+                    or "connected"
+                ).lower()
                 scope_state = (
                     "Enabled"
-                    if raw_state in ("connected", "enabled", "active", "partially_connected", "partially connected")
+                    if raw_state
+                    in (
+                        "connected",
+                        "enabled",
+                        "active",
+                        "partially_connected",
+                        "partially connected",
+                    )
                     else str(getattr(conn, "status", None) or getattr(conn, "state", "Enabled"))
                 )
                 aws_scopes.append(
@@ -283,7 +296,9 @@ class AwsInventoryService:
             env_profile = os.environ.get("AWS_PROFILE", "").strip()
             app_env = os.environ.get("APP_ENV", "development").strip().lower()
             if env_profile and app_env in ("development", "testing"):
-                parsed = self.connectivity_service.auth_service.parse_profile_credentials(env_profile)
+                parsed = self.connectivity_service.auth_service.parse_profile_credentials(
+                    env_profile
+                )
                 acct = parsed.get("account_id")
                 if acct:
                     return [
@@ -347,7 +362,7 @@ class AwsInventoryService:
                 region=region,
                 sku_or_tier="t3.large",
                 parent_scope_id=f"arn:aws:iam::{account_id}:root",
-                account_id=account_id,
+                account_id=account_id,  # type: ignore[call-arg]
                 estimated_monthly_cost=Decimal("60.74"),
                 origin="mock_fixture",
                 pricing_status="verified",
@@ -370,7 +385,7 @@ class AwsInventoryService:
                 region=region,
                 sku_or_tier="db.t3.medium",
                 parent_scope_id=f"arn:aws:iam::{account_id}:root",
-                account_id=account_id,
+                account_id=account_id,  # type: ignore[call-arg]
                 estimated_monthly_cost=Decimal("78.11"),
                 origin="mock_fixture",
                 pricing_status="verified",
@@ -393,7 +408,7 @@ class AwsInventoryService:
                 region=region,
                 sku_or_tier="Standard",
                 parent_scope_id=f"arn:aws:iam::{account_id}:root",
-                account_id=account_id,
+                account_id=account_id,  # type: ignore[call-arg]
                 estimated_monthly_cost=Decimal("12.50"),
                 origin="mock_fixture",
                 pricing_status="verified",
@@ -419,7 +434,7 @@ class AwsInventoryService:
                 region=region,
                 sku_or_tier="gp3",
                 parent_scope_id=f"arn:aws:iam::{account_id}:root",
-                account_id=account_id,
+                account_id=account_id,  # type: ignore[call-arg]
                 estimated_monthly_cost=Decimal("8.00"),
                 origin="mock_fixture",
                 pricing_status="verified",
@@ -479,7 +494,10 @@ class AwsInventoryService:
                 if record is not None:
                     if not clean_account and getattr(record, "scope_id", None):
                         clean_account = str(record.scope_id).strip()
-                    if getattr(record, "credential_tenant_id", None) and default_region == "eu-north-1":
+                    if (
+                        getattr(record, "credential_tenant_id", None)
+                        and default_region == "eu-north-1"
+                    ):
                         clean_region = str(record.credential_tenant_id).strip() or clean_region
                 elif creds is not None and not clean_account and creds.account_id:
                     clean_account = creds.account_id
@@ -570,7 +588,9 @@ class AwsInventoryService:
         cost_groups: list[ScopeCostGroup] = []
         for reg_name, reg_res in region_groups.items():
             # Priced resources only; unpriced resources are not zero-cost (see cost_evidence).
-            subtotal = sum((r.estimated_monthly_cost for r in reg_res if is_priced(r)), Decimal("0.00"))
+            subtotal = sum(
+                (r.estimated_monthly_cost for r in reg_res if is_priced(r)), Decimal("0.00")
+            )
             cost_groups.append(
                 ScopeCostGroup(
                     group_id=f"arn:aws::::account/{clean_account}/region/{reg_name}",

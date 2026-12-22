@@ -20,7 +20,9 @@ async def test_check_db_health_never_logs_or_returns_malformed_dsn_credentials(
 ) -> None:
     """Synthetic password with '@' must never appear in logs or health return payload."""
     secret_fragment = "SecretFrag99"
-    malformed_dsn = f"postgresql+asyncpg://user:prefix@{secret_fragment}@pg.example.internal:5432/finops"
+    malformed_dsn = (
+        f"postgresql+asyncpg://user:prefix@{secret_fragment}@pg.example.internal:5432/finops"
+    )
     fake_settings = SimpleNamespace(
         app_env="production",
         database_url=malformed_dsn,
@@ -43,7 +45,9 @@ async def test_check_db_health_never_logs_or_returns_malformed_dsn_credentials(
         )
 
         def connect(self) -> object:
-            raise OSError(f"[Errno -2] Name or service not known: {secret_fragment}@pg.example.internal")
+            raise OSError(
+                f"[Errno -2] Name or service not known: {secret_fragment}@pg.example.internal"
+            )
 
     with (
         patch.object(db_session, "get_settings", return_value=fake_settings),
@@ -142,9 +146,15 @@ def test_credential_cipher_roundtrip_with_synthetic_32byte_key() -> None:
     assert len(base64.urlsafe_b64decode(b64_key)) == 32
 
     cipher = CredentialCipher(KeyRing(keys={"kv-1": raw_key}, active_kid="kv-1"))
-    blob, kid = cipher.encrypt('{"access_key_id":"AKIA_SYNTHETIC_TEST"}', connection_id="conn-1", owner_key="bizmetric:admin")
+    blob, kid = cipher.encrypt(
+        '{"access_key_id":"AKIA_SYNTHETIC_TEST"}',
+        connection_id="conn-1",
+        owner_key="bizmetric:admin",
+    )
     assert kid == "kv-1"
     assert b"AKIA_SYNTHETIC_TEST" not in blob
 
-    decrypted = cipher.decrypt(blob, kid="kv-1", connection_id="conn-1", owner_key="bizmetric:admin")
+    decrypted = cipher.decrypt(
+        blob, kid="kv-1", connection_id="conn-1", owner_key="bizmetric:admin"
+    )
     assert "AKIA_SYNTHETIC_TEST" in decrypted

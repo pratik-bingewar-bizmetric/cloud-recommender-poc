@@ -15,6 +15,7 @@ import os
 import threading
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -43,16 +44,18 @@ def build_fake_provider_handler(
     *,
     log_path: str | None = None,
     environ: dict[str, str] | None = None,
-):
+) -> Any:
     """Return a worker ``JobHandler`` that records calls instead of contacting a provider."""
     env = os.environ if environ is None else environ
     if env.get("APP_ENV", "").strip().lower() == "production":
         raise FakeProviderDisabledError("Fake provider can never be used when APP_ENV=production.")
-    if not fake_provider_enabled(env):
+    if not fake_provider_enabled(env):  # type: ignore[arg-type]
         raise FakeProviderDisabledError(
             "Fake provider is disabled (set FINOPS_FAKE_PROVIDER_ENABLED=1 with APP_ENV=testing)."
         )
-    target = Path(log_path or env.get("FINOPS_FAKE_PROVIDER_LOG", "") or "fake_provider_calls.jsonl")
+    target = Path(
+        log_path or env.get("FINOPS_FAKE_PROVIDER_LOG", "") or "fake_provider_calls.jsonl"
+    )
     target.parent.mkdir(parents=True, exist_ok=True)
 
     async def _handler(session: AsyncSession, claimed: ClaimedJob) -> str:

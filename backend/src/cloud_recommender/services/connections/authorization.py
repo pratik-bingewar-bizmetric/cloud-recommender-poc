@@ -147,7 +147,9 @@ def deployment_connection_ids(settings: Settings) -> set[str]:
 def _check_permission(
     ctx: AuthorizedConnection, user: AuthenticatedUser, permission: ConnectionPermission
 ) -> AuthorizedConnection:
-    if permission is ConnectionPermission.OPERATE and not has_any_role(user, PROVIDER_REFRESH_ROLES):
+    if permission is ConnectionPermission.OPERATE and not has_any_role(
+        user, PROVIDER_REFRESH_ROLES
+    ):
         raise _forbidden(
             "INSUFFICIENT_ROLE_FOR_PROVIDER_REFRESH",
             "Starting provider ingestion requires the FinOpsAnalyst or FinOpsAdmin role.",
@@ -222,12 +224,16 @@ async def _databricks_record(connection_id: str, tenant: str) -> Any | None:
         async with get_session_factory()() as session:
             await set_tenant_context(session, tenant)
             rows = (
-                await session.execute(
-                    select(CloudConnectionModel).where(
-                        CloudConnectionModel.provider == "databricks"
+                (
+                    await session.execute(
+                        select(CloudConnectionModel).where(
+                            CloudConnectionModel.provider == "databricks"
+                        )
                     )
                 )
-            ).scalars().all()
+                .scalars()
+                .all()
+            )
     except Exception as exc:  # noqa: BLE001 - fail closed: unknown means not authorized
         logger.debug("databricks_connection_lookup_unavailable", error=type(exc).__name__)
         return None
@@ -348,7 +354,9 @@ async def resolve_authorized_connection(
     record = await _databricks_record(cid, tenant)
     if record is not None:
         return _check_permission(
-            _ctx_from_row(record, user, tenant, cid, "databricks_record", permission), user, permission
+            _ctx_from_row(record, user, tenant, cid, "databricks_record", permission),
+            user,
+            permission,
         )
 
     # Deployment-registered connections: explicit organization binding only.

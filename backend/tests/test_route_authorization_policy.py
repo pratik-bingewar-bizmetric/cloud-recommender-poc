@@ -228,8 +228,11 @@ def test_every_registered_route_is_classified(app: FastAPI) -> None:
 def test_public_operations_are_exactly_the_reviewed_set() -> None:
     assert {op for op in PUBLIC_OPERATIONS if op[0] != "GET"} == PUBLIC_NON_GET_OPERATIONS
     assert ("GET", "/api/v1/auth/microsoft/callback") in PUBLIC_OPERATIONS
-    assert all(path.startswith(("/health", "/api/v1/health", "/api/v1/catalog", "/api/v1/auth"))
-               or path == "/" for _, path in PUBLIC_OPERATIONS)
+    assert all(
+        path.startswith(("/health", "/api/v1/health", "/api/v1/catalog", "/api/v1/auth"))
+        or path == "/"
+        for _, path in PUBLIC_OPERATIONS
+    )
 
 
 @pytest.mark.asyncio

@@ -173,6 +173,10 @@ def test_job_complexity_classification():
 
 
 @pytest.mark.asyncio
+@pytest.mark.skipif(
+    not os.environ.get("RUN_LIVE_DATABRICKS_TESTS"),
+    reason="Live Databricks workspace required (set RUN_LIVE_DATABRICKS_TESTS=1)",
+)
 async def test_live_job_intelligence_pipeline():
     """Live verification of get_job_intelligence against workspace 2250283018608626."""
     svc = DatabricksWorkspaceService()
@@ -218,7 +222,14 @@ async def test_orphan_historical_runs_preserved():
         job_id=58151609162413,
         creator_user_name="owner@example.com",
         created_time=1700000000000,
-        settings=SimpleNamespace(name="rsmigration", tasks=[], max_concurrent_runs=1, timeout_seconds=None, schedule=None, tags={}),
+        settings=SimpleNamespace(
+            name="rsmigration",
+            tasks=[],
+            max_concurrent_runs=1,
+            timeout_seconds=None,
+            schedule=None,
+            tags={},
+        ),
     )
     active_run = SimpleNamespace(
         run_id=101,
@@ -226,7 +237,9 @@ async def test_orphan_historical_runs_preserved():
         run_name="rsmigration",
         run_type="JOB_RUN",
         creator_user_name="owner@example.com",
-        state=SimpleNamespace(life_cycle_state="TERMINATED", result_state="SUCCESS", state_message=""),
+        state=SimpleNamespace(
+            life_cycle_state="TERMINATED", result_state="SUCCESS", state_message=""
+        ),
         start_time=1700000000000,
         end_time=1700000060000,
         run_duration=60000,
@@ -241,7 +254,9 @@ async def test_orphan_historical_runs_preserved():
         run_name="rsmigration",
         run_type="JOB_RUN",
         creator_user_name="owner@example.com",
-        state=SimpleNamespace(life_cycle_state="TERMINATED", result_state="FAILED", state_message="Task failed"),
+        state=SimpleNamespace(
+            life_cycle_state="TERMINATED", result_state="FAILED", state_message="Task failed"
+        ),
         start_time=1699000000000,
         end_time=1699000030000,
         run_duration=30000,
@@ -270,4 +285,3 @@ async def test_orphan_historical_runs_preserved():
     assert by_id["910045837203724"].tags.get("lifecycle_status") == "deleted_or_archived"
     assert len(by_id["910045837203724"].recent_runs) == 1
     assert sum(len(j.recent_runs) for j in res.jobs) == 2
-

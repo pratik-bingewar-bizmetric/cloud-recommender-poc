@@ -77,9 +77,7 @@ def compute_evidence_version(
         f"{j.job_id}:{j.task_count}:{j.dag_depth}:{j.performance_metrics.sample_runs_count}"
         for j in sorted(jobs_resp.jobs, key=lambda item: item.job_id)
     )
-    eligible_sources = [
-        r for r in source_resp.records if not r.is_standalone_validation_sample
-    ]
+    eligible_sources = [r for r in source_resp.records if not r.is_standalone_validation_sample]
     source_hash_raw = "|".join(
         f"{r.job_id}:{r.task_key}:{r.sha256_content_hash or r.accessibility_status.value}"
         for r in sorted(eligible_sources, key=lambda item: (item.job_id, item.task_key))
@@ -391,14 +389,10 @@ def generate_deterministic_recommendations(
     )
 
     # Strictly exclude standalone validation samples from job recommendations
-    standalone_count = sum(
-        1 for r in source_resp.records if r.is_standalone_validation_sample
-    )
+    standalone_count = sum(1 for r in source_resp.records if r.is_standalone_validation_sample)
     if source_resp.standalone_validation_sample is not None and standalone_count == 0:
         standalone_count = 1
-    eligible_sources = [
-        r for r in source_resp.records if not r.is_standalone_validation_sample
-    ]
+    eligible_sources = [r for r in source_resp.records if not r.is_standalone_validation_sample]
     sources_by_job: dict[str, list[SourceRecord]] = {}
     for src in eligible_sources:
         sources_by_job.setdefault(src.job_id, []).append(src)
@@ -445,7 +439,11 @@ def generate_deterministic_recommendations(
                     )
                 ],
                 affected_tasks=[t.task_key for t in job.tasks],
-                affected_clusters=[t.existing_cluster_id for t in job.tasks if t.existing_cluster_id],
+                affected_clusters=[
+                    t.existing_cluster_id  # type: ignore[attr-defined]
+                    for t in job.tasks
+                    if t.existing_cluster_id  # type: ignore[attr-defined]
+                ],
                 affected_paths=[],
                 problem_statement=(
                     "All-Purpose compute incurs higher DBU rates than Automated Jobs Compute and "
@@ -462,7 +460,9 @@ def generate_deterministic_recommendations(
                 ],
                 code_comparison=None,
                 estimated_monthly_savings_usd=None,
-                savings_basis=savings_basis_unavailable if not billing_available else "Based on DBU rate differential.",
+                savings_basis=savings_basis_unavailable
+                if not billing_available
+                else "Based on DBU rate differential.",
                 estimated_runtime_change=None,
                 assumptions=[
                     "Tasks do not depend on persistent local driver state across separate job runs."
@@ -530,10 +530,14 @@ def generate_deterministic_recommendations(
                 ],
                 code_comparison=None,
                 estimated_monthly_savings_usd=None,
-                savings_basis=savings_basis_unavailable if not billing_available else "Based on observed idle worker DBU hours.",
+                savings_basis=savings_basis_unavailable
+                if not billing_available
+                else "Based on observed idle worker DBU hours.",
                 estimated_runtime_change=None,
                 assumptions=["Workload parallelism varies across stages."],
-                risks_and_tradeoffs=["Rapid scale-down during shuffle-heavy stages can trigger recomputation if aggressive."],
+                risks_and_tradeoffs=[
+                    "Rapid scale-down during shuffle-heavy stages can trigger recomputation if aggressive."
+                ],
                 implementation_effort="Low",
                 requires_human_approval=True,
                 validation_steps=["Compare wall-clock duration and executor count across 3 runs."],
@@ -593,7 +597,9 @@ def generate_deterministic_recommendations(
                 savings_basis="Cloud infra VM savings cannot be computed until AWS/Azure billing telemetry is linked.",
                 estimated_runtime_change=None,
                 assumptions=["Workload tolerates occasional worker preemption."],
-                risks_and_tradeoffs=["Spot interruption during long shuffles can extend runtime slightly."],
+                risks_and_tradeoffs=[
+                    "Spot interruption during long shuffles can extend runtime slightly."
+                ],
                 implementation_effort="Low",
                 requires_human_approval=True,
                 validation_steps=["Verify run completion reliability over 5 scheduled runs."],
@@ -653,7 +659,9 @@ def generate_deterministic_recommendations(
                 savings_basis="Preventive guardrail against runaway DBU spend; no historical overrun cost measured.",
                 estimated_runtime_change=None,
                 assumptions=["Tasks are idempotent on retry (e.g., MERGE/Delta overwrites)."],
-                risks_and_tradeoffs=["Too-tight timeouts can prematurely terminate legitimate peak-volume runs."],
+                risks_and_tradeoffs=[
+                    "Too-tight timeouts can prematurely terminate legitimate peak-volume runs."
+                ],
                 implementation_effort="Low",
                 requires_human_approval=True,
                 validation_steps=["Confirm timeout exceeds maximum historical run duration."],
@@ -708,7 +716,9 @@ def generate_deterministic_recommendations(
                 ],
                 code_comparison=None,
                 estimated_monthly_savings_usd=None,
-                savings_basis=savings_basis_unavailable if not billing_available else "Wasted DBU cost of failed runs.",
+                savings_basis=savings_basis_unavailable
+                if not billing_available
+                else "Wasted DBU cost of failed runs.",
                 estimated_runtime_change=None,
                 assumptions=["Failures are remediable via task/code or retry adjustments."],
                 risks_and_tradeoffs=["Requires developer investigation of task run logs."],
@@ -742,7 +752,9 @@ def generate_deterministic_recommendations(
                 rule_id="DBX-OPT-006",
                 title=f"Remediate {len(findings)} source anti-pattern(s) in '{job.job_name}'",
                 category="code_quality",
-                priority="High" if any(f.severity.value in ("high", "critical") for _, f in findings) else "Medium",
+                priority="High"
+                if any(f.severity.value in ("high", "critical") for _, f in findings)
+                else "Medium",
                 confidence_score=0.89,
                 source_type="deterministic",
                 job_id=job.job_id,
@@ -764,7 +776,13 @@ def generate_deterministic_recommendations(
                 ],
                 affected_tasks=sorted({src.task_key for src, _ in findings}),
                 affected_clusters=[],
-                affected_paths=sorted({src.normalized_path or src.original_path or "" for src, _ in findings if (src.normalized_path or src.original_path)}),
+                affected_paths=sorted(
+                    {
+                        src.normalized_path or src.original_path or ""
+                        for src, _ in findings
+                        if (src.normalized_path or src.original_path)
+                    }
+                ),
                 problem_statement=f0.potential_impact,
                 proposed_change=f0.proposed_improvement,
                 implementation_steps=[
@@ -783,7 +801,9 @@ def generate_deterministic_recommendations(
                 estimated_monthly_savings_usd=None,
                 savings_basis="Code-level efficiency impact cannot be monetized without historical DBU attribution.",
                 estimated_runtime_change=None,
-                assumptions=["Refactored logic preserves downstream Delta table schema and semantics."],
+                assumptions=[
+                    "Refactored logic preserves downstream Delta table schema and semantics."
+                ],
                 risks_and_tradeoffs=["Code changes require PR review and regression validation."],
                 implementation_effort="Medium",
                 requires_human_approval=True,
@@ -802,9 +822,7 @@ def generate_deterministic_recommendations(
 
         # Rule 7: Unresolved / inaccessible source references for this job
         unresolved_sources = [
-            s
-            for s in job_sources
-            if s.accessibility_status != SourceAccessStatus.SOURCE_ACCESSIBLE
+            s for s in job_sources if s.accessibility_status != SourceAccessStatus.SOURCE_ACCESSIBLE
         ]
         if unresolved_sources:
             rec_id = _make_rec_id("DBX-OPT-007", job.job_id)
@@ -850,7 +868,9 @@ def generate_deterministic_recommendations(
                 risks_and_tradeoffs=["None; read-only visibility."],
                 implementation_effort="Low",
                 requires_human_approval=True,
-                validation_steps=["Re-run Source Intelligence refresh and confirm ACCESSIBLE status."],
+                validation_steps=[
+                    "Re-run Source Intelligence refresh and confirm ACCESSIBLE status."
+                ],
                 rollback_plan="Revoke CAN READ permission if no longer needed.",
                 analysis_mode="deterministic_only",
                 provider=None,
@@ -911,10 +931,14 @@ def generate_deterministic_recommendations(
             savings_basis=savings_basis_unavailable,
             estimated_runtime_change=None,
             assumptions=["IT security approves least-privilege system table read access."],
-            risks_and_tradeoffs=["Starting a Serverless SQL Warehouse incurs minimum auto-stop DBU billing during query execution."],
+            risks_and_tradeoffs=[
+                "Starting a Serverless SQL Warehouse incurs minimum auto-stop DBU billing during query execution."
+            ],
             implementation_effort="Low",
             requires_human_approval=True,
-            validation_steps=["Verify system_tables_access shows GRANTED via Unity Catalog tables.get."],
+            validation_steps=[
+                "Verify system_tables_access shows GRANTED via Unity Catalog tables.get."
+            ],
             rollback_plan="Revoke USE SCHEMA / SELECT grants on system schemas.",
             analysis_mode="deterministic_only",
             provider=None,
@@ -929,7 +953,9 @@ def generate_deterministic_recommendations(
 
     # Rule 10: SQL Warehouse & Serverless vs Classic Compute Evaluation
     warehouse_items = getattr(compute_resp, "warehouses", None) or [
-        s for s in getattr(compute_resp, "snapshots", []) if "warehouse" in str(getattr(s, "compute_type", "")).lower()
+        s
+        for s in getattr(compute_resp, "snapshots", [])
+        if "warehouse" in str(getattr(s, "compute_type", "")).lower()
     ]
     for wh in warehouse_items:
         wh_id = (
@@ -991,10 +1017,14 @@ def generate_deterministic_recommendations(
                 savings_basis="Unavailable without verified system.billing.usage and list_prices.",
                 estimated_runtime_change=None,
                 assumptions=["BI query latency SLA tolerates 5-minute serverless warm-up."],
-                risks_and_tradeoffs=["Shorter auto-stop may incur cold-start delay if classic compute is used."],
+                risks_and_tradeoffs=[
+                    "Shorter auto-stop may incur cold-start delay if classic compute is used."
+                ],
                 implementation_effort="Low",
                 requires_human_approval=True,
-                validation_steps=["Verify warehouse auto_stop_mins=5 in Databricks SQL Warehouses UI."],
+                validation_steps=[
+                    "Verify warehouse auto_stop_mins=5 in Databricks SQL Warehouses UI."
+                ],
                 rollback_plan="Restore previous auto_stop_mins configuration.",
                 analysis_mode="deterministic_only",
                 provider=None,
@@ -1052,10 +1082,14 @@ def generate_deterministic_recommendations(
             savings_basis=savings_basis_unavailable,
             estimated_runtime_change=None,
             assumptions=["Endpoint usage telemetry is available in Unity Catalog system.serving."],
-            risks_and_tradeoffs=["Scale-to-zero introduces cold-start latency on infrequent inference calls."],
+            risks_and_tradeoffs=[
+                "Scale-to-zero introduces cold-start latency on infrequent inference calls."
+            ],
             implementation_effort="Low",
             requires_human_approval=True,
-            validation_steps=["Confirm non-zero vs zero request counts in system.serving.endpoint_usage."],
+            validation_steps=[
+                "Confirm non-zero vs zero request counts in system.serving.endpoint_usage."
+            ],
             rollback_plan="Disable scale-to-zero on latency-critical production endpoints.",
             analysis_mode="deterministic_only",
             provider=None,
@@ -1118,7 +1152,9 @@ class DatabricksOptimizationService:
                 "system tables are authorized and ingested."
             )
         else:
-            note = f"Sum of evidence-backed recommendation savings across {len(savings_vals)} item(s)."
+            note = (
+                f"Sum of evidence-backed recommendation savings across {len(savings_vals)} item(s)."
+            )
 
         return OptimizationSummaryMetrics(
             total_recommendations=len(recommendations),
@@ -1134,7 +1170,9 @@ class DatabricksOptimizationService:
             savings_availability_note=note,
         )
 
-    def _model_to_assessment(self, row: DatabricksComplexityAssessmentModel) -> JobComplexityAssessment:
+    def _model_to_assessment(
+        self, row: DatabricksComplexityAssessmentModel
+    ) -> JobComplexityAssessment:
         return JobComplexityAssessment(
             job_id=row.job_id,
             job_name=row.job_name,
@@ -1145,7 +1183,9 @@ class DatabricksOptimizationService:
             is_preliminary=row.is_preliminary,
             preliminary_reason=row.preliminary_reason,
             evidence_completeness=row.evidence_completeness,
-            dimensions=[ComplexityDimensionScore.model_validate(d) for d in (row.dimensions_json or [])],
+            dimensions=[
+                ComplexityDimensionScore.model_validate(d) for d in (row.dimensions_json or [])
+            ],
             missing_signals=list(row.missing_signals_json or []),
             assessed_at=row.assessed_at,
         )
@@ -1247,17 +1287,21 @@ class DatabricksOptimizationService:
         rec_rows = (await session.execute(rec_stmt)).scalars().all()
 
         inv_rows = (
-            await session.execute(
-                select(DatabricksAiInvocationRecordModel)
-                .where(
-                    DatabricksAiInvocationRecordModel.tenant_id == tenant_id,
-                    DatabricksAiInvocationRecordModel.connection_id == connection_id,
-                    DatabricksAiInvocationRecordModel.workspace_id == workspace_id,
+            (
+                await session.execute(
+                    select(DatabricksAiInvocationRecordModel)
+                    .where(
+                        DatabricksAiInvocationRecordModel.tenant_id == tenant_id,
+                        DatabricksAiInvocationRecordModel.connection_id == connection_id,
+                        DatabricksAiInvocationRecordModel.workspace_id == workspace_id,
+                    )
+                    .order_by(DatabricksAiInvocationRecordModel.created_at.desc())
+                    .limit(20)
                 )
-                .order_by(DatabricksAiInvocationRecordModel.created_at.desc())
-                .limit(20)
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
 
         run_row = (
             await session.execute(
@@ -1294,7 +1338,7 @@ class DatabricksOptimizationService:
             workspace_id=workspace_id,
             workspace_name=workspace_name,
             cloud=cloud,
-            analysis_status=status,
+            analysis_status=status,  # type: ignore[arg-type]
             rule_version=RULE_VERSION,
             scoring_version=SCORING_VERSION,
             evidence_version=evidence_version,
@@ -1331,9 +1375,7 @@ class DatabricksOptimizationService:
         evidence_version, source_hash = compute_evidence_version(
             jobs_resp, source_resp, compute_resp, cost_resp
         )
-        eligible_sources = [
-            r for r in source_resp.records if not r.is_standalone_validation_sample
-        ]
+        eligible_sources = [r for r in source_resp.records if not r.is_standalone_validation_sample]
         sources_by_job: dict[str, list[SourceRecord]] = {}
         for src in eligible_sources:
             sources_by_job.setdefault(src.job_id, []).append(src)
@@ -1474,7 +1516,8 @@ class DatabricksOptimizationService:
                         DatabricksOptimizationRecommendationModel.tenant_id == tenant_id,
                         DatabricksOptimizationRecommendationModel.connection_id == connection_id,
                         DatabricksOptimizationRecommendationModel.workspace_id == workspace_id,
-                        DatabricksOptimizationRecommendationModel.recommendation_id == rec.recommendation_id,
+                        DatabricksOptimizationRecommendationModel.recommendation_id
+                        == rec.recommendation_id,
                     )
                 )
             ).scalar_one_or_none()
@@ -1569,7 +1612,9 @@ class DatabricksOptimizationService:
     ) -> OptimizationAnalysisResponse:
         """Approval-gated Groq enrichment with cache lookup and anti-hallucination validation."""
         if not request.human_approved:
-            raise ValueError("Explicit human approval (human_approved=true) is required before AI enrichment.")
+            raise ValueError(
+                "Explicit human approval (human_approved=true) is required before AI enrichment."
+            )
 
         # Ensure deterministic baseline exists first
         current = await self.get_persisted_analysis(
@@ -1615,7 +1660,9 @@ class DatabricksOptimizationService:
 
         # Cache hit check
         cached_recs = [
-            r for r in current.recommendations if r.cache_key == cache_key and r.source_type == "ai_enriched"
+            r
+            for r in current.recommendations
+            if r.cache_key == cache_key and r.source_type == "ai_enriched"
         ]
         if cached_recs:
             session.add(
@@ -1640,12 +1687,12 @@ class DatabricksOptimizationService:
             return current
 
         # Verify source_hashes if Mode B source_assisted
-        eligible_sources = [
-            r for r in source_resp.records if not r.is_standalone_validation_sample
-        ]
+        eligible_sources = [r for r in source_resp.records if not r.is_standalone_validation_sample]
         if request.analysis_mode == "source_assisted":
             if not request.source_hashes:
-                raise ValueError("Mode B (source_assisted) requires explicit source_hashes verification.")
+                raise ValueError(
+                    "Mode B (source_assisted) requires explicit source_hashes verification."
+                )
             by_key = {f"{r.job_id}:{r.task_key}": r for r in eligible_sources}
             for task_ref, expected_hash in request.source_hashes.items():
                 rec = by_key.get(task_ref)
@@ -1741,12 +1788,12 @@ class DatabricksOptimizationService:
         enrichment_map = {e.recommendation_id: e for e in result.payload.enrichments}
         now = datetime.now(UTC)
         updated_recs: list[OptimizationRecommendation] = []
-        for rec in current.recommendations:
-            enr = enrichment_map.get(rec.recommendation_id)
+        for rec in current.recommendations:  # type: ignore[assignment]
+            enr = enrichment_map.get(rec.recommendation_id)  # type: ignore[union-attr]
             if enr is None:
-                updated_recs.append(rec)
+                updated_recs.append(rec)  # type: ignore[arg-type]
                 continue
-            code_comp = rec.code_comparison
+            code_comp = rec.code_comparison  # type: ignore[union-attr]
             if code_comp and enr.after_snippet and request.analysis_mode == "source_assisted":
                 code_comp = CodeComparison(
                     file_path=code_comp.file_path,
@@ -1757,14 +1804,15 @@ class DatabricksOptimizationService:
                     source_hash=code_comp.source_hash,
                 )
             updated_recs.append(
-                rec.model_copy(
+                rec.model_copy(  # type: ignore[union-attr, arg-type]
                     update={
                         "source_type": "ai_enriched",
                         "proposed_change": enr.proposed_change_refinement,
-                        "implementation_steps": enr.implementation_steps or rec.implementation_steps,
-                        "risks_and_tradeoffs": enr.risks_and_tradeoffs or rec.risks_and_tradeoffs,
-                        "validation_steps": enr.validation_steps or rec.validation_steps,
-                        "rollback_plan": enr.rollback_plan or rec.rollback_plan,
+                        "implementation_steps": enr.implementation_steps
+                        or rec.implementation_steps,  # type: ignore[union-attr]
+                        "risks_and_tradeoffs": enr.risks_and_tradeoffs or rec.risks_and_tradeoffs,  # type: ignore[union-attr]
+                        "validation_steps": enr.validation_steps or rec.validation_steps,  # type: ignore[union-attr]
+                        "rollback_plan": enr.rollback_plan or rec.rollback_plan,  # type: ignore[union-attr]
                         "confidence_score": enr.confidence_score,
                         "estimated_monthly_savings_usd": (
                             enr.estimated_monthly_savings_usd if billing_available else None
@@ -1854,7 +1902,11 @@ class DatabricksOptimizationService:
         def _phase_savings(items: list[RoadmapItem]) -> float | None:
             if not billing_available:
                 return None
-            vals = [i.estimated_monthly_savings_usd for i in items if i.estimated_monthly_savings_usd is not None]
+            vals = [
+                i.estimated_monthly_savings_usd
+                for i in items
+                if i.estimated_monthly_savings_usd is not None
+            ]
             return round(sum(vals), 2) if vals else None
 
         if job_id is not None:
@@ -1889,7 +1941,9 @@ class DatabricksOptimizationService:
                         implementation_effort=rec.implementation_effort,
                         complexity_level=rec.complexity_level,
                         roi_rank_score=roi_score,
-                        estimated_monthly_savings_usd=rec.estimated_monthly_savings_usd if billing_available else None,
+                        estimated_monthly_savings_usd=rec.estimated_monthly_savings_usd
+                        if billing_available
+                        else None,
                         savings_methodology=rec.savings_basis,
                         assumptions=rec.assumptions,
                         requires_human_approval=rec.requires_human_approval,
@@ -1906,7 +1960,9 @@ class DatabricksOptimizationService:
                     target_window="Immediate",
                     description="Low-effort configuration and guardrail improvements ready for staging validation.",
                     item_count=len(job_buckets["immediate_improvements"]),
-                    estimated_monthly_savings_usd=_phase_savings(job_buckets["immediate_improvements"]),
+                    estimated_monthly_savings_usd=_phase_savings(
+                        job_buckets["immediate_improvements"]
+                    ),
                     items=job_buckets["immediate_improvements"],
                 ),
                 RoadmapPhase(
@@ -1915,7 +1971,9 @@ class DatabricksOptimizationService:
                     target_window="Near-term",
                     description="Compute architecture, code quality, and reliability improvements requiring targeted testing.",
                     item_count=len(job_buckets["medium_effort_improvements"]),
-                    estimated_monthly_savings_usd=_phase_savings(job_buckets["medium_effort_improvements"]),
+                    estimated_monthly_savings_usd=_phase_savings(
+                        job_buckets["medium_effort_improvements"]
+                    ),
                     items=job_buckets["medium_effort_improvements"],
                 ),
                 RoadmapPhase(
@@ -1924,7 +1982,9 @@ class DatabricksOptimizationService:
                     target_window="Planned",
                     description="Higher-effort pipeline refactoring or architectural modernization.",
                     item_count=len(job_buckets["strategic_improvements"]),
-                    estimated_monthly_savings_usd=_phase_savings(job_buckets["strategic_improvements"]),
+                    estimated_monthly_savings_usd=_phase_savings(
+                        job_buckets["strategic_improvements"]
+                    ),
                     items=job_buckets["strategic_improvements"],
                 ),
                 RoadmapPhase(
@@ -1933,7 +1993,9 @@ class DatabricksOptimizationService:
                     target_window="Blocked on access",
                     description="Investigations requiring additional read-only source, repo, or telemetry permissions.",
                     item_count=len(job_buckets["access_dependent_investigations"]),
-                    estimated_monthly_savings_usd=_phase_savings(job_buckets["access_dependent_investigations"]),
+                    estimated_monthly_savings_usd=_phase_savings(
+                        job_buckets["access_dependent_investigations"]
+                    ),
                     items=job_buckets["access_dependent_investigations"],
                 ),
             ]
@@ -2002,7 +2064,9 @@ class DatabricksOptimizationService:
                     target_window="Weeks 2–3",
                     description="Cluster autoscaling, Spot fallback evaluation, all-purpose to job compute migration, and failure-outlier triage.",
                     item_count=len(buckets["phase_2_compute_reliability"]),
-                    estimated_monthly_savings_usd=_phase_savings(buckets["phase_2_compute_reliability"]),
+                    estimated_monthly_savings_usd=_phase_savings(
+                        buckets["phase_2_compute_reliability"]
+                    ),
                     items=buckets["phase_2_compute_reliability"],
                 ),
                 RoadmapPhase(
@@ -2011,7 +2075,9 @@ class DatabricksOptimizationService:
                     target_window="Weeks 4–6",
                     description="Spark/SQL anti-pattern refactoring, wheel/repo modernization, and complex pipeline re-architecture.",
                     item_count=len(buckets["phase_3_code_modernization"]),
-                    estimated_monthly_savings_usd=_phase_savings(buckets["phase_3_code_modernization"]),
+                    estimated_monthly_savings_usd=_phase_savings(
+                        buckets["phase_3_code_modernization"]
+                    ),
                     items=buckets["phase_3_code_modernization"],
                 ),
             ]

@@ -7,6 +7,7 @@ Revises: 2026_12_05_0020
 from __future__ import annotations
 
 import sqlalchemy as sa
+
 from alembic import op
 
 revision = "2026_12_05_0021"

@@ -253,7 +253,9 @@ class DatabricksWorkspaceService:
             "databricks-azure-dev": {
                 "connection_id": "databricks-azure-dev",
                 "workspace_id": dev_id,
-                "workspace_name": "adb-deaccelerator-dev" if dev_id == "642006393507276" else "Azure Databricks Dev",
+                "workspace_name": "adb-deaccelerator-dev"
+                if dev_id == "642006393507276"
+                else "Azure Databricks Dev",
                 "workspace_url": dev_host,
                 "cloud": DatabricksCloud.AZURE,
                 "region": "centralindia" if dev_id == "642006393507276" else "northcentralus",
@@ -465,19 +467,25 @@ class DatabricksWorkspaceService:
                 continue
             state_obj = getattr(wh, "state", None)
             state_str = (
-                str(getattr(state_obj, "value", state_obj) or "UNKNOWN")
-                .rsplit(".", 1)[-1]
-                .upper()
+                str(getattr(state_obj, "value", state_obj) or "UNKNOWN").rsplit(".", 1)[-1].upper()
             )
             warehouses.append(
-                SqlWarehouseStatus(
+                SqlWarehouseStatus(  # type: ignore[call-arg]
                     warehouse_id=wid,
                     name=str(getattr(wh, "name", wid) or wid),
                     state=state_str,
                     cluster_size=getattr(wh, "cluster_size", None),
                     auto_stop_mins=getattr(wh, "auto_stop_mins", None),
                     num_clusters=getattr(wh, "num_clusters", None),
-                    warehouse_type=str(getattr(getattr(wh, "warehouse_type", None), "value", getattr(wh, "warehouse_type", None)) or "") or None,
+                    warehouse_type=str(
+                        getattr(
+                            getattr(wh, "warehouse_type", None),
+                            "value",
+                            getattr(wh, "warehouse_type", None),
+                        )
+                        or ""
+                    )
+                    or None,
                     enable_serverless_compute=getattr(wh, "enable_serverless_compute", None),
                     jdbc_url=getattr(wh, "jdbc_url", None),
                 )
@@ -1297,20 +1305,34 @@ class DatabricksWorkspaceService:
             resp = resp.model_copy(
                 update={
                     "total_compute_snapshots": len(snaps),
-                    "serverless_count": sum(1 for s in snaps if str(s.compute_type.value) == "SERVERLESS"),
+                    "serverless_count": sum(
+                        1 for s in snaps if str(s.compute_type.value) == "SERVERLESS"
+                    ),
                     "automated_job_compute_count": sum(
                         1 for s in snaps if str(s.compute_type.value) == "AUTOMATED_JOB_COMPUTE"
                     ),
-                    "all_purpose_count": sum(1 for s in snaps if str(s.compute_type.value) == "ALL_PURPOSE"),
-                    "sql_warehouse_count": sum(1 for s in snaps if str(s.compute_type.value) == "SQL_WAREHOUSE"),
+                    "all_purpose_count": sum(
+                        1 for s in snaps if str(s.compute_type.value) == "ALL_PURPOSE"
+                    ),
+                    "sql_warehouse_count": sum(
+                        1 for s in snaps if str(s.compute_type.value) == "SQL_WAREHOUSE"
+                    ),
                     "unknown_compute_count": sum(
                         1
                         for s in snaps
                         if str(s.compute_type.value)
-                        not in ("SERVERLESS", "AUTOMATED_JOB_COMPUTE", "ALL_PURPOSE", "SQL_WAREHOUSE")
+                        not in (
+                            "SERVERLESS",
+                            "AUTOMATED_JOB_COMPUTE",
+                            "ALL_PURPOSE",
+                            "SQL_WAREHOUSE",
+                        )
                     ),
                     "unique_physical_compute_count": len(
-                        {s.cluster_id or s.compute_name or f"{s.job_id}:{s.task_key}" for s in snaps}
+                        {
+                            s.cluster_id or s.compute_name or f"{s.job_id}:{s.task_key}"
+                            for s in snaps
+                        }
                     ),
                     "snapshots": snaps,
                     "utilization_observations": utils,
@@ -1372,17 +1394,29 @@ class DatabricksWorkspaceService:
                         else None
                     ),
                     "total_catalog_estimated_cost_usd": (
-                        sum(a.catalog_estimated_cost_usd for a in job_attrs if a.catalog_estimated_cost_usd is not None)
+                        sum(
+                            a.catalog_estimated_cost_usd
+                            for a in job_attrs
+                            if a.catalog_estimated_cost_usd is not None
+                        )
                         if any(a.catalog_estimated_cost_usd is not None for a in job_attrs)
                         else None
                     ),
                     "total_invoiced_cost_usd": (
-                        sum(a.invoiced_cost_usd for a in job_attrs if a.invoiced_cost_usd is not None)
+                        sum(
+                            a.invoiced_cost_usd
+                            for a in job_attrs
+                            if a.invoiced_cost_usd is not None
+                        )
                         if any(a.invoiced_cost_usd is not None for a in job_attrs)
                         else None
                     ),
                     "total_cloud_infra_cost_usd": (
-                        sum(a.cloud_infra_cost_usd for a in job_attrs if a.cloud_infra_cost_usd is not None)
+                        sum(
+                            a.cloud_infra_cost_usd
+                            for a in job_attrs
+                            if a.cloud_infra_cost_usd is not None
+                        )
                         if any(a.cloud_infra_cost_usd is not None for a in job_attrs)
                         else None
                     ),
@@ -1443,7 +1477,9 @@ class DatabricksWorkspaceService:
         if not conn:
             return await self.get_optimization_recommendations(connection_id)
         cloud_str = conn["cloud"].value if hasattr(conn["cloud"], "value") else str(conn["cloud"])
-        jobs_resp = await self.get_job_intelligence(connection_id=connection_id, force_refresh=False)
+        jobs_resp = await self.get_job_intelligence(
+            connection_id=connection_id, force_refresh=False
+        )
         source_resp = await self.get_source_intelligence(connection_id=connection_id)
         compute_resp = await self.get_compute_performance(connection_id=connection_id)
         cost_resp = await self.get_cost_analysis(connection_id=connection_id)
@@ -1474,7 +1510,9 @@ class DatabricksWorkspaceService:
         if not conn:
             raise ValueError(f"Databricks connection '{connection_id}' was not found.")
         cloud_str = conn["cloud"].value if hasattr(conn["cloud"], "value") else str(conn["cloud"])
-        jobs_resp = await self.get_job_intelligence(connection_id=connection_id, force_refresh=False)
+        jobs_resp = await self.get_job_intelligence(
+            connection_id=connection_id, force_refresh=False
+        )
         source_resp = await self.get_source_intelligence(connection_id=connection_id)
         compute_resp = await self.get_compute_performance(connection_id=connection_id)
         cost_resp = await self.get_cost_analysis(connection_id=connection_id)
@@ -1543,7 +1581,9 @@ class DatabricksWorkspaceService:
         if not conn:
             raise ValueError(f"Databricks connection '{connection_id}' was not found.")
         cloud_str = conn["cloud"].value if hasattr(conn["cloud"], "value") else str(conn["cloud"])
-        jobs_resp = await self.get_job_intelligence(connection_id=connection_id, force_refresh=False)
+        jobs_resp = await self.get_job_intelligence(
+            connection_id=connection_id, force_refresh=False
+        )
         if not any(j.job_id == job_id for j in jobs_resp.jobs):
             raise ValueError(f"Job '{job_id}' was not found in connection '{connection_id}'.")
 
@@ -1594,7 +1634,8 @@ class DatabricksWorkspaceService:
                         request=EnrichOptimizationRequest(
                             analysis_mode="metadata_only",
                             human_approved=True,
-                            approval_note=request.approval_note or f"Single-job optimize ({job_id})",
+                            approval_note=request.approval_note
+                            or f"Single-job optimize ({job_id})",
                             job_ids=[job_id],
                         ),
                         jobs_resp=jobs_resp,
@@ -1604,7 +1645,9 @@ class DatabricksWorkspaceService:
                     )
                     await session.commit()
                 except Exception as exc:
-                    logger.warning("single_job_ai_enrichment_fallback", job_id=job_id, error=str(exc))
+                    logger.warning(
+                        "single_job_ai_enrichment_fallback", job_id=job_id, error=str(exc)
+                    )
 
             return await opt_service.get_persisted_analysis(
                 session,
@@ -1624,7 +1667,10 @@ class DatabricksWorkspaceService:
     def _normalize_workspace_slug(workspace_id: str, workspace_name: str, cloud: str) -> str:
         slug = re.sub(r"[^a-z0-9-]+", "-", workspace_id.strip().lower()).strip("-")
         if not slug:
-            slug = re.sub(r"[^a-z0-9-]+", "-", workspace_name.strip().lower()).strip("-") or "workspace"
+            slug = (
+                re.sub(r"[^a-z0-9-]+", "-", workspace_name.strip().lower()).strip("-")
+                or "workspace"
+            )
         return f"databricks-{cloud}-{slug}"[:64]
 
     def _list_warehouses_with_args(
@@ -1652,12 +1698,10 @@ class DatabricksWorkspaceService:
                 continue
             state_obj = getattr(wh, "state", None)
             state_str = (
-                str(getattr(state_obj, "value", state_obj) or "UNKNOWN")
-                .rsplit(".", 1)[-1]
-                .upper()
+                str(getattr(state_obj, "value", state_obj) or "UNKNOWN").rsplit(".", 1)[-1].upper()
             )
             warehouses.append(
-                SqlWarehouseStatus(
+                SqlWarehouseStatus(  # type: ignore[call-arg]
                     warehouse_id=wid,
                     name=str(getattr(wh, "name", wid) or wid),
                     state=state_str,
@@ -1696,7 +1740,9 @@ class DatabricksWorkspaceService:
                     aad_connection_id = str(cfg.get("connection_id") or row.id)
                     cid = str(cfg.get("connection_id") or row.credential_client_id or row.id)
                     wid = str(row.scope_id)
-                    existing = self._resolve_raw_connection(cid) or self._resolve_raw_connection(wid)
+                    existing = self._resolve_raw_connection(cid) or self._resolve_raw_connection(
+                        wid
+                    )
                     cloud_str = str(cfg.get("cloud") or "aws").lower()
                     cloud_enum = (
                         DatabricksCloud(cloud_str)
@@ -1727,7 +1773,8 @@ class DatabricksWorkspaceService:
                             existing["last_connected_at"] = row.last_validated_at
                         if (
                             row.status == "connected"
-                            and existing.get("status") == DatabricksConnectionStatus.READY_TO_CONNECT
+                            and existing.get("status")
+                            == DatabricksConnectionStatus.READY_TO_CONNECT
                         ):
                             existing["status"] = DatabricksConnectionStatus.CONNECTED
                     else:
@@ -1797,7 +1844,11 @@ class DatabricksWorkspaceService:
                         secret_ciphertext=ciphertext,
                         secret_kid=kid,
                         integration_config=cfg,
-                        status=str(conn["status"].value if hasattr(conn["status"], "value") else conn["status"]).lower(),
+                        status=str(
+                            conn["status"].value
+                            if hasattr(conn["status"], "value")
+                            else conn["status"]
+                        ).lower(),
                         last_validated_at=conn.get("last_connected_at"),
                     )
                     session.add(row)
@@ -1833,7 +1884,7 @@ class DatabricksWorkspaceService:
                 token_val = req.pat_token.get_secret_value().strip()
             elif req.connection_id:
                 if not self._resolve_raw_connection(req.connection_id):
-                    await self.sync_from_db()
+                    await self.sync_from_db()  # type: ignore[call-arg]
                 existing = self._resolve_raw_connection(req.connection_id)
                 if existing:
                     token_val = self._decrypt_pat(
@@ -1920,9 +1971,7 @@ class DatabricksWorkspaceService:
                 ciphertext = self._pat_credentials[cid]["ciphertext"]
                 kid = self._pat_credentials[cid]["kid"]
             else:
-                raise ValueError(
-                    "Personal Access Token (PAT) is required when auth_method='pat'."
-                )
+                raise ValueError("Personal Access Token (PAT) is required when auth_method='pat'.")
         else:
             self._pat_credentials.pop(cid, None)
 
@@ -1931,7 +1980,9 @@ class DatabricksWorkspaceService:
             existing["workspace_url"] = host_clean
             existing["cloud"] = req.cloud
             existing["auth_method"] = req.auth_method
-            existing["profile_name"] = req.profile_name if req.auth_method == "databricks-cli" else None
+            existing["profile_name"] = (
+                req.profile_name if req.auth_method == "databricks-cli" else None
+            )
             if req.warehouse_id is not None:
                 existing["warehouse_id"] = req.warehouse_id.strip() or None
             if req.environment is not None:

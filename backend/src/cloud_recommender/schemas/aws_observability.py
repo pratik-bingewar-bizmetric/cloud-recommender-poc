@@ -83,7 +83,9 @@ class AwsNetworkRecommendationItem(BaseModel):
     severity: Literal["high", "medium", "low", "info"] = "medium"
     evidence: str
     action_guidance: str
-    cost_classification: Literal["actual_cost", "catalog_estimate", "unquantified_opportunity"] = "unquantified_opportunity"
+    cost_classification: Literal["actual_cost", "catalog_estimate", "unquantified_opportunity"] = (
+        "unquantified_opportunity"
+    )
     requires_dependency_verification: bool = True
 
 
@@ -161,9 +163,7 @@ class AwsCloudTrailResponse(BaseModel):
     connection_id: str
     scanned_regions: list[str]
     events: list[AwsCloudTrailEventItem] = Field(default_factory=list)
-    coverage_note: str = (
-        "Management event history only via CloudTrail LookupEvents; does not provide complete data-event or network-event coverage."
-    )
+    coverage_note: str = "Management event history only via CloudTrail LookupEvents; does not provide complete data-event or network-event coverage."
     last_synced_at: datetime | None = None
 
 
@@ -206,4 +206,3 @@ class AwsObservabilityCostPlanResponse(BaseModel):
     estimated_total_cost_usd: str
     requires_explicit_refresh: bool = True
     notes: list[str]
-

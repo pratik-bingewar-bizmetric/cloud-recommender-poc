@@ -328,7 +328,9 @@ async def test_phase_05_8a_fail_closed_when_tenant_context_missing_or_empty() ->
                     {"id": default_job_id},
                 )
             ).scalar()
-            assert cnt == 0, "Unset tenant context must fail closed when require_tenant_context='on'"
+            assert cnt == 0, (
+                "Unset tenant context must fail closed when require_tenant_context='on'"
+            )
 
             with pytest.raises(DBAPIError):
                 await s.execute(
@@ -354,7 +356,9 @@ async def test_phase_05_8a_fail_closed_when_tenant_context_missing_or_empty() ->
                     {"id": default_job_id},
                 )
             ).scalar()
-            assert cnt == 0, "Empty tenant context must fail closed when require_tenant_context='on'"
+            assert cnt == 0, (
+                "Empty tenant context must fail closed when require_tenant_context='on'"
+            )
     finally:
         async with sf() as cleanup:
             await set_tenant_context(cleanup, "default")

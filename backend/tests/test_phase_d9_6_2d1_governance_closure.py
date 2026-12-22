@@ -48,20 +48,86 @@ def test_no_wildcard_actions_in_allowlist_and_memorydb_endpoint_valid() -> None:
 @pytest.mark.parametrize(
     "method,url,service,headers,body",
     [
-        ("POST", "https://glue.us-east-1.amazonaws.com/", "glue", {"X-Amz-Target": "AWSGlue.StartJobRun"}, "{}"),
-        ("POST", "https://glue.us-east-1.amazonaws.com/", "glue", {"X-Amz-Target": "AWSGlue.UpdateJob"}, "{}"),
-        ("POST", "https://lambda.us-east-1.amazonaws.com/2015-03-31/functions/fn/invocations", "lambda", {}, "{}"),
-        ("PUT", "https://lambda.us-east-1.amazonaws.com/2015-03-31/functions/fn/configuration", "lambda", {}, "{}"),
+        (
+            "POST",
+            "https://glue.us-east-1.amazonaws.com/",
+            "glue",
+            {"X-Amz-Target": "AWSGlue.StartJobRun"},
+            "{}",
+        ),
+        (
+            "POST",
+            "https://glue.us-east-1.amazonaws.com/",
+            "glue",
+            {"X-Amz-Target": "AWSGlue.UpdateJob"},
+            "{}",
+        ),
+        (
+            "POST",
+            "https://lambda.us-east-1.amazonaws.com/2015-03-31/functions/fn/invocations",
+            "lambda",
+            {},
+            "{}",
+        ),
+        (
+            "PUT",
+            "https://lambda.us-east-1.amazonaws.com/2015-03-31/functions/fn/configuration",
+            "lambda",
+            {},
+            "{}",
+        ),
         ("POST", "https://iam.amazonaws.com/", "iam", {}, "Action=CreateRole&Version=2010-05-08"),
-        ("POST", "https://logs.us-east-1.amazonaws.com/", "logs", {"X-Amz-Target": "Logs_20140328.DeleteLogGroup"}, "{}"),
-        ("POST", "https://logs.us-east-1.amazonaws.com/", "logs", {"X-Amz-Target": "Logs_20140328.PutRetentionPolicy"}, "{}"),
-        ("POST", "https://ec2.us-east-1.amazonaws.com/", "ec2", {}, "Action=RunInstances&Version=2016-11-15"),
-        ("POST", "https://ec2.us-east-1.amazonaws.com/", "ec2", {}, "Action=CreateFlowLogs&Version=2016-11-15"),
-        ("POST", "https://cloudformation.us-east-1.amazonaws.com/", "cloudformation", {}, "Action=UpdateStack&Version=2010-05-15"),
-        ("POST", "https://cloudformation.us-east-1.amazonaws.com/", "cloudformation", {}, "Action=DeleteStack&Version=2010-05-15"),
+        (
+            "POST",
+            "https://logs.us-east-1.amazonaws.com/",
+            "logs",
+            {"X-Amz-Target": "Logs_20140328.DeleteLogGroup"},
+            "{}",
+        ),
+        (
+            "POST",
+            "https://logs.us-east-1.amazonaws.com/",
+            "logs",
+            {"X-Amz-Target": "Logs_20140328.PutRetentionPolicy"},
+            "{}",
+        ),
+        (
+            "POST",
+            "https://ec2.us-east-1.amazonaws.com/",
+            "ec2",
+            {},
+            "Action=RunInstances&Version=2016-11-15",
+        ),
+        (
+            "POST",
+            "https://ec2.us-east-1.amazonaws.com/",
+            "ec2",
+            {},
+            "Action=CreateFlowLogs&Version=2016-11-15",
+        ),
+        (
+            "POST",
+            "https://cloudformation.us-east-1.amazonaws.com/",
+            "cloudformation",
+            {},
+            "Action=UpdateStack&Version=2010-05-15",
+        ),
+        (
+            "POST",
+            "https://cloudformation.us-east-1.amazonaws.com/",
+            "cloudformation",
+            {},
+            "Action=DeleteStack&Version=2010-05-15",
+        ),
         ("PUT", "https://s3.us-east-1.amazonaws.com/data-demo?policy", "s3", {}, "{}"),
         ("DELETE", "https://s3.us-east-1.amazonaws.com/data-demo", "s3", {}, ""),
-        ("POST", "https://redshift-serverless.us-east-1.amazonaws.com/", "redshift-serverless", {"X-Amz-Target": "RedshiftServerless.UpdateWorkgroup"}, "{}"),
+        (
+            "POST",
+            "https://redshift-serverless.us-east-1.amazonaws.com/",
+            "redshift-serverless",
+            {"X-Amz-Target": "RedshiftServerless.UpdateWorkgroup"},
+            "{}",
+        ),
     ],
 )
 def test_prohibited_mutations_rejected(
@@ -121,4 +187,3 @@ def test_closure_governance_findings_for_lambda_roles_s3_pab_and_cfn_delete_fail
     assert "gov-s3-pab-disabled-data-demo" in ids
     assert "gov-cfn-delete-failed-databricks-workspace-stack-0dade" in ids
     assert all(f.advisory_only for f in findings)
-

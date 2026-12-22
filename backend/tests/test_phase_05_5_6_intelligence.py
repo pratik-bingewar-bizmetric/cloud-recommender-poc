@@ -303,11 +303,7 @@ async def test_explain_recommendation_with_groq_fallback_and_grounding() -> None
             200,
             json={
                 "choices": [
-                    {
-                        "message": {
-                            "content": "You will save $99,999.00 per month immediately."
-                        }
-                    }
+                    {"message": {"content": "You will save $99,999.00 per month immediately."}}
                 ]
             },
         )
@@ -365,9 +361,27 @@ def test_confirmed_anomaly_across_metric_categories(category: AnomalyMetricCateg
     now = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)
     # 21 days (3 weeks) of stable baseline ~100 so std, MAD, and >=3 same-DOW samples exist
     hist_vals: list[float | None] = [
-        98.0, 102.0, 100.0, 99.0, 101.0, 100.0, 103.0,
-        97.0, 101.0, 99.0, 100.0, 102.0, 98.0, 100.0,
-        99.0, 101.0, 100.0, 98.0, 102.0, 100.0, 101.0,
+        98.0,
+        102.0,
+        100.0,
+        99.0,
+        101.0,
+        100.0,
+        103.0,
+        97.0,
+        101.0,
+        99.0,
+        100.0,
+        102.0,
+        98.0,
+        100.0,
+        99.0,
+        101.0,
+        100.0,
+        98.0,
+        102.0,
+        100.0,
+        101.0,
     ]
     history = _build_daily_history(hist_vals, end_date=now, ingested_at=now - timedelta(hours=1))
     current = ObservationPoint(
@@ -425,7 +439,16 @@ def test_missing_data_never_classified_as_zero_and_quality_states_separated() ->
     now = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)
     # History contains missing windows (None) — must be excluded from baseline mean!
     hist_with_missing: list[float | None] = [
-        100.0, None, 100.0, None, 100.0, 100.0, 100.0, 100.0, 100.0, None,
+        100.0,
+        None,
+        100.0,
+        None,
+        100.0,
+        100.0,
+        100.0,
+        100.0,
+        100.0,
+        None,
     ]
     history = _build_daily_history(hist_with_missing, end_date=now)
 
@@ -487,9 +510,7 @@ def test_missing_data_never_classified_as_zero_and_quality_states_separated() ->
         workspace_id="ws-1",
         category=AnomalyMetricCategory.COST,
         history=history,
-        current=ObservationPoint(
-            timestamp=now, value=100.0, ingested_at=now - timedelta(hours=12)
-        ),
+        current=ObservationPoint(timestamp=now, value=100.0, ingested_at=now - timedelta(hours=12)),
         reference_time=now,
     )
     assert res_delayed.classification == AnomalyClassification.INGESTION_DELAY

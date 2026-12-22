@@ -22,8 +22,12 @@ from cloud_recommender.core.secret_vault import (
 class SecretStore(Protocol):
     """Abstract secret storage contract for connection credentials."""
 
-    def encrypt_secret(self, plaintext: str, connection_id: str, owner_key: str) -> tuple[bytes, str]: ...
-    def decrypt_secret(self, ciphertext: bytes, kid: str, connection_id: str, owner_key: str) -> str: ...
+    def encrypt_secret(
+        self, plaintext: str, connection_id: str, owner_key: str
+    ) -> tuple[bytes, str]: ...
+    def decrypt_secret(
+        self, ciphertext: bytes, kid: str, connection_id: str, owner_key: str
+    ) -> str: ...
 
 
 class VaultBackedSecretStore:
@@ -38,10 +42,14 @@ class VaultBackedSecretStore:
                 )
         self._cipher: CredentialCipher = build_cipher(settings)
 
-    def encrypt_secret(self, plaintext: str, connection_id: str, owner_key: str) -> tuple[bytes, str]:
+    def encrypt_secret(
+        self, plaintext: str, connection_id: str, owner_key: str
+    ) -> tuple[bytes, str]:
         return self._cipher.encrypt(plaintext, connection_id, owner_key)
 
-    def decrypt_secret(self, ciphertext: bytes, kid: str, connection_id: str, owner_key: str) -> str:
+    def decrypt_secret(
+        self, ciphertext: bytes, kid: str, connection_id: str, owner_key: str
+    ) -> str:
         return self._cipher.decrypt(ciphertext, kid, connection_id, owner_key)
 
 
@@ -100,4 +108,3 @@ def get_session_secret_store() -> SessionOnlySecretStore:
     if _session_secret_store is None:
         _session_secret_store = SessionOnlySecretStore()
     return _session_secret_store
-

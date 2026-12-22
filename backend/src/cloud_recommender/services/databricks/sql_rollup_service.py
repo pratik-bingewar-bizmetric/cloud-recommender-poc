@@ -315,9 +315,7 @@ def _aggregate_grouped_rows(rows: Sequence[_GroupedRow]) -> FinancialAggregate:
             pricing_coverage_ratio=0.0,
         )
 
-    currencies = tuple(
-        sorted({str(r.currency) for r in rows if r.pricing_matched and r.currency})
-    )
+    currencies = tuple(sorted({str(r.currency) for r in rows if r.pricing_matched and r.currency}))
     is_mixed = len(currencies) > 1
     single_currency = currencies[0] if len(currencies) == 1 else None
 
@@ -725,9 +723,7 @@ class SqlRollupService:
                     "pricing_matched": bool(row[8]),
                     "currency": row[9],
                     "total_usage_quantity": _to_decimal(row[10]),
-                    "total_effective_cost": (
-                        _to_decimal(row[11]) if row[11] is not None else None
-                    ),
+                    "total_effective_cost": (_to_decimal(row[11]) if row[11] is not None else None),
                     "row_count": int(row[12] or 0),
                     "updated_at": now_dt,
                 },
@@ -877,4 +873,4 @@ class TenantSafeFinopsCache:
             result = factory()
             value = await result if inspect.isawaitable(result) else result
             self.set(key, value)
-            return value  # type: ignore[return-value]
+            return value

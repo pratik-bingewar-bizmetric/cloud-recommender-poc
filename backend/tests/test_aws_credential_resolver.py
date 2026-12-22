@@ -30,7 +30,9 @@ def _make_user(sub: str = "user-1", tid: str = "tenant-a") -> AuthenticatedUser:
     )
 
 
-def _make_conn_view(cid: str, scope_id: str, name: str = "Bizmetric AWS", provider: str = "aws") -> SimpleNamespace:
+def _make_conn_view(
+    cid: str, scope_id: str, name: str = "Bizmetric AWS", provider: str = "aws"
+) -> SimpleNamespace:
     return SimpleNamespace(
         id=cid,
         provider=provider,
@@ -161,7 +163,9 @@ async def test_resolve_by_account_id_never_falls_back_to_finops_dev() -> None:
 
 
 @pytest.mark.asyncio
-async def test_aws_inventory_list_and_analyze_use_saved_connection(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_aws_inventory_list_and_analyze_use_saved_connection(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.delenv("AWS_PROFILE", raising=False)
     monkeypatch.delenv("AWS_ACCESS_KEY_ID", raising=False)
 
@@ -184,7 +188,9 @@ async def test_aws_inventory_list_and_analyze_use_saved_connection(monkeypatch: 
             total_resources=0,
             resources=[],
             findings=[],
-            monitoring=AwsMonitoringSummary(available_metrics_count=0, alarms_count=0, message="ok"),
+            monitoring=AwsMonitoringSummary(
+                available_metrics_count=0, alarms_count=0, message="ok"
+            ),
             services_status=[],
         )
     )

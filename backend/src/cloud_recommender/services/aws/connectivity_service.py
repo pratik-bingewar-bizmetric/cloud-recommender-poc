@@ -145,7 +145,6 @@ def _classify_aws_error(
     )
 
 
-
 def extract_unique_route_table_ids(xml_text: str) -> list[str]:
     """Route table ids in first-seen order, one per table.
 
@@ -931,7 +930,8 @@ class AwsConnectivityService:
         elif auth_method == "role_arn":
             if not role_arn:
                 raise AwsAuthenticationError(
-                    "IAM Role ARN is required for Cross-Account AssumeRole auth.", "MISSING_ROLE_ARN"
+                    "IAM Role ARN is required for Cross-Account AssumeRole auth.",
+                    "MISSING_ROLE_ARN",
                 )
             self.auth_service.validate_role_arn(role_arn)
             base_ak = access_key_id or os.environ.get("AWS_BOOTSTRAP_ACCESS_KEY_ID", "")
@@ -1315,8 +1315,17 @@ async def build_aws_credentials_from_record(
     """
     svc = auth_service or get_aws_auth_service()
     cfg = record.integration_config or {}
-    method = str(getattr(record, "auth_method", None) or cfg.get("auth_method") or "access_keys").strip().lower()
-    region = str(getattr(record, "credential_tenant_id", None) or cfg.get("region") or "eu-north-1").strip() or "eu-north-1"
+    method = (
+        str(getattr(record, "auth_method", None) or cfg.get("auth_method") or "access_keys")
+        .strip()
+        .lower()
+    )
+    region = (
+        str(
+            getattr(record, "credential_tenant_id", None) or cfg.get("region") or "eu-north-1"
+        ).strip()
+        or "eu-north-1"
+    )
     scope_id = str(getattr(record, "scope_id", "") or "").strip()
 
     if method in ("profile", "aws_profile"):
@@ -1332,8 +1341,12 @@ async def build_aws_credentials_from_record(
         p_name = cfg.get("profile_name") or "finops-dev"
         parsed = svc.parse_profile_credentials(p_name)
         ak = (parsed.get("aws_access_key_id") or cfg.get("access_key_id") or "").strip()
-        sk = (parsed.get("aws_secret_access_key") or sec_dict.get("secret_access_key") or "").strip()
-        st = (parsed.get("aws_session_token") or sec_dict.get("session_token") or "").strip() or None
+        sk = (
+            parsed.get("aws_secret_access_key") or sec_dict.get("secret_access_key") or ""
+        ).strip()
+        st = (
+            parsed.get("aws_session_token") or sec_dict.get("session_token") or ""
+        ).strip() or None
         if not ak or not sk:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
@@ -1353,7 +1366,9 @@ async def build_aws_credentials_from_record(
 
     if method in ("cross_account_role", "role_arn"):
         role_arn = str(cfg.get("role_arn") or sec_dict.get("role_arn") or "").strip()
-        external_id = str(cfg.get("external_id") or sec_dict.get("external_id") or "").strip() or None
+        external_id = (
+            str(cfg.get("external_id") or sec_dict.get("external_id") or "").strip() or None
+        )
         if not role_arn:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
@@ -1370,7 +1385,8 @@ async def build_aws_credentials_from_record(
 
         boot_ak, boot_sk, boot_st, _ = resolve_platform_bootstrap_credentials(
             get_settings(),
-            access_key_id=(sec_dict.get("access_key_id") or cfg.get("access_key_id") or "").strip() or None,
+            access_key_id=(sec_dict.get("access_key_id") or cfg.get("access_key_id") or "").strip()
+            or None,
             secret_access_key=(sec_dict.get("secret_access_key") or "").strip() or None,
             session_token=(sec_dict.get("session_token") or "").strip() or None,
         )
@@ -1402,7 +1418,10 @@ async def build_aws_credentials_from_record(
                 )
                 raise HTTPException(
                     status_code=http_code,
-                    detail={"error_code": exc.error_code, "message": _sanitize_aws_error(exc.message)},
+                    detail={
+                        "error_code": exc.error_code,
+                        "message": _sanitize_aws_error(exc.message),
+                    },
                 ) from exc
 
         # Fall back to deployment workload identity (boto3 default credential chain) for AssumeRole
@@ -1447,8 +1466,9 @@ async def build_aws_credentials_from_record(
             ) from exc
 
     if method == "workload_identity":
+
         def _resolve_workload_identity() -> AwsCredentials:
-            import boto3  # type: ignore[import-untyped]
+            import boto3
 
             session = boto3.Session(region_name=region)
             raw_creds = session.get_credentials()
@@ -1535,7 +1555,9 @@ async def resolve_authorized_aws_connection_and_credentials(
         clean_conn_id = None
     clean_account_id = (account_id or "").strip() or None
 
-    async def _authorize_and_decrypt(target_owner: str, target_cid: str) -> tuple[AwsCredentials, Any]:
+    async def _authorize_and_decrypt(
+        target_owner: str, target_cid: str
+    ) -> tuple[AwsCredentials, Any]:
         real_owner = target_owner
         resolved_cid = target_cid
         if user is not None:
@@ -1566,7 +1588,9 @@ async def resolve_authorized_aws_connection_and_credentials(
     ]
 
     if clean_account_id is not None:
-        matching = [c for c in aws_conns if (getattr(c, "scope_id", "") or "").strip() == clean_account_id]
+        matching = [
+            c for c in aws_conns if (getattr(c, "scope_id", "") or "").strip() == clean_account_id
+        ]
         if matching:
             return await _authorize_and_decrypt(owner_key, matching[0].id)
         raise HTTPException(

@@ -654,7 +654,7 @@ def analyze_source_code(
             # Process AST raw hits with false-positive safeguards
             for hit in visitor.raw_hits:
                 rule_id = str(hit["rule_id"])
-                line_no = int(hit["line"])  # type: ignore[arg-type]
+                line_no = int(hit["line"])  # type: ignore[call-overload]
                 ev = str(hit["evidence"])
                 has_limit = bool(hit.get("has_limit", False))
                 meta = _PY_RULE_METADATA[rule_id]

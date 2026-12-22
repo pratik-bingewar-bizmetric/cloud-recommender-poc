@@ -4,10 +4,13 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock, patch
 
-import httpx
 import pytest
 
-from cloud_recommender.schemas.aws import AwsAccountIdentity, AwsServiceConnectivityState, AwsServiceStatus
+from cloud_recommender.schemas.aws import (
+    AwsAccountIdentity,
+    AwsServiceConnectivityState,
+    AwsServiceStatus,
+)
 from cloud_recommender.services.aws.connectivity_service import AwsConnectivityService
 
 

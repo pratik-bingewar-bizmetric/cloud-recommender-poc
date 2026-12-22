@@ -40,7 +40,9 @@ class FinopsWorkerSettings(BaseSettings):
     shutdown_grace_seconds: float = Field(default=30.0, ge=0, le=3600)
     health_host: str = Field(default="127.0.0.1")
     health_port: int = Field(default=0, ge=0, le=65535, description="0 disables the HTTP probe.")
-    health_file: str | None = Field(default=None, description="JSON status file rewritten per tick.")
+    health_file: str | None = Field(
+        default=None, description="JSON status file rewritten per tick."
+    )
     stale_after_seconds: float = Field(
         default=0.0,
         ge=0,

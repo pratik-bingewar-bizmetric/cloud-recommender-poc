@@ -93,9 +93,7 @@ async def list_databricks_connections(
     # H.2 D2: the workspace registry is process-wide; list only connections this caller is
     # authorized for (deployment connections bound to its organization, its tenant's records).
     conns = service.list_connections()
-    allowed = await filter_authorized_connection_ids(
-        current_user, [c.connection_id for c in conns]
-    )
+    allowed = await filter_authorized_connection_ids(current_user, [c.connection_id for c in conns])
     return [c for c in conns if c.connection_id in allowed]
 
 
@@ -346,7 +344,9 @@ async def get_system_tables_verification_plan(
 
     conn = service._resolve_raw_connection(connection_id)
     if not conn:
-        raise HTTPException(status_code=404, detail=f"Databricks connection '{connection_id}' not found.")
+        raise HTTPException(
+            status_code=404, detail=f"Databricks connection '{connection_id}' not found."
+        )
     cloud_str = conn["cloud"].value if hasattr(conn["cloud"], "value") else str(conn["cloud"])
     return build_retrieval_cost_plan(
         workspace_id=conn["workspace_id"],
@@ -683,13 +683,9 @@ async def enrich_workspace_optimization_recommendations(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)
         ) from exc
     except (GroqModelUnsupportedError, ValueError) as exc:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
-        ) from exc
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     except GroqProviderError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)
-        ) from exc
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
 
 
 @router.get(

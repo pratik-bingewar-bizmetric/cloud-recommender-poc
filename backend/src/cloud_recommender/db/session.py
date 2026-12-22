@@ -232,9 +232,10 @@ async def validate_runtime_db_identity(
         return {"dialect": dialect_name, "app_env": env_name, "validated": True}
 
     row = (
-        await session.execute(
-            text(
-                """
+        (
+            await session.execute(
+                text(
+                    """
                 WITH RECURSIVE reach(oid) AS (
                     SELECT r.oid FROM pg_roles r WHERE r.rolname = session_user
                     UNION
@@ -253,10 +254,13 @@ async def validate_runtime_db_identity(
                        FROM pg_roles rr WHERE rr.rolname = :role) AS runtime_role_unsafe
                 FROM reach JOIN pg_roles r ON r.oid = reach.oid
                 """
-            ),
-            {"role": role},
+                ),
+                {"role": role},
+            )
         )
-    ).mappings().first()
+        .mappings()
+        .first()
+    )
     if row is None:
         raise RuntimeError("Unable to resolve the PostgreSQL runtime identity.")
 
@@ -301,8 +305,12 @@ async def validate_runtime_db_identity(
         if must_enforce:
             raise RuntimeError("Unsafe database runtime identity: " + "; ".join(problems))
     else:
-        logger.info("validated_runtime_database_identity", app_env=env_name,
-                    session_user=info["session_user"], current_user=info["current_user"])
+        logger.info(
+            "validated_runtime_database_identity",
+            app_env=env_name,
+            session_user=info["session_user"],
+            current_user=info["current_user"],
+        )
     return info
 
 
@@ -325,13 +333,18 @@ async def _validate_direct_restricted_identity(
     bind = session.get_bind()
     dialect_name = getattr(getattr(bind, "dialect", None), "name", "")
     if dialect_name != "postgresql":
-        return {"dialect": dialect_name, "app_env": env_name, "identity_mode": "direct_restricted",
-                "validated": True}
+        return {
+            "dialect": dialect_name,
+            "app_env": env_name,
+            "identity_mode": "direct_restricted",
+            "validated": True,
+        }
 
     row = (
-        await session.execute(
-            text(
-                """
+        (
+            await session.execute(
+                text(
+                    """
                 WITH RECURSIVE reach(oid) AS (
                     SELECT r.oid FROM pg_roles r WHERE r.rolname = session_user
                     UNION
@@ -347,9 +360,12 @@ async def _validate_direct_restricted_identity(
                                           'pg_execute_server_program')) AS any_dangerous_builtin
                 FROM reach JOIN pg_roles r ON r.oid = reach.oid
                 """
-            ),
+                ),
+            )
         )
-    ).mappings().first()
+        .mappings()
+        .first()
+    )
     if row is None:
         raise RuntimeError("Unable to resolve the PostgreSQL runtime identity.")
 
@@ -364,9 +380,10 @@ async def _validate_direct_restricted_identity(
         problems.append("login identity is a member of a pg_*_all_data/server-program role")
 
     owned_rls_tables = (
-        await session.execute(
-            text(
-                """
+        (
+            await session.execute(
+                text(
+                    """
                 SELECT c.relname::text
                 FROM pg_catalog.pg_class c
                 JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
@@ -380,9 +397,12 @@ async def _validate_direct_restricted_identity(
                   AND p.polname = 'definer_owner_access'
                 ORDER BY c.relname
                 """
-            ),
+                ),
+            )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
 
     if owned_rls_tables:
         problems.append(

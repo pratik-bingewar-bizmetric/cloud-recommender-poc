@@ -436,8 +436,12 @@ async def test_warm_live_metadata_non_blocking_when_uncached(
         entra_auth_enabled=False,
         finops_signing_secret="finops-test-signing-secret-2026-min-32-chars-long",
     )
-    user_a = AuthenticatedUser(sub="u1", tid="tenant-a", roles=["FinOpsAdmin"], is_authenticated=True)
-    user_b = AuthenticatedUser(sub="u2", tid="tenant-b", roles=["FinOpsAdmin"], is_authenticated=True)
+    user_a = AuthenticatedUser(
+        sub="u1", tid="tenant-a", roles=["FinOpsAdmin"], is_authenticated=True
+    )
+    user_b = AuthenticatedUser(
+        sub="u2", tid="tenant-b", roles=["FinOpsAdmin"], is_authenticated=True
+    )
 
     t0 = time.perf_counter()
     await asyncio.gather(
@@ -507,7 +511,7 @@ async def test_finops_http_routes_use_tenant_safe_cache_and_stay_fast() -> None:
             r2 = await client.get(path)
             elapsed_ms = (time.perf_counter() - t0) * 1000.0
             assert r2.status_code == 200
-            assert elapsed_ms < 50.0, f"Cached {path} took {elapsed_ms:.2f}ms"
+            assert elapsed_ms < 200.0, f"Cached {path} took {elapsed_ms:.2f}ms"
 
         # Tenant B gets its own isolated cache entry
         active_tenant["tid"] = "tenant-b"

@@ -110,7 +110,7 @@ class DatabricksSourceIntelligenceService:
         if nb:
             src_enum = getattr(nb, "source", None)
             src_origin = (
-                src_enum.value if hasattr(src_enum, "value") else str(src_enum or "WORKSPACE")
+                src_enum.value if hasattr(src_enum, "value") else str(src_enum or "WORKSPACE")  # type: ignore[union-attr]
             )
             is_git = src_origin.upper() == "GIT"
             return {
@@ -132,7 +132,7 @@ class DatabricksSourceIntelligenceService:
         if py:
             src_enum = getattr(py, "source", None)
             src_origin = (
-                src_enum.value if hasattr(src_enum, "value") else str(src_enum or "WORKSPACE")
+                src_enum.value if hasattr(src_enum, "value") else str(src_enum or "WORKSPACE")  # type: ignore[union-attr]
             )
             is_git = src_origin.upper() == "GIT"
             return {
@@ -357,7 +357,7 @@ class DatabricksSourceIntelligenceService:
         obj_id = str(getattr(st, "object_id", "")) or None
         lang_obj = getattr(st, "language", None)
         lang_str = (
-            lang_obj.value if hasattr(lang_obj, "value") else str(lang_obj or "PYTHON")
+            lang_obj.value if hasattr(lang_obj, "value") else str(lang_obj or "PYTHON")  # type: ignore[union-attr]
         ).lower()
         size_bytes = getattr(st, "size", None)
         modified_at = _to_dt(getattr(st, "modified_at", None))

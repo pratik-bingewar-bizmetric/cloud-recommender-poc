@@ -274,7 +274,9 @@ async def test_credential_rotation_compatibility_in_memory() -> None:
     assert decrypted_old == "dapi_rotate_me_123456"
 
     # Re-encrypt in memory using new active key k2
-    with patch.object(svc_v2, "_persist_connection_to_db", new_callable=AsyncMock) as mock_persist_v2:
+    with patch.object(
+        svc_v2, "_persist_connection_to_db", new_callable=AsyncMock
+    ) as mock_persist_v2:
         await svc_v2.update_connection_credentials(
             "databricks-finops-dev",
             DatabricksCredentialUpdateRequest(

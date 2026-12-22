@@ -268,7 +268,9 @@ def test_retractions_reduce_spend_and_are_not_dropped() -> None:
         ]
     )
     assert svc.get_executive_overview(period="all").kpis["dbu_consumption"].value == 60.0
-    assert svc.get_executive_overview(period="all").kpis["total_spend"].value == pytest.approx(132.0)
+    assert svc.get_executive_overview(period="all").kpis["total_spend"].value == pytest.approx(
+        132.0
+    )
 
 
 # ---------------------------------------------------------------------------

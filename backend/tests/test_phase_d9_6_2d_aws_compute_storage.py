@@ -171,19 +171,25 @@ async def test_compute_storage_persistence_dedup_and_isolation(
 
         assert (
             await db_session.scalar(
-                select(func.count()).select_from(AwsLambdaFunctionModel).where(AwsLambdaFunctionModel.connection_id == conn_a)
+                select(func.count())
+                .select_from(AwsLambdaFunctionModel)
+                .where(AwsLambdaFunctionModel.connection_id == conn_a)
             )
             == 1
         )
         assert (
             await db_session.scalar(
-                select(func.count()).select_from(AwsS3BucketModel).where(AwsS3BucketModel.connection_id == conn_a)
+                select(func.count())
+                .select_from(AwsS3BucketModel)
+                .where(AwsS3BucketModel.connection_id == conn_a)
             )
             == 1
         )
         assert (
             await db_session.scalar(
-                select(func.count()).select_from(AwsHistoricalResourceSignalModel).where(AwsHistoricalResourceSignalModel.connection_id == conn_a)
+                select(func.count())
+                .select_from(AwsHistoricalResourceSignalModel)
+                .where(AwsHistoricalResourceSignalModel.connection_id == conn_a)
             )
             == 1
         )
@@ -210,8 +216,15 @@ async def test_compute_storage_persistence_dedup_and_isolation(
         )
         assert cached_b is None
     finally:
-        await db_session.execute(delete(AwsHistoricalResourceSignalModel).where(AwsHistoricalResourceSignalModel.connection_id == conn_a))
-        await db_session.execute(delete(AwsS3BucketModel).where(AwsS3BucketModel.connection_id == conn_a))
-        await db_session.execute(delete(AwsLambdaFunctionModel).where(AwsLambdaFunctionModel.connection_id == conn_a))
+        await db_session.execute(
+            delete(AwsHistoricalResourceSignalModel).where(
+                AwsHistoricalResourceSignalModel.connection_id == conn_a
+            )
+        )
+        await db_session.execute(
+            delete(AwsS3BucketModel).where(AwsS3BucketModel.connection_id == conn_a)
+        )
+        await db_session.execute(
+            delete(AwsLambdaFunctionModel).where(AwsLambdaFunctionModel.connection_id == conn_a)
+        )
         await db_session.commit()
-

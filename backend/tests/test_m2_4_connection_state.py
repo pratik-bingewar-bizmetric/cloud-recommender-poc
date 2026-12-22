@@ -276,7 +276,9 @@ def test_actual_figures_appear_only_when_billing_rows_exist() -> None:
     assert none.get_forecast_budgets().kpis["actual_mtd"].value is None
     some = make_analytics_service(with_billing=False)
     add_synthetic_history(some.billing_service, days=3)
-    assert some.get_cost_explorer(period="all").kpis["gross_consumption"].value == pytest.approx(330.0)
+    assert some.get_cost_explorer(period="all").kpis["gross_consumption"].value == pytest.approx(
+        330.0
+    )
     assert some.get_forecast_budgets().kpis["forecast_month_end"].value is None  # < 14 days
 
 

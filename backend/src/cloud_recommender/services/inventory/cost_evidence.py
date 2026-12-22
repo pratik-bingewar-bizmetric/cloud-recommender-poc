@@ -26,7 +26,9 @@ def priced_cost(resource: DiscoveredResource) -> Decimal | None:
     return resource.estimated_monthly_cost if is_priced(resource) else None
 
 
-def sum_costs(resources: Iterable[DiscoveredResource]) -> tuple[Decimal | None, Decimal | None, int, int]:
+def sum_costs(
+    resources: Iterable[DiscoveredResource],
+) -> tuple[Decimal | None, Decimal | None, int, int]:
     """Returns (complete_total, priced_subtotal, priced_count, unpriced_count).
 
     complete_total is None whenever at least one resource is unpriced (or there are no resources).

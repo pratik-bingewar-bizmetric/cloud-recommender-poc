@@ -58,28 +58,32 @@ def test_bedrock_decimal_pricing_cache_accounting_and_unpriced_null() -> None:
 
 
 def test_invocation_log_extraction_excludes_validation_and_prompts() -> None:
-    validation_ev = json.dumps({
-        "schemaType": "ModelInvocationLogTest",
-        "eventType": "LoggingValidation",
-        "modelId": "amazon.nova-micro-v1:0",
-    })
+    validation_ev = json.dumps(
+        {
+            "schemaType": "ModelInvocationLogTest",
+            "eventType": "LoggingValidation",
+            "modelId": "amazon.nova-micro-v1:0",
+        }
+    )
     assert extract_bedrock_invocation_metadata(validation_ev, 1733270000000, "eu-north-1") is None
 
-    genuine_ev = json.dumps({
-        "requestId": "req-t1-001",
-        "modelId": "eu.amazon.nova-micro-v1:0",
-        "operation": "Converse",
-        "accountId": "435305479688",
-        "input": {
-            "inputTokenCount": 1200,
-            "cacheReadInputTokenCount": 400,
-            "inputBodyJson": {"messages": [{"content": "CONFIDENTIAL_PROMPT_TEXT"}]},
-        },
-        "output": {
-            "outputTokenCount": 300,
-            "outputBodyJson": {"content": "CONFIDENTIAL_RESPONSE_TEXT"},
-        },
-    })
+    genuine_ev = json.dumps(
+        {
+            "requestId": "req-t1-001",
+            "modelId": "eu.amazon.nova-micro-v1:0",
+            "operation": "Converse",
+            "accountId": "435305479688",
+            "input": {
+                "inputTokenCount": 1200,
+                "cacheReadInputTokenCount": 400,
+                "inputBodyJson": {"messages": [{"content": "CONFIDENTIAL_PROMPT_TEXT"}]},
+            },
+            "output": {
+                "outputTokenCount": 300,
+                "outputBodyJson": {"content": "CONFIDENTIAL_RESPONSE_TEXT"},
+            },
+        }
+    )
     item = extract_bedrock_invocation_metadata(genuine_ev, 1733270000000, "eu-north-1")
     assert item is not None
     assert item.request_id == "req-t1-001"
@@ -118,7 +122,13 @@ def test_allowlist_blocks_invoke_model_and_permits_read_only_catalog() -> None:
 def test_token_optimization_never_fabricates_savings() -> None:
     recs = AwsAiTokenFinOpsService.build_token_optimizations(
         invocations=[],
-        catalog=[AwsAiCatalogSummary(region="eu-north-1", logging_configured=True, log_group_name="/aws/bedrock/finops-telemetry")],
+        catalog=[
+            AwsAiCatalogSummary(
+                region="eu-north-1",
+                logging_configured=True,
+                log_group_name="/aws/bedrock/finops-telemetry",
+            )
+        ],
     )
     assert len(recs) == 1
     assert recs[0].estimated_savings_usd is None
@@ -135,13 +145,15 @@ async def test_invocation_persistence_dedup_and_tenant_isolation(
     owner_b = f"tenant-b:user-{uuid.uuid4().hex[:6]}"
     now = datetime(2026, 12, 4, 1, 0, tzinfo=UTC)
 
-    ev = json.dumps({
-        "requestId": "req-dedup-001",
-        "modelId": "eu.amazon.nova-micro-v1:0",
-        "operation": "Converse",
-        "input": {"inputTokenCount": 500},
-        "output": {"outputTokenCount": 100},
-    })
+    ev = json.dumps(
+        {
+            "requestId": "req-dedup-001",
+            "modelId": "eu.amazon.nova-micro-v1:0",
+            "operation": "Converse",
+            "input": {"inputTokenCount": 500},
+            "output": {"outputTokenCount": 100},
+        }
+    )
     item = extract_bedrock_invocation_metadata(ev, int(now.timestamp() * 1000), "eu-north-1")
     assert item is not None
 
@@ -158,9 +170,9 @@ async def test_invocation_persistence_dedup_and_tenant_isolation(
             )
 
         cnt = await db_session.scalar(
-            select(func.count()).select_from(AwsBedrockInvocationRecordModel).where(
-                AwsBedrockInvocationRecordModel.connection_id == conn_a
-            )
+            select(func.count())
+            .select_from(AwsBedrockInvocationRecordModel)
+            .where(AwsBedrockInvocationRecordModel.connection_id == conn_a)
         )
         assert cnt == 1
 
@@ -188,7 +200,8 @@ async def test_invocation_persistence_dedup_and_tenant_isolation(
         assert cached_b is None
     finally:
         await db_session.execute(
-            delete(AwsBedrockInvocationRecordModel).where(AwsBedrockInvocationRecordModel.connection_id == conn_a)
+            delete(AwsBedrockInvocationRecordModel).where(
+                AwsBedrockInvocationRecordModel.connection_id == conn_a
+            )
         )
         await db_session.commit()
-

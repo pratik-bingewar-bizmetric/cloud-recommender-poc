@@ -52,7 +52,10 @@ def test_t11a_all_nine_usage_types_and_unknown_category() -> None:
     assert normalize_billing_usage_quantity(Decimal("52.934811"), "1M tokens") == 52934811
     assert normalize_billing_usage_quantity(Decimal("12.5"), "Units") is None
     assert classify_ai_billing_service("Claude Opus 5 (Amazon Bedrock Edition)") is True
-    assert reconcile_model_alias("USE1-Opus", "Claude Opus 5 (Amazon Bedrock Edition)") == "Claude Opus 5"
+    assert (
+        reconcile_model_alias("USE1-Opus", "Claude Opus 5 (Amazon Bedrock Edition)")
+        == "Claude Opus 5"
+    )
 
 
 @pytest.mark.asyncio
@@ -178,13 +181,17 @@ async def test_t11a_september_vs_previous_month_idempotency_isolation_and_scenar
 
         # 3. Tenant B isolation
         b_rows = (
-            await db_session.execute(
-                select(AwsAiBillingSnapshotModel).where(
-                    AwsAiBillingSnapshotModel.owner_key == owner_b,
-                    AwsAiBillingSnapshotModel.connection_id == conn_id,
+            (
+                await db_session.execute(
+                    select(AwsAiBillingSnapshotModel).where(
+                        AwsAiBillingSnapshotModel.owner_key == owner_b,
+                        AwsAiBillingSnapshotModel.connection_id == conn_id,
+                    )
                 )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         assert b_rows == []
 
         # 4. Region-specific logging state (eu-north-1 configured, us-east-1 not configured)
@@ -196,7 +203,11 @@ async def test_t11a_september_vs_previous_month_idempotency_isolation_and_scenar
             date_range_preset="custom",
             data_source="live_aws_sdk",
             catalog=[
-                AwsAiCatalogSummary(region="eu-north-1", logging_configured=True, log_group_name="/aws/bedrock/finops-telemetry"),
+                AwsAiCatalogSummary(
+                    region="eu-north-1",
+                    logging_configured=True,
+                    log_group_name="/aws/bedrock/finops-telemetry",
+                ),
                 AwsAiCatalogSummary(region="us-east-1", logging_configured=False),
             ],
             invocations=[],
@@ -210,7 +221,8 @@ async def test_t11a_september_vs_previous_month_idempotency_isolation_and_scenar
         assert assembled.source_states["invocation_log_delivery"] == "no_data_observed"
     finally:
         await db_session.execute(
-            delete(AwsAiBillingSnapshotModel).where(AwsAiBillingSnapshotModel.connection_id == conn_id)
+            delete(AwsAiBillingSnapshotModel).where(
+                AwsAiBillingSnapshotModel.connection_id == conn_id
+            )
         )
         await db_session.commit()
-

@@ -107,16 +107,18 @@ class TestValidateRuntimeRoleMode:
     @pytest.mark.asyncio
     async def test_passes_with_valid_identity(self) -> None:
         settings = _make_settings(db_identity_mode="runtime_role")
-        session = _mock_pg_session({
-            "session_user": "api_login",
-            "current_user": "finops_app_runtime",
-            "any_super": False,
-            "any_bypassrls": False,
-            "any_createrole": False,
-            "any_dangerous_builtin": False,
-            "member_of_runtime": True,
-            "runtime_role_unsafe": False,
-        })
+        session = _mock_pg_session(
+            {
+                "session_user": "api_login",
+                "current_user": "finops_app_runtime",
+                "any_super": False,
+                "any_bypassrls": False,
+                "any_createrole": False,
+                "any_dangerous_builtin": False,
+                "member_of_runtime": True,
+                "runtime_role_unsafe": False,
+            }
+        )
         with patch.object(db_session, "get_settings", return_value=settings):
             info = await db_session.validate_runtime_db_identity(session)
         assert info["validated"] is True
@@ -125,16 +127,18 @@ class TestValidateRuntimeRoleMode:
     @pytest.mark.asyncio
     async def test_fails_when_role_missing(self) -> None:
         settings = _make_settings(db_identity_mode="runtime_role")
-        session = _mock_pg_session({
-            "session_user": "api_login",
-            "current_user": "api_login",
-            "any_super": False,
-            "any_bypassrls": False,
-            "any_createrole": False,
-            "any_dangerous_builtin": False,
-            "member_of_runtime": False,
-            "runtime_role_unsafe": None,
-        })
+        session = _mock_pg_session(
+            {
+                "session_user": "api_login",
+                "current_user": "api_login",
+                "any_super": False,
+                "any_bypassrls": False,
+                "any_createrole": False,
+                "any_dangerous_builtin": False,
+                "member_of_runtime": False,
+                "runtime_role_unsafe": None,
+            }
+        )
         with patch.object(db_session, "get_settings", return_value=settings):
             with pytest.raises(RuntimeError, match="does not exist"):
                 await db_session.validate_runtime_db_identity(session, enforce=True)
@@ -142,16 +146,18 @@ class TestValidateRuntimeRoleMode:
     @pytest.mark.asyncio
     async def test_fails_with_superuser(self) -> None:
         settings = _make_settings(db_identity_mode="runtime_role")
-        session = _mock_pg_session({
-            "session_user": "admin",
-            "current_user": "finops_app_runtime",
-            "any_super": True,
-            "any_bypassrls": True,
-            "any_createrole": False,
-            "any_dangerous_builtin": False,
-            "member_of_runtime": True,
-            "runtime_role_unsafe": False,
-        })
+        session = _mock_pg_session(
+            {
+                "session_user": "admin",
+                "current_user": "finops_app_runtime",
+                "any_super": True,
+                "any_bypassrls": True,
+                "any_createrole": False,
+                "any_dangerous_builtin": False,
+                "member_of_runtime": True,
+                "runtime_role_unsafe": False,
+            }
+        )
         with patch.object(db_session, "get_settings", return_value=settings):
             with pytest.raises(RuntimeError, match="SUPERUSER"):
                 await db_session.validate_runtime_db_identity(session, enforce=True)
@@ -326,7 +332,7 @@ class TestEngineInitialization:
         settings = _make_settings(db_identity_mode="direct_restricted", app_env="production")
         listeners: list[tuple[Any, str]] = []
 
-        def _fake_create_engine(*args: Any, **kwargs: Any) -> MagicMock:
+        def _fake_create_engine(*_args: Any, **_kwargs: Any) -> MagicMock:
             return MagicMock()
 
         orig_engine = db_session._engine
@@ -335,7 +341,7 @@ class TestEngineInitialization:
             db_session._engine = None
             db_session._session_factory = None
 
-            def _track_listen(target: Any, identifier: str, fn: Any) -> None:
+            def _track_listen(target: Any, identifier: str, _fn: Any) -> None:
                 listeners.append((target, identifier))
 
             with (

@@ -127,7 +127,10 @@ async def test_subscription_isolation_outbox_delivery_retries_and_expiry() -> No
 
             # Cross-tenant isolation: owner_b cannot list or delete owner_a's subscription
             assert await svc.list_subscriptions(session, owner_key=owner_b) == []
-            assert await svc.delete_subscription(session, owner_key=owner_b, subscription_id=sub_a.id) is False
+            assert (
+                await svc.delete_subscription(session, owner_key=owner_b, subscription_id=sub_a.id)
+                is False
+            )
 
             # Deduplication within cooldown window
             ev1 = await svc.enqueue_event(
@@ -194,7 +197,9 @@ async def test_subscription_isolation_outbox_delivery_retries_and_expiry() -> No
             )
             assert sched.status == "scheduled"
             assert sched.is_synthetic is True
-            assert await svc.cancel_event(session, owner_key=owner_a, event_id=sched.event_id) is True
+            assert (
+                await svc.cancel_event(session, owner_key=owner_a, event_id=sched.event_id) is True
+            )
 
             # Mocked Web Push delivery success
             ok_resp = MagicMock()
@@ -243,12 +248,16 @@ async def test_subscription_isolation_outbox_delivery_retries_and_expiry() -> No
     finally:
         async with sf() as cl:
             ev_ids = (
-                await cl.execute(
-                    select(NotificationEventModel.id).where(
-                        NotificationEventModel.owner_key.in_([owner_a, owner_b])
+                (
+                    await cl.execute(
+                        select(NotificationEventModel.id).where(
+                            NotificationEventModel.owner_key.in_([owner_a, owner_b])
+                        )
                     )
                 )
-            ).scalars().all()
+                .scalars()
+                .all()
+            )
             if ev_ids:
                 await cl.execute(
                     delete(NotificationDeliveryAttemptModel).where(
@@ -272,4 +281,3 @@ async def test_subscription_isolation_outbox_delivery_retries_and_expiry() -> No
             )
             await cl.commit()
     await engine.dispose()
-

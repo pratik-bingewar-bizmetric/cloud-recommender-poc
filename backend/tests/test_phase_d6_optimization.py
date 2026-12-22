@@ -286,7 +286,11 @@ def test_complexity_scoring_and_deterministic_rules() -> None:
     assessments_map = {
         j.job_id: assess_job_complexity(
             j,
-            [r for r in sources.records if r.job_id == j.job_id and not r.is_standalone_validation_sample],
+            [
+                r
+                for r in sources.records
+                if r.job_id == j.job_id and not r.is_standalone_validation_sample
+            ],
             cost,
             now,
         )
@@ -435,7 +439,9 @@ async def test_persistence_approval_gate_mocked_groq_and_cache() -> None:
             mock_response.status_code = 200
             mock_response.json.return_value = mock_payload
 
-            with patch("httpx.AsyncClient.post", new=AsyncMock(return_value=mock_response)) as mock_post:
+            with patch(
+                "httpx.AsyncClient.post", new=AsyncMock(return_value=mock_response)
+            ) as mock_post:
                 enriched = await service.enrich_with_groq(
                     session,
                     tenant_id="default",
@@ -584,9 +590,7 @@ async def test_phase_d7_roadmap_and_non_fabrication() -> None:
                 "access_dependent_investigations",
             ]
             assert all(
-                item.job_id == "job-1"
-                for phase in scoped_roadmap.phases
-                for item in phase.items
+                item.job_id == "job-1" for phase in scoped_roadmap.phases for item in phase.items
             )
     finally:
         async with session_factory() as cleanup:
@@ -607,4 +611,3 @@ async def test_phase_d7_roadmap_and_non_fabrication() -> None:
             )
             await cleanup.commit()
     await engine.dispose()
-

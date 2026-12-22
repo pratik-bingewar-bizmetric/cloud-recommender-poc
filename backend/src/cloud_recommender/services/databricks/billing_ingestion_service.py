@@ -144,9 +144,7 @@ class BillingIngestionService:
 
         raw_conn = self.workspace_service._resolve_raw_connection(conn.connection_id)
         resolved_auth, pat_token = (
-            self.workspace_service._resolve_auth_args(raw_conn)
-            if raw_conn
-            else (None, None)
+            self.workspace_service._resolve_auth_args(raw_conn) if raw_conn else (None, None)
         )
         return DatabricksSqlService(
             settings=self.settings,
@@ -154,7 +152,8 @@ class BillingIngestionService:
             warehouse_id=wh_id or "",
             workspace_id=conn.workspace_id,
             cloud=conn_cloud,
-            auth_type=resolved_auth or ("cli" if conn_cloud != "azure" and conn.profile_name else None),
+            auth_type=resolved_auth
+            or ("cli" if conn_cloud != "azure" and conn.profile_name else None),
             profile=conn.profile_name,
             token=pat_token,
         )
@@ -1145,9 +1144,7 @@ class BillingIngestionService:
         _ = resource_type
         # Gather matching workspace records (all units for multi-unit spend; DBU subset for DBU metrics)
         workspace_records = [
-            rec
-            for rec in self._usage_store.values()
-            if rec.workspace_id == workspace_id
+            rec for rec in self._usage_store.values() if rec.workspace_id == workspace_id
         ]
 
         # Exact resource scope filtering
@@ -1185,7 +1182,9 @@ class BillingIngestionService:
 
         # List-price estimate over all priced rows (DBU + GB + DSU); completeness is reported explicitly.
         all_priced_records = [
-            rec for rec in all_target_records if rec.pricing_matched and rec.effective_cost is not None
+            rec
+            for rec in all_target_records
+            if rec.pricing_matched and rec.effective_cost is not None
         ]
         priced_dbu_records = [
             rec for rec in target_records if rec.pricing_matched and rec.effective_cost is not None
@@ -1213,7 +1212,11 @@ class BillingIngestionService:
         )
         total_spend: Decimal | None = (
             sum(
-                (rec.effective_cost for rec in all_priced_records if rec.effective_cost is not None),
+                (
+                    rec.effective_cost
+                    for rec in all_priced_records
+                    if rec.effective_cost is not None
+                ),
                 zero,
             )
             if all_priced_records

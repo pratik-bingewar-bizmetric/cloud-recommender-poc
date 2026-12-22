@@ -66,7 +66,7 @@ async def ensure_azure_token_table(db: AsyncSession) -> None:
         return
     conn = await db.connection()
     await conn.run_sync(
-        lambda sync_conn: AzureTokenTelemetryModel.__table__.create(sync_conn, checkfirst=True)
+        lambda sync_conn: AzureTokenTelemetryModel.__table__.create(sync_conn, checkfirst=True)  # type: ignore[attr-defined]
     )
     _TOKEN_TABLE_ENSURED = True
 
@@ -108,7 +108,9 @@ def _token_multiplier(unit: str, meter_name: str) -> int | None:
     return None
 
 
-def _classify_token_direction(meter_name: str, additional_info: str) -> Literal["input", "output", "cached", "total"]:
+def _classify_token_direction(
+    meter_name: str, additional_info: str
+) -> Literal["input", "output", "cached", "total"]:
     text = f"{meter_name} {additional_info}".lower()
     if "cached" in text:
         return "cached"
@@ -289,13 +291,17 @@ async def import_cost_details_csv_for_tokens(
             qty_dec = None
 
         try:
-            cost_raw = (raw.get("CostInBillingCurrency") or raw.get("CostUSD") or raw.get("Cost") or "").strip()
+            cost_raw = (
+                raw.get("CostInBillingCurrency") or raw.get("CostUSD") or raw.get("Cost") or ""
+            ).strip()
             cost_dec = Decimal(cost_raw) if cost_raw else None
         except (InvalidOperation, ValueError):
             cost_dec = None
 
         mult = _token_multiplier(unit, m_name) if qty_dec is not None else None
-        tokens_val = int(qty_dec * Decimal(mult)) if (qty_dec is not None and mult is not None) else None
+        tokens_val = (
+            int(qty_dec * Decimal(mult)) if (qty_dec is not None and mult is not None) else None
+        )
 
         direction = _classify_token_direction(m_name, add_info)
         in_tok = tokens_val if direction == "input" else None
@@ -556,9 +562,13 @@ async def get_azure_token_summary(
         if r.expenditure is not None:
             tp.ai_expenditure = round((tp.ai_expenditure or 0.0) + float(r.expenditure), 9)
             if r.deployment_name.lower() == "foundry models":
-                tp.foundry_models_expenditure = round(tp.foundry_models_expenditure + float(r.expenditure), 9)
+                tp.foundry_models_expenditure = round(
+                    tp.foundry_models_expenditure + float(r.expenditure), 9
+                )
             elif r.deployment_name.lower() == "foundry tools":
-                tp.foundry_tools_expenditure = round(tp.foundry_tools_expenditure + float(r.expenditure), 9)
+                tp.foundry_tools_expenditure = round(
+                    tp.foundry_tools_expenditure + float(r.expenditure), 9
+                )
 
     latest_ts = max(r.import_timestamp for r in filtered).isoformat()
     subcat_items = [
@@ -567,9 +577,13 @@ async def get_azure_token_summary(
             service_name=svc_name,
             actual_cost=round(cost_v, 9),
             currency=filtered[0].currency,
-            share_pct=round((cost_v / total_exp) * 100.0, 2) if (total_exp and total_exp > 0) else 0.0,
+            share_pct=round((cost_v / total_exp) * 100.0, 2)
+            if (total_exp and total_exp > 0)
+            else 0.0,
         )
-        for (subcat, svc_name), cost_v in sorted(by_subcat.items(), key=lambda kv: kv[1], reverse=True)
+        for (subcat, svc_name), cost_v in sorted(
+            by_subcat.items(), key=lambda kv: kv[1], reverse=True
+        )
     ]
     return AzureTokenSummaryResponse(
         connection_id=connection_id,
@@ -681,7 +695,11 @@ async def analyze_azure_tokens_with_ai(
         )
         parsed: AzureTokenAiSchema = res.payload  # type: ignore[assignment]
     except Exception as exc:
-        logger.warning("azure_token_ai_fallback", error_type=type(exc).__name__, subscription_id=subscription_id)
+        logger.warning(
+            "azure_token_ai_fallback",
+            error_type=type(exc).__name__,
+            subscription_id=subscription_id,
+        )
         return AzureTokenAiResponse(
             status="DISABLED",
             connection_id=connection_id,
@@ -704,7 +722,11 @@ async def analyze_azure_tokens_with_ai(
         generated_at=datetime.now(UTC).isoformat(),
         executive_summary=parsed.executive_summary,
         findings=parsed.findings,
-        groq_usage={"model": res.model, "total_tokens": res.total_tokens, "latency_ms": res.latency_ms},
+        groq_usage={
+            "model": res.model,
+            "total_tokens": res.total_tokens,
+            "latency_ms": res.latency_ms,
+        },
     )
     _TOKEN_AI_CACHE[cache_key] = out
     return out

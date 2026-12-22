@@ -49,7 +49,10 @@ ACTIVE_REQUEST_STATUSES = {
 }
 
 AZURE_WORKLOAD_TYPE_MAP = {
-    "microsoft.datafactory/factories/pipelines": ("azure_data_factory_pipeline", "Azure Data Factory Pipeline"),
+    "microsoft.datafactory/factories/pipelines": (
+        "azure_data_factory_pipeline",
+        "Azure Data Factory Pipeline",
+    ),
     "microsoft.synapse/workspaces/pipelines": ("azure_synapse_pipeline", "Azure Synapse Pipeline"),
     "microsoft.web/sites": ("azure_function", "Azure Function App"),
     "microsoft.automation/automationaccounts": ("azure_automation_job", "Azure Automation Job"),
@@ -71,7 +74,10 @@ GCP_WORKLOAD_TYPE_MAP = {
     "dataproc.googleapis.com/job": ("gcp_dataproc", "Cloud Dataproc Job"),
     "run.googleapis.com/job": ("gcp_cloud_run_job", "Cloud Run Job"),
     "composer.googleapis.com/environment": ("gcp_cloud_composer", "Cloud Composer Workflow"),
-    "bigquerydatatransfer.googleapis.com/transferconfig": ("gcp_scheduled_bigquery", "Scheduled BigQuery"),
+    "bigquerydatatransfer.googleapis.com/transferconfig": (
+        "gcp_scheduled_bigquery",
+        "Scheduled BigQuery",
+    ),
 }
 
 
@@ -94,7 +100,9 @@ class UnifiedWorkloadOptimizationService:
         """Map (connection_id, workload_id) -> {capability: (request_id, status)}."""
         stmt = (
             select(AccessRequestModel, AccessRequestItemModel)
-            .join(AccessRequestItemModel, AccessRequestItemModel.request_id == AccessRequestModel.id)
+            .join(
+                AccessRequestItemModel, AccessRequestItemModel.request_id == AccessRequestModel.id
+            )
             .where(
                 AccessRequestModel.owner_key == owner_key,
                 AccessRequestModel.status.in_(ACTIVE_REQUEST_STATUSES),
@@ -131,8 +139,14 @@ class UnifiedWorkloadOptimizationService:
             for r in rows
         }
 
-    def _summarize_access_status(self, findings: list[PermissionFindingItem]) -> tuple[str, int, int]:
-        avail = sum(1 for f in findings if f.availability_status == PermissionAvailabilityStatus.ACCESS_GRANTED)
+    def _summarize_access_status(
+        self, findings: list[PermissionFindingItem]
+    ) -> tuple[str, int, int]:
+        avail = sum(
+            1
+            for f in findings
+            if f.availability_status == PermissionAvailabilityStatus.ACCESS_GRANTED
+        )
         restr = sum(
             1
             for f in findings
@@ -206,7 +220,7 @@ class UnifiedWorkloadOptimizationService:
                     DatabricksJobSnapshotModel.connection_id.in_(authorized_conn_ids)
                     if authorized_conn_ids
                     else False,
-                    (
+                    (  # type: ignore[arg-type]
                         DatabricksJobSnapshotModel.connection_id.in_(list(org_dbx_conns.keys()))
                         & DatabricksJobSnapshotModel.tenant_id.in_(list(allowed_dbx_tenants))
                     )
@@ -215,7 +229,9 @@ class UnifiedWorkloadOptimizationService:
                 )
             )
             if connection_id_filter:
-                dbx_stmt = dbx_stmt.where(DatabricksJobSnapshotModel.connection_id == connection_id_filter)
+                dbx_stmt = dbx_stmt.where(
+                    DatabricksJobSnapshotModel.connection_id == connection_id_filter
+                )
             dbx_jobs = (await db.execute(dbx_stmt)).scalars().all()
 
             for job in dbx_jobs:
@@ -224,7 +240,9 @@ class UnifiedWorkloadOptimizationService:
                 cloud_hint = (
                     conn.provider
                     if conn
-                    else str(org_conn.cloud.value if hasattr(org_conn.cloud, "value") else org_conn.cloud)
+                    else str(
+                        org_conn.cloud.value if hasattr(org_conn.cloud, "value") else org_conn.cloud
+                    )
                     if org_conn
                     else job.cloud
                 )
@@ -239,73 +257,99 @@ class UnifiedWorkloadOptimizationService:
                     continue
 
                 tasks = (
-                    await db.execute(
-                        select(DatabricksJobTaskModel).where(
-                            DatabricksJobTaskModel.connection_id == job.connection_id,
-                            DatabricksJobTaskModel.job_id == job.job_id,
+                    (
+                        await db.execute(
+                            select(DatabricksJobTaskModel).where(
+                                DatabricksJobTaskModel.connection_id == job.connection_id,
+                                DatabricksJobTaskModel.job_id == job.job_id,
+                            )
                         )
                     )
-                ).scalars().all()
+                    .scalars()
+                    .all()
+                )
 
                 sources = (
-                    await db.execute(
-                        select(DatabricksSourceRecordModel).where(
-                            DatabricksSourceRecordModel.connection_id == job.connection_id,
-                            DatabricksSourceRecordModel.job_id == job.job_id,
-                            DatabricksSourceRecordModel.is_standalone_sample.is_(False),
+                    (
+                        await db.execute(
+                            select(DatabricksSourceRecordModel).where(
+                                DatabricksSourceRecordModel.connection_id == job.connection_id,
+                                DatabricksSourceRecordModel.job_id == job.job_id,
+                                DatabricksSourceRecordModel.is_standalone_sample.is_(False),
+                            )
                         )
                     )
-                ).scalars().all()
+                    .scalars()
+                    .all()
+                )
 
                 runs = (
-                    await db.execute(
-                        select(DatabricksJobRunModel)
-                        .where(
-                            DatabricksJobRunModel.connection_id == job.connection_id,
-                            DatabricksJobRunModel.job_id == job.job_id,
+                    (
+                        await db.execute(
+                            select(DatabricksJobRunModel)
+                            .where(
+                                DatabricksJobRunModel.connection_id == job.connection_id,
+                                DatabricksJobRunModel.job_id == job.job_id,
+                            )
+                            .order_by(DatabricksJobRunModel.start_time.desc())
+                            .limit(5)
                         )
-                        .order_by(DatabricksJobRunModel.start_time.desc())
-                        .limit(5)
                     )
-                ).scalars().all()
+                    .scalars()
+                    .all()
+                )
 
                 cost_row = (
-                    await db.execute(
-                        select(DatabricksCostAttributionModel).where(
-                            DatabricksCostAttributionModel.connection_id == job.connection_id,
-                            DatabricksCostAttributionModel.job_id == job.job_id,
+                    (
+                        await db.execute(
+                            select(DatabricksCostAttributionModel).where(
+                                DatabricksCostAttributionModel.connection_id == job.connection_id,
+                                DatabricksCostAttributionModel.job_id == job.job_id,
+                            )
                         )
                     )
-                ).scalars().first()
+                    .scalars()
+                    .first()
+                )
 
                 comp_row = (
-                    await db.execute(
-                        select(DatabricksComplexityAssessmentModel).where(
-                            DatabricksComplexityAssessmentModel.connection_id == job.connection_id,
-                            DatabricksComplexityAssessmentModel.job_id == job.job_id,
+                    (
+                        await db.execute(
+                            select(DatabricksComplexityAssessmentModel).where(
+                                DatabricksComplexityAssessmentModel.connection_id
+                                == job.connection_id,
+                                DatabricksComplexityAssessmentModel.job_id == job.job_id,
+                            )
                         )
                     )
-                ).scalars().first()
+                    .scalars()
+                    .first()
+                )
 
                 recs = (
-                    await db.execute(
-                        select(DatabricksOptimizationRecommendationModel).where(
-                            DatabricksOptimizationRecommendationModel.connection_id == job.connection_id,
-                            DatabricksOptimizationRecommendationModel.job_id == job.job_id,
+                    (
+                        await db.execute(
+                            select(DatabricksOptimizationRecommendationModel).where(
+                                DatabricksOptimizationRecommendationModel.connection_id
+                                == job.connection_id,
+                                DatabricksOptimizationRecommendationModel.job_id == job.job_id,
+                            )
                         )
                     )
-                ).scalars().all()
+                    .scalars()
+                    .all()
+                )
 
                 org_label = (
-                    getattr(org_conn, "display_name", None)
-                    or getattr(org_conn, "workspace_name", None)
-                    or job.connection_id
-                ) if org_conn else job.connection_id
-                identity_req = (
-                    f"Connection:{conn.name}"
-                    if conn
-                    else f"Connection:{org_label}"
+                    (
+                        getattr(org_conn, "display_name", None)
+                        or getattr(org_conn, "workspace_name", None)
+                        or job.connection_id
+                    )
+                    if org_conn
+                    else job.connection_id
                 )
+                identity_req = f"Connection:{conn.name}" if conn else f"Connection:{org_label}"
                 findings = self.permission_service.evaluate_databricks_job_permissions(
                     job_id=job.job_id,
                     job_name=job.job_name,
@@ -335,11 +379,16 @@ class UnifiedWorkloadOptimizationService:
                     creator_user_name=job.creator_user_name,
                     run_as_user_name=(job.tags or {}).get("run_as"),
                     owner_tag=(job.tags or {}).get("owner") or (job.tags or {}).get("Owner"),
-                    owner_email_tag=(job.tags or {}).get("owner_email") or (job.tags or {}).get("OwnerEmail"),
+                    owner_email_tag=(job.tags or {}).get("owner_email")
+                    or (job.tags or {}).get("OwnerEmail"),
                     persisted_mapping=owner_maps.get((job.connection_id, job.job_id)),
                 )
                 acc_status, avail_cnt, restr_cnt = self._summarize_access_status(findings)
-                durations = [r.run_duration_seconds for r in runs if r.run_duration_seconds and r.run_duration_seconds > 0]
+                durations = [
+                    r.run_duration_seconds
+                    for r in runs
+                    if r.run_duration_seconds and r.run_duration_seconds > 0
+                ]
                 avg_dur = round(sum(durations) / len(durations), 1) if durations else None
 
                 workloads.append(
@@ -351,38 +400,57 @@ class UnifiedWorkloadOptimizationService:
                         account_or_subscription_id=conn.scope_id if conn else job.workspace_id,
                         region=None,
                         workspace_id=job.workspace_id,
-                        workspace_name=conn.name if conn else org_label if org_conn else job.workspace_id,
+                        workspace_name=conn.name
+                        if conn
+                        else org_label
+                        if org_conn
+                        else job.workspace_id,
                         workload_id=job.job_id,
                         workload_name=job.job_name,
                         workload_type="databricks_job",
                         owner_summary=owner_res,
-                        execution_status=runs[0].result_state or runs[0].life_cycle_state or "Observed"
+                        execution_status=runs[0].result_state
+                        or runs[0].life_cycle_state  # type: ignore[attr-defined]
+                        or "Observed"
                         if runs
                         else "No visible runs",
                         avg_duration_seconds=avg_dur,
-                        complexity=comp_row.complexity_level if comp_row else "insufficient_evidence",
+                        complexity=comp_row.complexity_level
+                        if comp_row
+                        else "insufficient_evidence",
                         optimization_opportunity_count=len(recs),
                         access_status_summary=acc_status,
                         restricted_capabilities_count=restr_cnt,
                         available_capabilities_count=avail_cnt,
-                        active_request_count=len(active_reqs.get((job.connection_id, job.job_id), {})),
+                        active_request_count=len(
+                            active_reqs.get((job.connection_id, job.job_id), {})
+                        ),
                         source_availability=(
-                            next((f.availability_status.value for f in findings if f.capability == "source_code"), "NOT_YET_VERIFIED")
+                            next(
+                                (
+                                    f.availability_status.value
+                                    for f in findings
+                                    if f.capability == "source_code"
+                                ),
+                                "NOT_YET_VERIFIED",
+                            )
                         ),
                         permission_availability=acc_status,
                         cost_attribution=WorkloadCostAttributionSummary(
-                            observed_cost_usd=float(cost_row.observed_cost_usd)
-                            if cost_row and cost_row.observed_cost_usd is not None
+                            observed_cost_usd=float(cost_row.observed_cost_usd)  # type: ignore[attr-defined]
+                            if cost_row and cost_row.observed_cost_usd is not None  # type: ignore[attr-defined]
                             else None,
-                            catalog_estimated_cost_usd=float(cost_row.estimated_cost_usd)
-                            if cost_row and cost_row.estimated_cost_usd is not None
+                            catalog_estimated_cost_usd=float(cost_row.estimated_cost_usd)  # type: ignore[attr-defined]
+                            if cost_row and cost_row.estimated_cost_usd is not None  # type: ignore[attr-defined]
                             else None,
                             projected_savings_usd=None,
                             realized_savings_usd=None,
-                            availability_status=cost_row.cost_status if cost_row else "PERMISSION_REQUIRED",
+                            availability_status=cost_row.cost_status
+                            if cost_row
+                            else "PERMISSION_REQUIRED",
                             explanation=(
                                 "Observed DBU cost from system.billing."
-                                if cost_row and cost_row.observed_cost_usd is not None
+                                if cost_row and cost_row.observed_cost_usd is not None  # type: ignore[attr-defined]
                                 else "Unity Catalog system table permissions required for observed cost."
                             ),
                         ),
@@ -401,15 +469,18 @@ class UnifiedWorkloadOptimizationService:
 
         # 2. Azure, AWS, and GCP workloads discovered in ingestion_resource_records
         if authorized_conn_ids:
-            resource_rows = []
+            resource_rows: list[Any] = []
             try:
                 async with db.begin_nested():
                     res_stmt = (
                         select(IngestionResourceRecordModel, IngestionRunModel)
-                        .join(IngestionRunModel, IngestionRunModel.run_id == IngestionResourceRecordModel.run_id)
+                        .join(
+                            IngestionRunModel,
+                            IngestionRunModel.run_id == IngestionResourceRecordModel.run_id,
+                        )
                         .where(IngestionRunModel.connection_id.in_(authorized_conn_ids))
                     )
-                    resource_rows = (await db.execute(res_stmt)).all()
+                    resource_rows = (await db.execute(res_stmt)).all()  # type: ignore[assignment]
             except Exception:
                 resource_rows = []
             seen_keys: set[str] = set()
@@ -618,13 +689,18 @@ class UnifiedWorkloadOptimizationService:
         recs: list[WorkloadRecommendationItem] = []
         if "databricks" in match.provider:
             db_recs = (
-                await db.execute(
-                    select(DatabricksOptimizationRecommendationModel).where(
-                        DatabricksOptimizationRecommendationModel.connection_id == match.connection_id,
-                        DatabricksOptimizationRecommendationModel.job_id == match.workload_id,
+                (
+                    await db.execute(
+                        select(DatabricksOptimizationRecommendationModel).where(
+                            DatabricksOptimizationRecommendationModel.connection_id
+                            == match.connection_id,
+                            DatabricksOptimizationRecommendationModel.job_id == match.workload_id,
+                        )
                     )
                 )
-            ).scalars().all()
+                .scalars()
+                .all()
+            )
             for r in db_recs:
                 recs.append(
                     WorkloadRecommendationItem(
@@ -632,7 +708,11 @@ class UnifiedWorkloadOptimizationService:
                         category=r.category,
                         title=r.title,
                         priority=r.priority,
-                        confidence="high" if r.confidence_score >= 0.8 else "medium" if r.confidence_score >= 0.5 else "low",
+                        confidence="high"
+                        if r.confidence_score >= 0.8
+                        else "medium"
+                        if r.confidence_score >= 0.5
+                        else "low",
                         summary=f"{r.problem_statement} Proposed: {r.proposed_change}",
                         evidence=r.evidence_summary,
                         implementation_guidance="; ".join(r.implementation_steps_json or [])
@@ -656,9 +736,15 @@ class UnifiedWorkloadOptimizationService:
 
         return NormalizedWorkloadDetail(
             summary=match,
-            execution_configuration={"workload_type": match.workload_type, "workspace": match.workspace_name},
+            execution_configuration={
+                "workload_type": match.workload_type,
+                "workspace": match.workspace_name,
+            },
             task_dependencies=[],
-            execution_history={"status": match.execution_status, "avg_duration_seconds": match.avg_duration_seconds},
+            execution_history={
+                "status": match.execution_status,
+                "avg_duration_seconds": match.avg_duration_seconds,
+            },
             compute_configuration={"region": match.region},
             resource_utilization={},
             permission_findings=all_findings,
@@ -695,29 +781,43 @@ class UnifiedWorkloadOptimizationService:
 
         if "databricks" in match.provider:
             tasks = (
-                await db.execute(
-                    select(DatabricksJobTaskModel).where(
-                        DatabricksJobTaskModel.connection_id == match.connection_id,
-                        DatabricksJobTaskModel.job_id == match.workload_id,
+                (
+                    await db.execute(
+                        select(DatabricksJobTaskModel).where(
+                            DatabricksJobTaskModel.connection_id == match.connection_id,
+                            DatabricksJobTaskModel.job_id == match.workload_id,
+                        )
                     )
                 )
-            ).scalars().all()
+                .scalars()
+                .all()
+            )
             sources = (
-                await db.execute(
-                    select(DatabricksSourceRecordModel).where(
-                        DatabricksSourceRecordModel.connection_id == match.connection_id,
-                        DatabricksSourceRecordModel.job_id == match.workload_id,
+                (
+                    await db.execute(
+                        select(DatabricksSourceRecordModel).where(
+                            DatabricksSourceRecordModel.connection_id == match.connection_id,
+                            DatabricksSourceRecordModel.job_id == match.workload_id,
+                        )
                     )
                 )
-            ).scalars().all()
+                .scalars()
+                .all()
+            )
             runs = (
-                await db.execute(
-                    select(DatabricksJobRunModel).where(
-                        DatabricksJobRunModel.connection_id == match.connection_id,
-                        DatabricksJobRunModel.job_id == match.workload_id,
-                    ).limit(5)
+                (
+                    await db.execute(
+                        select(DatabricksJobRunModel)
+                        .where(
+                            DatabricksJobRunModel.connection_id == match.connection_id,
+                            DatabricksJobRunModel.job_id == match.workload_id,
+                        )
+                        .limit(5)
+                    )
                 )
-            ).scalars().all()
+                .scalars()
+                .all()
+            )
             findings = self.permission_service.evaluate_databricks_job_permissions(
                 job_id=match.workload_id,
                 job_name=match.workload_name,
@@ -754,7 +854,11 @@ class UnifiedWorkloadOptimizationService:
                 active_requests_by_cap=req_map,
             )
 
-        avail = [f for f in findings if f.availability_status == PermissionAvailabilityStatus.ACCESS_GRANTED]
+        avail = [
+            f
+            for f in findings
+            if f.availability_status == PermissionAvailabilityStatus.ACCESS_GRANTED
+        ]
         restr = [
             f
             for f in findings
@@ -765,7 +869,9 @@ class UnifiedWorkloadOptimizationService:
             )
         ]
         unsup = [
-            f for f in findings if f.availability_status == PermissionAvailabilityStatus.SOURCE_TYPE_UNSUPPORTED
+            f
+            for f in findings
+            if f.availability_status == PermissionAvailabilityStatus.SOURCE_TYPE_UNSUPPORTED
         ]
         unavail = [f for f in findings if f not in avail and f not in restr and f not in unsup]
 
@@ -792,4 +898,3 @@ class UnifiedWorkloadOptimizationService:
             overall_status=match.access_status_summary,
             user_summary_message=summary_msg,
         )
-

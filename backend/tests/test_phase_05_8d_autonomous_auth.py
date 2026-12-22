@@ -127,6 +127,7 @@ def test_aws_autonomous_assumerole_renewal_external_id_and_cli_block() -> None:
         sess = MagicMock()
         sts = MagicMock()
         if "aws_access_key_id" not in kwargs:
+
             def _assume(**_p: object) -> dict[str, object]:
                 assume_calls["count"] += 1
                 return {
@@ -139,6 +140,7 @@ def test_aws_autonomous_assumerole_renewal_external_id_and_cli_block() -> None:
                         + timedelta(seconds=60 if assume_calls["count"] == 1 else 3600),
                     }
                 }
+
             sts.assume_role.side_effect = _assume
         sts.get_caller_identity.return_value = {
             "Account": "123456789012",

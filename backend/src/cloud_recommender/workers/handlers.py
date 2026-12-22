@@ -72,7 +72,7 @@ def resolve_provider_mode(environ: dict[str, str] | None = None) -> str:
     env = os.environ if environ is None else environ
     if env.get("APP_ENV", "").strip().lower() == "production":
         return PROVIDER_MODE_DATABRICKS
-    return PROVIDER_MODE_FAKE if fake_provider_enabled(env) else PROVIDER_MODE_DATABRICKS
+    return PROVIDER_MODE_FAKE if fake_provider_enabled(env) else PROVIDER_MODE_DATABRICKS  # type: ignore[arg-type]
 
 
 def _parse_streams(raw: Any) -> list[StreamType]:
@@ -111,13 +111,17 @@ async def list_tenant_connections(
     """Enabled Databricks connections of ONE tenant (RLS-scoped) with the streams to schedule."""
     await set_tenant_context(session, tenant_id)
     rows = (
-        await session.execute(
-            select(CloudConnectionModel).where(
-                CloudConnectionModel.owner_tid == tenant_id,
-                CloudConnectionModel.provider == "databricks",
+        (
+            await session.execute(
+                select(CloudConnectionModel).where(
+                    CloudConnectionModel.owner_tid == tenant_id,
+                    CloudConnectionModel.provider == "databricks",
+                )
             )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     out: list[SchedulableConnection] = []
     for row in rows:
         if getattr(row, "disabled_at", None) is not None or str(row.status).lower() in (
@@ -248,7 +252,7 @@ def build_databricks_job_handler(
         try:
             stream = StreamType(claimed.stream)
         except ValueError:
-            stream = None  # type: ignore[assignment]
+            stream = None
         if stream not in REAL_FETCHABLE_STREAMS:
             return await queue_service.fail_job(
                 session,
@@ -315,6 +319,6 @@ def build_job_handler(provider_mode: str, queue_service: IngestionQueueService) 
     if provider_mode == PROVIDER_MODE_FAKE:
         from cloud_recommender.services.testing.fake_provider import build_fake_provider_handler
 
-        return build_fake_provider_handler(queue_service)
+        return build_fake_provider_handler(queue_service)  # type: ignore[no-any-return]
     adapter = DatabricksIngestionAdapter(queue_service=queue_service)
     return build_databricks_job_handler(queue_service, adapter)

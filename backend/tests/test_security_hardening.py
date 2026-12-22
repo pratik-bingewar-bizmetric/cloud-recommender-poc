@@ -267,7 +267,9 @@ async def test_dev_identity_unavailable_if_runtime_becomes_hosted(
     with pytest.raises(HTTPException) as excinfo:
         from types import SimpleNamespace
 
-        await get_current_user(SimpleNamespace(cookies={}), None, settings, EntraTokenValidator(settings=settings))  # type: ignore[arg-type]
+        await get_current_user(
+            SimpleNamespace(cookies={}), None, settings, EntraTokenValidator(settings=settings)
+        )  # type: ignore[arg-type]
     assert excinfo.value.status_code == 401
 
 
@@ -286,7 +288,9 @@ async def test_dev_identity_unreachable_in_production_even_if_settings_bypassed(
     with pytest.raises(HTTPException) as excinfo:
         from types import SimpleNamespace
 
-        await get_current_user(SimpleNamespace(cookies={}), None, settings, EntraTokenValidator(settings=settings))  # type: ignore[arg-type]
+        await get_current_user(
+            SimpleNamespace(cookies={}), None, settings, EntraTokenValidator(settings=settings)
+        )  # type: ignore[arg-type]
     assert excinfo.value.status_code == 401
 
 
@@ -838,7 +842,9 @@ async def test_dev_identity_has_no_roles_by_default(monkeypatch: pytest.MonkeyPa
     )
     from types import SimpleNamespace
 
-    user = await get_current_user(SimpleNamespace(cookies={}), None, settings, EntraTokenValidator(settings=settings))  # type: ignore[arg-type]
+    user = await get_current_user(
+        SimpleNamespace(cookies={}), None, settings, EntraTokenValidator(settings=settings)
+    )  # type: ignore[arg-type]
     assert user.roles == []
     assert user.is_development_identity
     assert not user.is_application_token

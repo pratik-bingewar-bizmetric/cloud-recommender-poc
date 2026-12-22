@@ -310,7 +310,9 @@ async def get_aws_account(
     user: CurrentUser,
     manager: Manager,
     service: Annotated[AwsConnectivityService, Depends(get_connectivity_service)],
-    connection_id: str | None = Query(default=None, description="Optional ID of configured AWS connection."),
+    connection_id: str | None = Query(
+        default=None, description="Optional ID of configured AWS connection."
+    ),
     account_id: str | None = Query(default=None, description="Optional AWS account ID."),
 ) -> AwsAccountIdentity:
     """Retrieve caller identity and account metadata using stored credentials."""
@@ -322,7 +324,9 @@ async def get_aws_account(
         user=user,
         auth_service=service.auth_service,
     )
-    default_region = (getattr(record, "credential_tenant_id", None) if record else None) or "eu-north-1"
+    default_region = (
+        getattr(record, "credential_tenant_id", None) if record else None
+    ) or "eu-north-1"
     scope_id = (getattr(record, "scope_id", None) if record else None) or creds.account_id
     async with httpx.AsyncClient(
         transport=service.transport, timeout=service.timeout_seconds
@@ -351,7 +355,9 @@ async def get_aws_regions(
     user: CurrentUser,
     manager: Manager,
     service: Annotated[AwsConnectivityService, Depends(get_connectivity_service)],
-    connection_id: str | None = Query(default=None, description="Optional ID of configured AWS connection."),
+    connection_id: str | None = Query(
+        default=None, description="Optional ID of configured AWS connection."
+    ),
     account_id: str | None = Query(default=None, description="Optional AWS account ID."),
 ) -> list[AwsRegionInfo]:
     """Retrieve list of enabled and available AWS regions."""
@@ -363,7 +369,9 @@ async def get_aws_regions(
         user=user,
         auth_service=service.auth_service,
     )
-    default_region = (getattr(record, "credential_tenant_id", None) if record else None) or "eu-north-1"
+    default_region = (
+        getattr(record, "credential_tenant_id", None) if record else None
+    ) or "eu-north-1"
     async with httpx.AsyncClient(
         transport=service.transport, timeout=service.timeout_seconds
     ) as client:
@@ -381,7 +389,9 @@ async def get_aws_resources(
     user: CurrentUser,
     manager: Manager,
     service: Annotated[AwsConnectivityService, Depends(get_connectivity_service)],
-    connection_id: str | None = Query(default=None, description="Optional ID of configured AWS connection."),
+    connection_id: str | None = Query(
+        default=None, description="Optional ID of configured AWS connection."
+    ),
     account_id: str | None = Query(default=None, description="Optional AWS account ID."),
     region: str | None = Query(default=None, description="Optional region filter."),
 ) -> AwsDiscoveryResponse:
@@ -395,7 +405,9 @@ async def get_aws_resources(
         auth_service=service.auth_service,
     )
     target_account = (getattr(record, "scope_id", None) if record else None) or creds.account_id
-    default_region = (getattr(record, "credential_tenant_id", None) if record else None) or "eu-north-1"
+    default_region = (
+        getattr(record, "credential_tenant_id", None) if record else None
+    ) or "eu-north-1"
     custom_regions = [region] if region else None
     return await service.discover_resources(
         account_id=target_account,
@@ -415,7 +427,9 @@ async def get_aws_services_status(
     user: CurrentUser,
     manager: Manager,
     service: Annotated[AwsConnectivityService, Depends(get_connectivity_service)],
-    connection_id: str | None = Query(default=None, description="Optional ID of configured AWS connection."),
+    connection_id: str | None = Query(
+        default=None, description="Optional ID of configured AWS connection."
+    ),
     account_id: str | None = Query(default=None, description="Optional AWS account ID."),
 ) -> list[AwsServiceStatus]:
     """Probe all core AWS services and return independent status results."""
@@ -429,7 +443,9 @@ async def get_aws_services_status(
     )
     cfg = (getattr(record, "integration_config", None) or {}) if record else {}
     target_account = (getattr(record, "scope_id", None) if record else None) or creds.account_id
-    default_region = (getattr(record, "credential_tenant_id", None) if record else None) or "eu-north-1"
+    default_region = (
+        getattr(record, "credential_tenant_id", None) if record else None
+    ) or "eu-north-1"
     raw_method = (getattr(record, "auth_method", None) if record else None) or creds.auth_method
     effective_method = (
         "access_keys"
@@ -459,7 +475,9 @@ async def get_aws_findings(
     user: CurrentUser,
     manager: Manager,
     service: Annotated[AwsConnectivityService, Depends(get_connectivity_service)],
-    connection_id: str | None = Query(default=None, description="Optional ID of configured AWS connection."),
+    connection_id: str | None = Query(
+        default=None, description="Optional ID of configured AWS connection."
+    ),
     account_id: str | None = Query(default=None, description="Optional AWS account ID."),
 ) -> list[AwsFindingItem]:
     """Return all detected architectural and FinOps findings."""
@@ -663,7 +681,9 @@ async def get_aws_metrics_summary(
         user=user,
         auth_service=conn_service.auth_service,
     )
-    target_region = (getattr(record, "credential_tenant_id", None) if record else None) or "eu-north-1"
+    target_region = (
+        getattr(record, "credential_tenant_id", None) if record else None
+    ) or "eu-north-1"
     summary = AwsResourceUtilizationSummary(
         account_id=creds.account_id,
         region=target_region,
@@ -1036,7 +1056,9 @@ async def get_aws_network_intelligence(
     obs: Annotated[AwsObservabilityService, Depends(get_observability_service)],
     auth_service: Annotated[Any, Depends(get_connectivity_service)],
     connection_id: str = Query(..., description="Authorized AWS connection ID."),
-    regions: str | None = Query(default=None, description="Comma-separated AWS regions (e.g. us-east-1,eu-north-1)."),
+    regions: str | None = Query(
+        default=None, description="Comma-separated AWS regions (e.g. us-east-1,eu-north-1)."
+    ),
     days: int = Query(default=7, ge=1, le=30),
     refresh: bool = Query(default=False, description="Explicitly refresh live AWS metrics."),
 ) -> AwsNetworkIntelligenceResponse:
@@ -1051,7 +1073,7 @@ async def get_aws_network_intelligence(
     reg_list = [r.strip() for r in regions.split(",") if r.strip()] if regions else None
     return await obs.get_network_intelligence(
         db,
-        creds,
+        creds,  # type: ignore[arg-type]
         owner_key=owner_key_for(user),
         tenant_id=user.tid or "default",
         connection_id=connection_id,
@@ -1188,8 +1210,12 @@ async def get_aws_database_intelligence(
     auth_service: Annotated[Any, Depends(get_connectivity_service)],
     connection_id: str = Query(..., description="Authorized AWS connection ID."),
     regions: str | None = Query(default=None, description="Comma-separated AWS regions."),
-    refresh: bool = Query(default=False, description="Explicitly refresh live AWS database inventory."),
-    include_metrics: bool = Query(default=False, description="Approved CloudWatch metric datapoint retrieval."),
+    refresh: bool = Query(
+        default=False, description="Explicitly refresh live AWS database inventory."
+    ),
+    include_metrics: bool = Query(
+        default=False, description="Approved CloudWatch metric datapoint retrieval."
+    ),
 ) -> AwsDatabaseIntelligenceResponse:
     record = await manager.get_owned_aws_record(owner_key_for(user), connection_id)
     creds: AwsCredentials | None = None
@@ -1282,9 +1308,18 @@ async def get_aws_ai_token_economics(
     auth_service: Annotated[Any, Depends(get_connectivity_service)],
     connection_id: str = Query(..., description="Authorized AWS connection ID."),
     regions: str | None = Query(default=None, description="Comma-separated AWS regions."),
-    date_range: str = Query(default="auto", description="auto (latest available billing period), 24h, 7d, 30d, 90d, current_month, previous_month, custom"),
-    start_date: str | None = Query(default=None, description="Optional ISO start date (YYYY-MM-DD) for custom historical range."),
-    end_date: str | None = Query(default=None, description="Optional ISO end date exclusive (YYYY-MM-DD) for custom historical range."),
+    date_range: str = Query(
+        default="auto",
+        description="auto (latest available billing period), 24h, 7d, 30d, 90d, current_month, previous_month, custom",
+    ),
+    start_date: str | None = Query(
+        default=None,
+        description="Optional ISO start date (YYYY-MM-DD) for custom historical range.",
+    ),
+    end_date: str | None = Query(
+        default=None,
+        description="Optional ISO end date exclusive (YYYY-MM-DD) for custom historical range.",
+    ),
     refresh: bool = Query(default=False, description="Explicitly refresh live AWS AI telemetry."),
 ) -> AwsAiTokenEconomicsResponse:
     record = await manager.get_owned_aws_record(owner_key_for(user), connection_id)
@@ -1311,7 +1346,9 @@ async def get_aws_ai_token_economics(
             refresh=refresh,
         )
     except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
+        ) from exc
 
 
 @router.post(
@@ -1371,7 +1408,11 @@ async def recover_aws_ai_billing(
         )
     record, sec_dict = await manager.decrypt_aws_secret(owner_key_for(user), req.connection_id)
     creds = await build_aws_credentials_from_record(record, sec_dict, auth_service.auth_service)
-    logger.info("aws_ai_billing_recovery_requested", connection_id=req.connection_id, max_requests=req.max_requests)
+    logger.info(
+        "aws_ai_billing_recovery_requested",
+        connection_id=req.connection_id,
+        max_requests=req.max_requests,
+    )
     return await token_svc.recover_historical_ai_billing(
         db,
         creds,
@@ -1419,7 +1460,9 @@ async def get_aws_ai_what_if(
             target_model=target_model,
         )
     except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
+        ) from exc
 
 
 @router.get(
@@ -1440,10 +1483,14 @@ async def get_aws_ai_metrics_plan(
     await manager.get_owned_aws_record(owner_key_for(user), connection_id)
     try:
         plan = token_svc.plan_metric_retrieval(
-            [x.strip() for x in regions.split(",") if x.strip()] if regions else None, start_date, end_date
+            [x.strip() for x in regions.split(",") if x.strip()] if regions else None,
+            start_date,
+            end_date,
         )
     except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
+        ) from exc
     return AwsMetricRetrievalPlanOut(
         plan_id=plan.plan_id,
         regions=list(plan.regions),
@@ -1493,7 +1540,9 @@ async def retrieve_aws_ai_metrics(
             approved=req.approved,
         )
     except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
+        ) from exc
 
 
 def get_ai_recommendation_service() -> AwsAiRecommendationService:
@@ -1527,7 +1576,9 @@ async def get_aws_ai_recommendations(
             end=end_date,
         )
     except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
+        ) from exc
 
 
 @router.post(
@@ -1563,17 +1614,22 @@ async def generate_aws_ai_recommendations(
             single_attempt=req.single_attempt,
         )
     except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
+        ) from exc
     except RuntimeError as exc:
         raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc)) from exc
     except (GroqDisabledError, GroqNotConfiguredError, GroqModelUnsupportedError) as exc:
-        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)
+        ) from exc
     except GroqProviderError as exc:
         # Sanitized: provider text never includes the key; deterministic recommendations remain available.
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="Groq recommendation generation failed; deterministic recommendations remain available.",
         ) from exc
+
 
 # ==============================================================================
 # Phase D9.6.2D: AWS Compute, Storage, Lambda & Unified Governance
@@ -1619,4 +1675,3 @@ async def get_aws_compute_storage_intelligence(
         regions=reg_list,
         refresh=refresh,
     )
-

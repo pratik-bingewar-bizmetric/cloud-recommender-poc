@@ -22,10 +22,6 @@ from cloud_recommender.api.connection_deps import (
 )
 from cloud_recommender.core.auth import AuthenticatedUser, get_current_user, owner_key_for
 from cloud_recommender.core.config import Settings, get_settings
-from cloud_recommender.services.connections.authorization import (
-    ConnectionPermission,
-    resolve_authorized_connection,
-)
 from cloud_recommender.schemas.common import CloudProvider
 from cloud_recommender.schemas.connection_lifecycle import (
     ConnectionLifecycleActionResponse,
@@ -40,6 +36,10 @@ from cloud_recommender.schemas.connections import (
     ValidateConnectionRequest,
 )
 from cloud_recommender.services.azure_live.validation import is_guid
+from cloud_recommender.services.connections.authorization import (
+    ConnectionPermission,
+    resolve_authorized_connection,
+)
 from cloud_recommender.services.connections.connection_manager import ConnectionManager
 from cloud_recommender.services.connections.connection_service import ConnectionService
 from cloud_recommender.services.inventory.azure_inventory import AzureInventoryService
@@ -112,7 +112,9 @@ async def list_connections(
             },
         ) from exc
     owned_scopes = {(c.provider.value, c.scope_id.lower()) for c in owned}
-    filtered_org = [c for c in organization if (c.provider.value, c.scope_id.lower()) not in owned_scopes]
+    filtered_org = [
+        c for c in organization if (c.provider.value, c.scope_id.lower()) not in owned_scopes
+    ]
     return [*owned, *filtered_org]
 
 
@@ -150,19 +152,26 @@ async def validate_connection(
     service: ConnectionService = Depends(get_connection_service),
 ) -> ConnectionValidationResponse:
     """Validate an owned connection with its stored credential, explicit SP credentials, or an organization scope."""
-    if (
-        request.provider == CloudProvider.AZURE
-        and (
-            request.auth_method == "service_principal"
-            or request.azure_client_id
-            or request.azure_client_secret
-        )
+    if request.provider == CloudProvider.AZURE and (
+        request.auth_method == "service_principal"
+        or request.azure_client_id
+        or request.azure_client_secret
     ):
         from cloud_recommender.services.azure_live.validation import require_guid
 
-        t_id = require_guid(request.azure_tenant_id or "", "azure_tenant_id") if request.azure_tenant_id else None
-        c_id = require_guid(request.azure_client_id or "", "azure_client_id") if request.azure_client_id else None
-        c_sec = request.azure_client_secret.get_secret_value() if request.azure_client_secret else None
+        t_id = (
+            require_guid(request.azure_tenant_id or "", "azure_tenant_id")
+            if request.azure_tenant_id
+            else None
+        )
+        c_id = (
+            require_guid(request.azure_client_id or "", "azure_client_id")
+            if request.azure_client_id
+            else None
+        )
+        c_sec = (
+            request.azure_client_secret.get_secret_value() if request.azure_client_secret else None
+        )
         sub_id = require_guid(request.scope_id, "scope_id")
         if not (t_id and c_id and c_sec):
             raise HTTPException(
@@ -192,7 +201,7 @@ async def validate_connection(
             provider=CloudProvider.AZURE,
             scope_id=sub_id,
             scope_name=sub_id,
-            status=overall,
+            status=overall,  # type: ignore[arg-type]
             details="; ".join(
                 f"{i['integration']}: {i['state']}" for i in validation.get("integrations", [])
             ),
@@ -338,7 +347,10 @@ async def migrate_demo_records_ownership(
     if not any(r in RESTRICTED_ROLES for r in (user.roles or [])):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail={"error_code": "ADMIN_REQUIRED", "message": "Admin role required for ownership migration."},
+            detail={
+                "error_code": "ADMIN_REQUIRED",
+                "message": "Admin role required for ownership migration.",
+            },
         )
     target_owner = owner_key_for(user)
     async with get_session_factory()() as db:
@@ -437,13 +449,18 @@ async def test_aws_connection_c1(
                 "provider": "aws",
                 "error_code": code,
                 "message": str(exc),
-                "retryable": code in ("AWS_NETWORK_TIMEOUT", "AWS_TLS_ERROR", "SERVICE_UNAVAILABLE"),
+                "retryable": code
+                in ("AWS_NETWORK_TIMEOUT", "AWS_TLS_ERROR", "SERVICE_UNAVAILABLE"),
                 "correlation_id": cid,
             },
         ) from exc
 
     if not res.success:
-        sts_msg = (res.services[0].message if res.services else None) or res.error_summary or "AWS STS validation failed."
+        sts_msg = (
+            (res.services[0].message if res.services else None)
+            or res.error_summary
+            or "AWS STS validation failed."
+        )
         lower = sts_msg.lower()
         if "does not match" in lower:
             err_code = "AWS_ACCOUNT_MISMATCH"

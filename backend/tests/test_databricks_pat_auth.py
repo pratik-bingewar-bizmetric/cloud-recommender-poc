@@ -86,7 +86,10 @@ def test_pat_auth_fails_closed_when_token_missing() -> None:
 def test_cli_auth_backward_compatibility() -> None:
     svc = DatabricksAuthService(settings=_dev_settings())
     with (
-        patch("cloud_recommender.services.databricks.auth.find_databricks_cli_executable", return_value="databricks"),
+        patch(
+            "cloud_recommender.services.databricks.auth.find_databricks_cli_executable",
+            return_value="databricks",
+        ),
         patch("cloud_recommender.services.databricks.auth.Config") as mock_cfg,
         patch("cloud_recommender.services.databricks.auth.WorkspaceClient") as mock_wc,
     ):
@@ -132,7 +135,9 @@ async def test_encrypted_pat_storage_and_auth_method_switch(monkeypatch) -> None
         raw_entry = svc._resolve_raw_connection("databricks-finops-dev")
         assert raw_entry is not None
         assert "dapi_secret_pat_987654321" not in repr(raw_entry)
-        assert "dapi_secret_pat_987654321" not in repr(svc._pat_credentials["databricks-finops-dev"])
+        assert "dapi_secret_pat_987654321" not in repr(
+            svc._pat_credentials["databricks-finops-dev"]
+        )
 
         # Decrypt inside _resolve_auth_args
         auth_type, decrypted = svc._resolve_auth_args(raw_entry)

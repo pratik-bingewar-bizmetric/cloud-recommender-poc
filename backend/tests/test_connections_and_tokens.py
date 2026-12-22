@@ -6,7 +6,6 @@ from httpx import ASGITransport, AsyncClient
 
 from cloud_recommender.main import app
 
-
 _TOKEN_METRIC_NAMES = (
     "ProcessedPromptTokens",
     "GeneratedTokens",
@@ -29,7 +28,6 @@ class _DefinitionsResp:
 def _is_definitions(args: tuple[Any, ...], kwargs: dict[str, Any]) -> bool:
     url = str(args[0] if args else kwargs.get("url", ""))
     return url.endswith("/metricDefinitions")
-
 
 
 @pytest.mark.asyncio
@@ -306,7 +304,7 @@ async def test_token_economics_distinguishes_empty_datapoints_from_measured_zero
             pass
 
         async def get(self, *_args: Any, **_kwargs: Any) -> Any:
-            if _is_definitions(_args, _kwargs) and 'MockZeroResp' != 'Mock403Resp':
+            if _is_definitions(_args, _kwargs) and "MockZeroResp" != "Mock403Resp":
                 return _DefinitionsResp()
             return MockZeroResp()
 
@@ -596,7 +594,7 @@ async def test_token_economics_handles_partial_metrics_safely(
             pass
 
         async def get(self, *_args: Any, **_kwargs: Any) -> Any:
-            if _is_definitions(_args, _kwargs) and 'MockPartialResp' != 'Mock403Resp':
+            if _is_definitions(_args, _kwargs) and "MockPartialResp" != "Mock403Resp":
                 return _DefinitionsResp()
             return MockPartialResp()
 
@@ -698,7 +696,7 @@ async def test_token_economics_handles_http_errors_safely(
             pass
 
         async def get(self, *_args: Any, **_kwargs: Any) -> Any:
-            if _is_definitions(_args, _kwargs) and 'Mock403Resp' != 'Mock403Resp':
+            if _is_definitions(_args, _kwargs) and "Mock403Resp" != "Mock403Resp":
                 return _DefinitionsResp()
             return Mock403Resp()
 

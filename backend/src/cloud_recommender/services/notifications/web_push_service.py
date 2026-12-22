@@ -14,7 +14,7 @@ from zoneinfo import ZoneInfo
 
 import structlog
 from cryptography.fernet import Fernet
-from pywebpush import WebPushException, webpush
+from pywebpush import WebPushException, webpush  # type: ignore[import-untyped]
 from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -86,7 +86,9 @@ def validate_push_endpoint(endpoint: str) -> str:
     if parsed.scheme != "https" or not parsed.netloc or not parsed.hostname:
         raise PushEndpointValidationError("Push subscription endpoint must use HTTPS.")
     if parsed.username or parsed.password:
-        raise PushEndpointValidationError("Push subscription endpoint must not contain credentials.")
+        raise PushEndpointValidationError(
+            "Push subscription endpoint must not contain credentials."
+        )
 
     host = parsed.hostname.lower().rstrip(".")
     if host in ("localhost", "127.0.0.1", "::1") or host.endswith(".local"):
@@ -134,7 +136,11 @@ def sanitize_notification_text(text: str, max_len: int = 240) -> str:
 def _fernet_for_settings(settings: Settings) -> Fernet:
     """Derive symmetric Fernet key for encrypting subscription keys at rest."""
     material = (
-        (settings.web_push_vapid_private_key.get_secret_value() if settings.web_push_vapid_private_key else "")
+        (
+            settings.web_push_vapid_private_key.get_secret_value()
+            if settings.web_push_vapid_private_key
+            else ""
+        )
         or settings.finops_signing_secret
         or "cloud-recommender-local-push-key"
     )
@@ -277,12 +283,16 @@ class WebPushNotificationService:
         self, session: AsyncSession, *, owner_key: str
     ) -> list[PushSubscriptionItem]:
         rows = (
-            await session.execute(
-                select(NotificationDeviceSubscriptionModel)
-                .where(NotificationDeviceSubscriptionModel.owner_key == owner_key)
-                .order_by(NotificationDeviceSubscriptionModel.created_at.desc())
+            (
+                await session.execute(
+                    select(NotificationDeviceSubscriptionModel)
+                    .where(NotificationDeviceSubscriptionModel.owner_key == owner_key)
+                    .order_by(NotificationDeviceSubscriptionModel.created_at.desc())
+                )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         return [self._sub_to_item(r) for r in rows]
 
     async def delete_subscription(
@@ -299,7 +309,7 @@ class WebPushNotificationService:
             )
         )
         await session.flush()
-        return (res.rowcount or 0) > 0
+        return (res.rowcount or 0) > 0  # type: ignore[attr-defined]
 
     async def get_preferences(
         self, session: AsyncSession, *, tenant_id: str, user_id: str, owner_key: str
@@ -343,7 +353,9 @@ class WebPushNotificationService:
         owner_key: str,
         patch: UpdateNotificationPreferencesRequest,
     ) -> NotificationPreferencesSchema:
-        await self.get_preferences(session, tenant_id=tenant_id, user_id=user_id, owner_key=owner_key)
+        await self.get_preferences(
+            session, tenant_id=tenant_id, user_id=user_id, owner_key=owner_key
+        )
         row = (
             await session.execute(
                 select(NotificationPreferenceModel).where(
@@ -522,9 +534,7 @@ class WebPushNotificationService:
             message=f"Push service accepted notification for {accepted} device(s).",
         )
 
-    async def cancel_event(
-        self, session: AsyncSession, *, owner_key: str, event_id: str
-    ) -> bool:
+    async def cancel_event(self, session: AsyncSession, *, owner_key: str, event_id: str) -> bool:
         try:
             ev_uuid = uuid.UUID(event_id)
         except ValueError:
@@ -540,21 +550,25 @@ class WebPushNotificationService:
             .values(outbox_status="cancelled", cancelled_at=datetime.now(UTC))
         )
         await session.flush()
-        return (res.rowcount or 0) > 0
+        return (res.rowcount or 0) > 0  # type: ignore[attr-defined]
 
     async def deliver_event(
         self, session: AsyncSession, *, event: NotificationEventModel
     ) -> tuple[int, int, int]:
         """Deliver one outbox event to all active user subscriptions with bounded retries."""
         subs = (
-            await session.execute(
-                select(NotificationDeviceSubscriptionModel).where(
-                    NotificationDeviceSubscriptionModel.owner_key == event.owner_key,
-                    NotificationDeviceSubscriptionModel.enabled.is_(True),
-                    NotificationDeviceSubscriptionModel.revoked_at.is_(None),
+            (
+                await session.execute(
+                    select(NotificationDeviceSubscriptionModel).where(
+                        NotificationDeviceSubscriptionModel.owner_key == event.owner_key,
+                        NotificationDeviceSubscriptionModel.enabled.is_(True),
+                        NotificationDeviceSubscriptionModel.revoked_at.is_(None),
+                    )
                 )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
 
         if not subs:
             event.outbox_status = "no_subscriptions"
@@ -589,7 +603,9 @@ class WebPushNotificationService:
 
         for sub in subs:
             try:
-                keys = json.loads(fernet.decrypt(sub.encrypted_keys.encode("ascii")).decode("utf-8"))
+                keys = json.loads(
+                    fernet.decrypt(sub.encrypted_keys.encode("ascii")).decode("utf-8")
+                )
                 sub_info = {"endpoint": sub.endpoint, "keys": keys}
             except Exception:
                 sub.enabled = False
@@ -631,7 +647,11 @@ class WebPushNotificationService:
                         break
                     if last_code == 429 and exc.response is not None:
                         retry_after = exc.response.headers.get("Retry-After")
-                        delay = min(10.0, float(retry_after)) if retry_after and retry_after.isdigit() else 1.5
+                        delay = (
+                            min(10.0, float(retry_after))
+                            if retry_after and retry_after.isdigit()
+                            else 1.5
+                        )
                         if attempt < max_retries:
                             await asyncio.sleep(delay)
                             continue
@@ -650,7 +670,9 @@ class WebPushNotificationService:
                 NotificationDeliveryAttemptModel(
                     event_id=event.id,
                     subscription_id=sub.id,
-                    status="accepted" if sub_accepted else ("expired" if last_code in (404, 410) else "failed"),
+                    status="accepted"
+                    if sub_accepted
+                    else ("expired" if last_code in (404, 410) else "failed"),
                     push_status_code=last_code,
                     retry_count=attempts,
                     error_classification=None if sub_accepted else last_err,
@@ -702,17 +724,21 @@ class WebPushNotificationService:
 
         now = datetime.now(UTC)
         due = (
-            await session.execute(
-                select(NotificationEventModel)
-                .where(
-                    NotificationEventModel.outbox_status == "pending",
-                    NotificationEventModel.cancelled_at.is_(None),
-                    NotificationEventModel.deliver_after <= now,
+            (
+                await session.execute(
+                    select(NotificationEventModel)
+                    .where(
+                        NotificationEventModel.outbox_status == "pending",
+                        NotificationEventModel.cancelled_at.is_(None),
+                        NotificationEventModel.deliver_after <= now,
+                    )
+                    .order_by(NotificationEventModel.deliver_after.asc())
+                    .limit(limit)
                 )
-                .order_by(NotificationEventModel.deliver_after.asc())
-                .limit(limit)
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
 
         processed = 0
         for ev in due:
@@ -726,16 +752,20 @@ class WebPushNotificationService:
         self, session: AsyncSession, *, owner_key: str, limit: int = 50
     ) -> NotificationHistoryResponse:
         rows = (
-            await session.execute(
-                select(NotificationEventModel)
-                .where(
-                    NotificationEventModel.owner_key == owner_key,
-                    NotificationEventModel.cancelled_at.is_(None),
+            (
+                await session.execute(
+                    select(NotificationEventModel)
+                    .where(
+                        NotificationEventModel.owner_key == owner_key,
+                        NotificationEventModel.cancelled_at.is_(None),
+                    )
+                    .order_by(NotificationEventModel.event_timestamp.desc())
+                    .limit(limit)
                 )
-                .order_by(NotificationEventModel.event_timestamp.desc())
-                .limit(limit)
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         unread = (
             await session.execute(
                 select(func.count(NotificationEventModel.id)).where(
@@ -769,7 +799,9 @@ class WebPushNotificationService:
             ],
         )
 
-    async def mark_read(self, session: AsyncSession, *, owner_key: str, notification_id: str) -> bool:
+    async def mark_read(
+        self, session: AsyncSession, *, owner_key: str, notification_id: str
+    ) -> bool:
         try:
             ev_uuid = uuid.UUID(notification_id)
         except ValueError:
@@ -783,7 +815,7 @@ class WebPushNotificationService:
             .values(is_read=True)
         )
         await session.flush()
-        return (res.rowcount or 0) > 0
+        return (res.rowcount or 0) > 0  # type: ignore[attr-defined]
 
     async def mark_all_read(self, session: AsyncSession, *, owner_key: str) -> int:
         res = await session.execute(
@@ -795,7 +827,7 @@ class WebPushNotificationService:
             .values(is_read=True)
         )
         await session.flush()
-        return int(res.rowcount or 0)
+        return int(res.rowcount or 0)  # type: ignore[attr-defined]
 
     def _sub_to_item(self, row: NotificationDeviceSubscriptionModel) -> PushSubscriptionItem:
         return PushSubscriptionItem(

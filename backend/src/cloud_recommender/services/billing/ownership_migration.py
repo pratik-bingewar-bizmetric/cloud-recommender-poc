@@ -39,10 +39,7 @@ async def migrate_demo_ownership(
     ):
         try:
             res = await db.execute(
-                text(
-                    f"UPDATE {table} SET owner_key = :target "
-                    f"WHERE owner_key = :source"
-                ),
+                text(f"UPDATE {table} SET owner_key = :target WHERE owner_key = :source"),
                 {"target": target_owner_key, "source": source_owner_key},
             )
             updated_counts[table] = int(getattr(res, "rowcount", 0) or 0)

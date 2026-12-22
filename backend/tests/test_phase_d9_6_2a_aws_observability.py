@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from sqlalchemy.pool import NullPool
 
 from cloud_recommender.core.auth import AuthenticatedUser, get_current_user
-from cloud_recommender.core.config import Settings, get_settings
+from cloud_recommender.core.config import get_settings
 from cloud_recommender.db.models import (
     AwsCloudTrailEventModel,
     AwsObservabilityMetricPointModel,
@@ -153,7 +153,9 @@ def test_privatelink_and_gateway_endpoint_separation_and_recommendations() -> No
                     semantic_note="AWS PrivateLinkEndpoints reports BytesProcessed with raw Unit=Count (bytes semantics).",
                     collection_status="LIVE",
                     datapoints=[
-                        AwsMetricPointOut(timestamp=now, value=102400.0, unit="Count", statistic="Sum")
+                        AwsMetricPointOut(
+                            timestamp=now, value=102400.0, unit="Count", statistic="Sum"
+                        )
                     ],
                 )
             ],
@@ -197,7 +199,9 @@ def test_privatelink_and_gateway_endpoint_separation_and_recommendations() -> No
 
 def test_vpc_flow_log_parsing_and_log_redaction() -> None:
     nodata_line = "2 435305479688 eni-0123456789abcdef0 - - - - - - - 1700000000 1700000060 NODATA"
-    skipdata_line = "2 435305479688 eni-0123456789abcdef0 - - - - - - - 1700000000 1700000060 SKIPDATA"
+    skipdata_line = (
+        "2 435305479688 eni-0123456789abcdef0 - - - - - - - 1700000000 1700000060 SKIPDATA"
+    )
     ok_line = "2 435305479688 eni-0123456789abcdef0 10.0.1.5 52.94.236.248 443 51234 6 10 840 1700000000 1700000060 ACCEPT OK"
 
     assert parse_vpc_flow_log_line(nodata_line)["status"] == "NODATA"
@@ -217,19 +221,29 @@ def test_vpc_flow_log_parsing_and_log_redaction() -> None:
 
 def test_bedrock_operational_extraction_ignores_validation_and_never_stores_prompts() -> None:
     svc = AwsObservabilityService(get_settings())
-    validation_event = json.dumps({
-        "schemaType": "ModelInvocationLogTest",
-        "eventType": "LoggingValidation",
-        "modelId": "anthropic.claude-3-sonnet",
-    })
-    assert svc._extract_bedrock_operational_fields(validation_event, 1733220000000, "us-east-1") is None
+    validation_event = json.dumps(
+        {
+            "schemaType": "ModelInvocationLogTest",
+            "eventType": "LoggingValidation",
+            "modelId": "anthropic.claude-3-sonnet",
+        }
+    )
+    assert (
+        svc._extract_bedrock_operational_fields(validation_event, 1733220000000, "us-east-1")
+        is None
+    )
 
-    genuine_event = json.dumps({
-        "modelId": "anthropic.claude-3-haiku-20240307-v1:0",
-        "input": {"inputTokenCount": 420, "inputBodyJson": {"prompt": "SENSITIVE PROMPT"}},
-        "output": {"outputTokenCount": 128, "outputBodyJson": {"completion": "SENSITIVE OUTPUT"}},
-        "invocationLatency": 815,
-    })
+    genuine_event = json.dumps(
+        {
+            "modelId": "anthropic.claude-3-haiku-20240307-v1:0",
+            "input": {"inputTokenCount": 420, "inputBodyJson": {"prompt": "SENSITIVE PROMPT"}},
+            "output": {
+                "outputTokenCount": 128,
+                "outputBodyJson": {"completion": "SENSITIVE OUTPUT"},
+            },
+            "invocationLatency": 815,
+        }
+    )
     item = svc._extract_bedrock_operational_fields(genuine_event, 1733220000000, "us-east-1")
     assert item is not None
     assert item.model_id == "anthropic.claude-3-haiku-20240307-v1:0"
@@ -351,14 +365,14 @@ async def test_observability_persistence_dedup_and_tenant_isolation(
         await db_session.commit()
 
         metric_count = await db_session.scalar(
-            select(func.count()).select_from(AwsObservabilityMetricPointModel).where(
-                AwsObservabilityMetricPointModel.connection_id == str(conn_a_id)
-            )
+            select(func.count())
+            .select_from(AwsObservabilityMetricPointModel)
+            .where(AwsObservabilityMetricPointModel.connection_id == str(conn_a_id))
         )
         ct_count = await db_session.scalar(
-            select(func.count()).select_from(AwsCloudTrailEventModel).where(
-                AwsCloudTrailEventModel.connection_id == str(conn_a_id)
-            )
+            select(func.count())
+            .select_from(AwsCloudTrailEventModel)
+            .where(AwsCloudTrailEventModel.connection_id == str(conn_a_id))
         )
         assert metric_count == 1
         assert ct_count == 1
@@ -424,8 +438,6 @@ async def test_observability_persistence_dedup_and_tenant_isolation(
             )
         )
         await db_session.execute(
-            delete(CloudConnectionModel).where(
-                CloudConnectionModel.id.in_([conn_a_id, conn_b_id])
-            )
+            delete(CloudConnectionModel).where(CloudConnectionModel.id.in_([conn_a_id, conn_b_id]))
         )
         await db_session.commit()

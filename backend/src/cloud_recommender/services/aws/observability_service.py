@@ -76,8 +76,18 @@ PRIVATELINK_METRIC_SPECS: list[tuple[str, str]] = [
 _SECRET_REDACTION_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"(AKIA|ASIA|ABIA|ACCA)[0-9A-Z]{16}"), "[REDACTED_AWS_KEY]"),
     (re.compile(r"(?i)bearer\s+[A-Za-z0-9._\-]+"), "Bearer [REDACTED]"),
-    (re.compile(r"(?i)(password|secret|token|api[_-]?key|authorization)\s*[:=]\s*['\"]?[^\s'\",}]+"), r"\1=[REDACTED]"),
-    (re.compile(r"(?i)\"(prompt|messages|completion|response|inputText|outputText)\"\s*:\s*\".*?\""), r'"\1":"[REDACTED_PAYLOAD]"'),
+    (
+        re.compile(
+            r"(?i)(password|secret|token|api[_-]?key|authorization)\s*[:=]\s*['\"]?[^\s'\",}]+"
+        ),
+        r"\1=[REDACTED]",
+    ),
+    (
+        re.compile(
+            r"(?i)\"(prompt|messages|completion|response|inputText|outputText)\"\s*:\s*\".*?\""
+        ),
+        r'"\1":"[REDACTED_PAYLOAD]"',
+    ),
 )
 
 
@@ -170,7 +180,9 @@ class AwsObservabilityService:
         )
         resp = await client.post(endpoint, headers=signed, content=body)
         if resp.status_code != 200:
-            raise RuntimeError(f"{service} HTTP {resp.status_code}: {_sanitize_aws_error(resp.text[:240])}")
+            raise RuntimeError(
+                f"{service} HTTP {resp.status_code}: {_sanitize_aws_error(resp.text[:240])}"
+            )
         return resp.text
 
     async def _post_json_target(
@@ -200,7 +212,9 @@ class AwsObservabilityService:
         )
         resp = await client.post(endpoint, headers=signed, content=body)
         if resp.status_code != 200:
-            raise RuntimeError(f"{service} {target} HTTP {resp.status_code}: {_sanitize_aws_error(resp.text[:240])}")
+            raise RuntimeError(
+                f"{service} {target} HTTP {resp.status_code}: {_sanitize_aws_error(resp.text[:240])}"
+            )
         return dict(resp.json())
 
     # ------------------------------------------------------------------
@@ -222,7 +236,11 @@ class AwsObservabilityService:
         target_regions = [r for r in (regions or list(VERIFIED_AWS_REGIONS)) if r]
         if not refresh:
             cached = await self._load_persisted_network(
-                db, owner_key=owner_key, connection_id=connection_id, account_id=creds.account_id, regions=target_regions
+                db,
+                owner_key=owner_key,
+                connection_id=connection_id,
+                account_id=creds.account_id,
+                regions=target_regions,
             )
             if cached is not None:
                 return cached
@@ -242,18 +260,27 @@ class AwsObservabilityService:
                 # Describe NAT Gateways
                 try:
                     nat_xml = await self._post_query(
-                        client, creds, service="ec2", region=reg, params={"Action": "DescribeNatGateways", "Version": "2016-11-15"}
+                        client,
+                        creds,
+                        service="ec2",
+                        region=reg,
+                        params={"Action": "DescribeNatGateways", "Version": "2016-11-15"},
                     )
                     root = ET.fromstring(nat_xml)
                     for item in root.iter():
-                        if _strip_ns(item.tag) == "item" and item.find("./{*}natGatewayId") is not None:
+                        if (
+                            _strip_ns(item.tag) == "item"
+                            and item.find("./{*}natGatewayId") is not None
+                        ):
                             nat_id = item.findtext("./{*}natGatewayId") or ""
                             vpc_id = item.findtext("./{*}vpcId") or ""
                             subnet_id = item.findtext("./{*}subnetId")
                             state = item.findtext("./{*}state") or "unknown"
                             conn_type = item.findtext("./{*}connectivityType") or "public"
                             pub_ip = item.findtext(".//{*}publicIp")
-                            metrics = await self._fetch_nat_metrics(client, creds, reg, nat_id, start_dt, end_dt)
+                            metrics = await self._fetch_nat_metrics(
+                                client, creds, reg, nat_id, start_dt, end_dt
+                            )
                             classification = self._classify_nat_utilization(metrics)
                             nat_gateways.append(
                                 AwsNatGatewayItem(
@@ -269,16 +296,25 @@ class AwsObservabilityService:
                                 )
                             )
                 except Exception as exc:
-                    limitations.append(f"NAT Gateway discovery in {reg}: {_sanitize_aws_error(str(exc))}")
+                    limitations.append(
+                        f"NAT Gateway discovery in {reg}: {_sanitize_aws_error(str(exc))}"
+                    )
 
                 # Describe VPC Endpoints (Interface vs Gateway)
                 try:
                     vpce_xml = await self._post_query(
-                        client, creds, service="ec2", region=reg, params={"Action": "DescribeVpcEndpoints", "Version": "2016-11-15"}
+                        client,
+                        creds,
+                        service="ec2",
+                        region=reg,
+                        params={"Action": "DescribeVpcEndpoints", "Version": "2016-11-15"},
                     )
                     root = ET.fromstring(vpce_xml)
                     for item in root.iter():
-                        if _strip_ns(item.tag) == "item" and item.find("./{*}vpcEndpointId") is not None:
+                        if (
+                            _strip_ns(item.tag) == "item"
+                            and item.find("./{*}vpcEndpointId") is not None
+                        ):
                             vpce_id = item.findtext("./{*}vpcEndpointId") or ""
                             vpc_id = item.findtext("./{*}vpcId") or ""
                             svc_name = item.findtext("./{*}serviceName") or ""
@@ -286,7 +322,9 @@ class AwsObservabilityService:
                             state = item.findtext("./{*}state") or "unknown"
                             is_pl = ep_type.lower() == "interface"
                             metrics = (
-                                await self._fetch_privatelink_metrics(client, creds, reg, vpce_id, vpc_id, svc_name, start_dt, end_dt)
+                                await self._fetch_privatelink_metrics(
+                                    client, creds, reg, vpce_id, vpc_id, svc_name, start_dt, end_dt
+                                )
                                 if is_pl
                                 else []
                             )
@@ -303,16 +341,25 @@ class AwsObservabilityService:
                                 )
                             )
                 except Exception as exc:
-                    limitations.append(f"VPC Endpoint discovery in {reg}: {_sanitize_aws_error(str(exc))}")
+                    limitations.append(
+                        f"VPC Endpoint discovery in {reg}: {_sanitize_aws_error(str(exc))}"
+                    )
 
                 # Describe Flow Logs
                 try:
                     fl_xml = await self._post_query(
-                        client, creds, service="ec2", region=reg, params={"Action": "DescribeFlowLogs", "Version": "2016-11-15"}
+                        client,
+                        creds,
+                        service="ec2",
+                        region=reg,
+                        params={"Action": "DescribeFlowLogs", "Version": "2016-11-15"},
                     )
                     root = ET.fromstring(fl_xml)
                     for item in root.iter():
-                        if _strip_ns(item.tag) == "item" and item.find("./{*}flowLogId") is not None:
+                        if (
+                            _strip_ns(item.tag) == "item"
+                            and item.find("./{*}flowLogId") is not None
+                        ):
                             fl_id = item.findtext("./{*}flowLogId") or ""
                             vpc_id = item.findtext("./{*}resourceId") or ""
                             traffic_type = item.findtext("./{*}trafficType") or "ALL"
@@ -322,7 +369,17 @@ class AwsObservabilityService:
                             deliv_err = item.findtext("./{*}deliverLogsErrorMessage")
                             lg_name = item.findtext("./{*}logGroupName")
                             fl_item = await self._enrich_flow_log(
-                                client, creds, reg, fl_id, vpc_id, traffic_type, agg, fl_status, deliv_status, deliv_err, lg_name
+                                client,
+                                creds,
+                                reg,
+                                fl_id,
+                                vpc_id,
+                                traffic_type,
+                                agg,
+                                fl_status,
+                                deliv_status,
+                                deliv_err,
+                                lg_name,
                             )
                             flow_logs.append(fl_item)
                 except Exception as exc:
@@ -331,11 +388,18 @@ class AwsObservabilityService:
                 # Describe Network Interfaces count
                 try:
                     eni_xml = await self._post_query(
-                        client, creds, service="ec2", region=reg, params={"Action": "DescribeNetworkInterfaces", "Version": "2016-11-15"}
+                        client,
+                        creds,
+                        service="ec2",
+                        region=reg,
+                        params={"Action": "DescribeNetworkInterfaces", "Version": "2016-11-15"},
                     )
                     root = ET.fromstring(eni_xml)
                     for item in root.iter():
-                        if _strip_ns(item.tag) == "item" and item.find("./{*}networkInterfaceId") is not None:
+                        if (
+                            _strip_ns(item.tag) == "item"
+                            and item.find("./{*}networkInterfaceId") is not None
+                        ):
                             eni_count += 1
                             if (item.findtext("./{*}status") or "").lower() == "available":
                                 unassociated_eni += 1
@@ -343,12 +407,21 @@ class AwsObservabilityService:
                     limitations.append(f"ENI discovery in {reg}: {_sanitize_aws_error(str(exc))}")
 
         # Persist collected metric datapoints idempotently
-        all_series = [m for n in nat_gateways for m in n.metrics] + [m for e in vpc_endpoints for m in e.metrics]
+        all_series = [m for n in nat_gateways for m in n.metrics] + [
+            m for e in vpc_endpoints for m in e.metrics
+        ]
         await self._persist_metric_series(
-            db, owner_key=owner_key, tenant_id=tenant_id, connection_id=connection_id, account_id=creds.account_id, series_list=all_series
+            db,
+            owner_key=owner_key,
+            tenant_id=tenant_id,
+            connection_id=connection_id,
+            account_id=creds.account_id,
+            series_list=all_series,
         )
 
-        recs = self._build_network_recommendations(nat_gateways, vpc_endpoints, flow_logs, unassociated_eni)
+        recs = self._build_network_recommendations(
+            nat_gateways, vpc_endpoints, flow_logs, unassociated_eni
+        )
         return AwsNetworkIntelligenceResponse(
             account_id=creds.account_id,
             connection_id=connection_id,
@@ -486,7 +559,9 @@ class AwsObservabilityService:
             params[f"Dimensions.member.{idx}.Name"] = dk
             params[f"Dimensions.member.{idx}.Value"] = dv
         try:
-            xml_text = await self._post_query(client, creds, service="monitoring", region=region, params=params)
+            xml_text = await self._post_query(
+                client, creds, service="monitoring", region=region, params=params
+            )
         except Exception:
             return [], "None"
 
@@ -502,7 +577,11 @@ class AwsObservabilityService:
                 if ts_str:
                     ts = datetime.fromisoformat(ts_str.replace("Z", "+00:00"))
                     val = float(val_str) if val_str is not None else None
-                    pts.append(AwsMetricPointOut(timestamp=ts, value=val, unit=unit_str, statistic=statistic))
+                    pts.append(
+                        AwsMetricPointOut(
+                            timestamp=ts, value=val, unit=unit_str, statistic=statistic
+                        )
+                    )
         pts.sort(key=lambda p: p.timestamp)
         return pts, raw_unit
 
@@ -730,11 +809,15 @@ class AwsObservabilityService:
                                 region=reg,
                                 retention_in_days=g.get("retentionInDays"),
                                 stored_bytes=g.get("storedBytes"),
-                                creation_time=datetime.fromtimestamp(ct / 1000.0, tz=UTC) if ct else None,
+                                creation_time=datetime.fromtimestamp(ct / 1000.0, tz=UTC)
+                                if ct
+                                else None,
                             )
                         )
                 except Exception as exc:
-                    restrictions.append(f"DescribeLogGroups in {reg}: {_sanitize_aws_error(str(exc))}")
+                    restrictions.append(
+                        f"DescribeLogGroups in {reg}: {_sanitize_aws_error(str(exc))}"
+                    )
 
             if log_group_name:
                 reg = target_regions[0]
@@ -760,8 +843,12 @@ class AwsObservabilityService:
                                 log_stream_name=str(s.get("logStreamName") or ""),
                                 log_group_name=log_group_name,
                                 region=reg,
-                                last_event_timestamp=datetime.fromtimestamp(le / 1000.0, tz=UTC) if le else None,
-                                last_ingestion_time=datetime.fromtimestamp(li / 1000.0, tz=UTC) if li else None,
+                                last_event_timestamp=datetime.fromtimestamp(le / 1000.0, tz=UTC)
+                                if le
+                                else None,
+                                last_ingestion_time=datetime.fromtimestamp(li / 1000.0, tz=UTC)
+                                if li
+                                else None,
                             )
                         )
 
@@ -806,9 +893,13 @@ class AwsObservabilityService:
                             AwsLogEventItem(
                                 event_id=ev.get("eventId"),
                                 timestamp=ts_dt,
-                                ingestion_time=datetime.fromtimestamp(ing_ms / 1000.0, tz=UTC) if ing_ms else None,
+                                ingestion_time=datetime.fromtimestamp(ing_ms / 1000.0, tz=UTC)
+                                if ing_ms
+                                else None,
                                 log_group_name=log_group_name,
-                                log_stream_name=str(ev.get("logStreamName") or log_stream_name or ""),
+                                log_stream_name=str(
+                                    ev.get("logStreamName") or log_stream_name or ""
+                                ),
                                 region=reg,
                                 severity=sev,
                                 message_redacted=msg,
@@ -816,7 +907,9 @@ class AwsObservabilityService:
                             )
                         )
                 except Exception as exc:
-                    restrictions.append(f"Log retrieval for {log_group_name}: {_sanitize_aws_error(str(exc))}")
+                    restrictions.append(
+                        f"Log retrieval for {log_group_name}: {_sanitize_aws_error(str(exc))}"
+                    )
 
         return AwsLogsResponse(
             account_id=creds.account_id,
@@ -874,11 +967,18 @@ class AwsObservabilityService:
                             else None
                         )
                         cls_val: Literal["read_only", "mutation", "unknown"] = (
-                            "read_only" if ro_bool is True else "mutation" if ro_bool is False else "unknown"
+                            "read_only"
+                            if ro_bool is True
+                            else "mutation"
+                            if ro_bool is False
+                            else "unknown"
                         )
                         ev_time = datetime.fromtimestamp(float(ev.get("EventTime") or 0), tz=UTC)
                         resources = [
-                            {"type": str(r.get("ResourceType") or ""), "name": str(r.get("ResourceName") or "")}
+                            {
+                                "type": str(r.get("ResourceType") or ""),
+                                "name": str(r.get("ResourceName") or ""),
+                            }
                             for r in (ev.get("Resources") or [])
                         ]
                         item = AwsCloudTrailEventItem(
@@ -895,10 +995,17 @@ class AwsObservabilityService:
                         )
                         items.append(item)
                         await self._persist_cloudtrail_event(
-                            db, owner_key=owner_key, tenant_id=tenant_id, connection_id=connection_id, account_id=creds.account_id, item=item
+                            db,
+                            owner_key=owner_key,
+                            tenant_id=tenant_id,
+                            connection_id=connection_id,
+                            account_id=creds.account_id,
+                            item=item,
                         )
                 except Exception as exc:
-                    logger.warning("cloudtrail_lookup_failed", region=reg, error=_sanitize_aws_error(str(exc)))
+                    logger.warning(
+                        "cloudtrail_lookup_failed", region=reg, error=_sanitize_aws_error(str(exc))
+                    )
 
         await db.commit()
         items.sort(key=lambda x: x.event_time, reverse=True)
@@ -950,11 +1057,18 @@ class AwsObservabilityService:
                         service="logs",
                         region=region,
                         target="Logs_20140328.GetLogEvents",
-                        payload={"logGroupName": log_group, "logStreamName": log_stream, "limit": 50, "startFromHead": False},
+                        payload={
+                            "logGroupName": log_group,
+                            "logStreamName": log_stream,
+                            "limit": 50,
+                            "startFromHead": False,
+                        },
                     )
                     for ev in ev_res.get("events") or []:
                         raw_msg = str(ev.get("message") or "")
-                        parsed_item = self._extract_bedrock_operational_fields(raw_msg, ev.get("timestamp"), region)
+                        parsed_item = self._extract_bedrock_operational_fields(
+                            raw_msg, ev.get("timestamp"), region
+                        )
                         if parsed_item is not None:
                             m = models_map.get(parsed_item.model_id)
                             if m is None:
@@ -963,9 +1077,13 @@ class AwsObservabilityService:
                                 m.requests_count += parsed_item.requests_count
                                 m.error_count += parsed_item.error_count
                                 if parsed_item.input_tokens is not None:
-                                    m.input_tokens = (m.input_tokens or 0) + parsed_item.input_tokens
+                                    m.input_tokens = (
+                                        m.input_tokens or 0
+                                    ) + parsed_item.input_tokens
                                 if parsed_item.output_tokens is not None:
-                                    m.output_tokens = (m.output_tokens or 0) + parsed_item.output_tokens
+                                    m.output_tokens = (
+                                        m.output_tokens or 0
+                                    ) + parsed_item.output_tokens
                 except Exception:
                     pass
 
@@ -1021,13 +1139,24 @@ class AwsObservabilityService:
         if not isinstance(payload, dict):
             return None
         # Ignore logging validation / test events
-        if payload.get("schemaType") == "ModelInvocationLogTest" or payload.get("eventType") == "LoggingValidation":
+        if (
+            payload.get("schemaType") == "ModelInvocationLogTest"
+            or payload.get("eventType") == "LoggingValidation"
+        ):
             return None
         model_id = payload.get("modelId")
         if not model_id or not isinstance(model_id, str):
             return None
-        in_tok = payload.get("input", {}).get("inputTokenCount") if isinstance(payload.get("input"), dict) else payload.get("inputTokenCount")
-        out_tok = payload.get("output", {}).get("outputTokenCount") if isinstance(payload.get("output"), dict) else payload.get("outputTokenCount")
+        in_tok = (
+            payload.get("input", {}).get("inputTokenCount")
+            if isinstance(payload.get("input"), dict)
+            else payload.get("inputTokenCount")
+        )
+        out_tok = (
+            payload.get("output", {}).get("outputTokenCount")
+            if isinstance(payload.get("output"), dict)
+            else payload.get("outputTokenCount")
+        )
         lat = payload.get("invocationLatency")
         has_err = bool(payload.get("errorCode") or payload.get("errorMessage"))
         ts_dt = datetime.fromtimestamp(ts_ms / 1000.0, tz=UTC) if ts_ms else None
@@ -1060,20 +1189,24 @@ class AwsObservabilityService:
             d_hash = _dimensions_hash(s.dimensions)
             for pt in s.datapoints:
                 existing = (
-                    await db.execute(
-                        select(AwsObservabilityMetricPointModel).where(
-                            AwsObservabilityMetricPointModel.owner_key == owner_key,
-                            AwsObservabilityMetricPointModel.connection_id == connection_id,
-                            AwsObservabilityMetricPointModel.region == s.region,
-                            AwsObservabilityMetricPointModel.resource_id == s.resource_id,
-                            AwsObservabilityMetricPointModel.namespace == s.namespace,
-                            AwsObservabilityMetricPointModel.metric_name == s.metric_name,
-                            AwsObservabilityMetricPointModel.dimensions_hash == d_hash,
-                            AwsObservabilityMetricPointModel.bucket_timestamp == pt.timestamp,
-                            AwsObservabilityMetricPointModel.statistic == s.statistic,
+                    (
+                        await db.execute(
+                            select(AwsObservabilityMetricPointModel).where(
+                                AwsObservabilityMetricPointModel.owner_key == owner_key,
+                                AwsObservabilityMetricPointModel.connection_id == connection_id,
+                                AwsObservabilityMetricPointModel.region == s.region,
+                                AwsObservabilityMetricPointModel.resource_id == s.resource_id,
+                                AwsObservabilityMetricPointModel.namespace == s.namespace,
+                                AwsObservabilityMetricPointModel.metric_name == s.metric_name,
+                                AwsObservabilityMetricPointModel.dimensions_hash == d_hash,
+                                AwsObservabilityMetricPointModel.bucket_timestamp == pt.timestamp,
+                                AwsObservabilityMetricPointModel.statistic == s.statistic,
+                            )
                         )
                     )
-                ).scalars().first()
+                    .scalars()
+                    .first()
+                )
                 if existing is None:
                     db.add(
                         AwsObservabilityMetricPointModel(
@@ -1108,15 +1241,19 @@ class AwsObservabilityService:
         item: AwsCloudTrailEventItem,
     ) -> None:
         existing = (
-            await db.execute(
-                select(AwsCloudTrailEventModel).where(
-                    AwsCloudTrailEventModel.owner_key == owner_key,
-                    AwsCloudTrailEventModel.connection_id == connection_id,
-                    AwsCloudTrailEventModel.region == item.region,
-                    AwsCloudTrailEventModel.event_id == item.event_id,
+            (
+                await db.execute(
+                    select(AwsCloudTrailEventModel).where(
+                        AwsCloudTrailEventModel.owner_key == owner_key,
+                        AwsCloudTrailEventModel.connection_id == connection_id,
+                        AwsCloudTrailEventModel.region == item.region,
+                        AwsCloudTrailEventModel.event_id == item.event_id,
+                    )
                 )
             )
-        ).scalars().first()
+            .scalars()
+            .first()
+        )
         if existing is None:
             db.add(
                 AwsCloudTrailEventModel(
@@ -1147,20 +1284,26 @@ class AwsObservabilityService:
         regions: list[str],
     ) -> AwsNetworkIntelligenceResponse | None:
         rows = (
-            await db.execute(
-                select(AwsObservabilityMetricPointModel).where(
-                    AwsObservabilityMetricPointModel.owner_key == owner_key,
-                    AwsObservabilityMetricPointModel.connection_id == connection_id,
-                    AwsObservabilityMetricPointModel.region.in_(regions),
+            (
+                await db.execute(
+                    select(AwsObservabilityMetricPointModel).where(
+                        AwsObservabilityMetricPointModel.owner_key == owner_key,
+                        AwsObservabilityMetricPointModel.connection_id == connection_id,
+                        AwsObservabilityMetricPointModel.region.in_(regions),
+                    )
                 )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         if not rows:
             return None
 
         grouped: dict[tuple[str, str, str, str, str], list[AwsObservabilityMetricPointModel]] = {}
         for r in rows:
-            grouped.setdefault((r.region, r.resource_id, r.namespace, r.metric_name, r.statistic), []).append(r)
+            grouped.setdefault(
+                (r.region, r.resource_id, r.namespace, r.metric_name, r.statistic), []
+            ).append(r)
 
         nat_map: dict[tuple[str, str], list[AwsNetworkMetricSeries]] = {}
         ep_map: dict[tuple[str, str], list[AwsNetworkMetricSeries]] = {}
@@ -1168,7 +1311,9 @@ class AwsObservabilityService:
             pts_rows.sort(key=lambda x: x.bucket_timestamp)
             series = AwsNetworkMetricSeries(
                 resource_id=res_id,
-                resource_type="AWS::EC2::NatGateway" if ns == "AWS/NATGateway" else "AWS::EC2::VPCEndpoint",
+                resource_type="AWS::EC2::NatGateway"
+                if ns == "AWS/NATGateway"
+                else "AWS::EC2::VPCEndpoint",
                 region=reg,
                 namespace=ns,
                 metric_name=m_name,
@@ -1178,7 +1323,12 @@ class AwsObservabilityService:
                 raw_unit=pts_rows[0].unit,
                 collection_status="CACHED",
                 datapoints=[
-                    AwsMetricPointOut(timestamp=p.bucket_timestamp, value=p.value, unit=p.unit, statistic=p.statistic)
+                    AwsMetricPointOut(
+                        timestamp=p.bucket_timestamp,
+                        value=p.value,
+                        unit=p.unit,
+                        statistic=p.statistic,
+                    )
                     for p in pts_rows
                 ],
             )
@@ -1224,7 +1374,9 @@ class AwsObservabilityService:
         )
 
     @staticmethod
-    def get_cost_plan(account_id: str, regions: list[str] | None = None) -> AwsObservabilityCostPlanResponse:
+    def get_cost_plan(
+        account_id: str, regions: list[str] | None = None
+    ) -> AwsObservabilityCostPlanResponse:
         target_regions = regions or list(VERIFIED_AWS_REGIONS)
         return AwsObservabilityCostPlanResponse(
             account_id=account_id,

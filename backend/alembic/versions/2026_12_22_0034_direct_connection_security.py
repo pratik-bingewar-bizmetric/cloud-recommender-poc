@@ -227,9 +227,7 @@ def upgrade() -> None:
         op.execute(ddl)
         op.execute(f"REVOKE ALL ON FUNCTION public.{signature} FROM PUBLIC")
         op.execute(
-            _if_runtime(
-                f"GRANT EXECUTE ON FUNCTION public.{signature} TO finops_app_runtime;"
-            )
+            _if_runtime(f"GRANT EXECUTE ON FUNCTION public.{signature} TO finops_app_runtime;")
         )
 
     op.execute("REVOKE ALL ON FUNCTION public.finops_schedulable_tenants() FROM PUBLIC")

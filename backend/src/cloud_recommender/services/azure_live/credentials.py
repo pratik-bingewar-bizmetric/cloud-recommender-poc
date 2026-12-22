@@ -95,7 +95,8 @@ async def acquire_service_principal_token(
             m = _AADSTS.search(msg)
             code = m.group(1) if m else None
             category, safe_msg = _CATEGORIES.get(
-                code or "", ("authentication_failed", "Azure Service Principal authentication failed.")
+                code or "",
+                ("authentication_failed", "Azure Service Principal authentication failed."),
             )
             logger.warning("entra_identity_auth_failed", category=category, aadsts=code)
             raise AzureCredentialError(category, safe_msg, aadsts=code) from None
@@ -230,9 +231,11 @@ def acquire_cli_token(tenant_id: str | None = None) -> AzureToken:
         ) from None
 
     try:
-        cred = AzureCliCredential(tenant_id=tenant_id or None, process_timeout=30)
+        cred = AzureCliCredential(tenant_id=tenant_id or None, process_timeout=30)  # type: ignore[arg-type]
         tok = cred.get_token("https://management.azure.com/.default")
-        return AzureToken(value=str(tok.token), expires_at=float(tok.expires_on or (time.time() + 3000)))
+        return AzureToken(
+            value=str(tok.token), expires_at=float(tok.expires_on or (time.time() + 3000))
+        )
     except CredentialUnavailableError as exc:
         raise AzureCredentialError(
             "cli_not_logged_in",

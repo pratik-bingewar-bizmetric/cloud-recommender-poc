@@ -48,6 +48,7 @@ def reconcile_inventories(
     excluded = {i: reasons[i] for i in missing_all if i in reasons}
     missing = [i for i in missing_all if i not in excluded]
     additional = sorted(app - cli)
+
     def dup(xs: list[str]) -> list[str]:
         return sorted({i for i in xs if xs.count(i) > 1})
 

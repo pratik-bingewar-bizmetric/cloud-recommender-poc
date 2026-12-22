@@ -208,9 +208,7 @@ def detect_metric_anomaly(
         delay_hours = round(
             max(0.0, (ref_time - _ensure_utc(latest_ingested)).total_seconds() / 3600.0), 2
         )
-    has_ingestion_delay = (
-        delay_hours is not None and delay_hours > cfg.max_ingestion_delay_hours
-    )
+    has_ingestion_delay = delay_hours is not None and delay_hours > cfg.max_ingestion_delay_hours
     is_incomplete_window = current.completeness_ratio < cfg.completeness_threshold
 
     # 1. Missing current observation -> NEVER classify as zero consumption
@@ -369,9 +367,7 @@ def detect_metric_anomaly(
             budget_breach_pct=budget_breach_pct,
         )
         dedup_key = _build_dedup_key(workspace_id, category, resource_scope)
-        title = (
-            f"[{classification.value}] {category.value} anomaly on {workspace_id} ({resource_scope})"
-        )
+        title = f"[{classification.value}] {category.value} anomaly on {workspace_id} ({resource_scope})"
         reason = (
             f"Observed {current_val:.2f} vs baseline mean {baseline_mean} "
             f"(pct_dev={pct_deviation}%, z={z_score}, mad_z={mad_z_score}, "

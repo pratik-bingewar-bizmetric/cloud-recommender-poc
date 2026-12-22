@@ -424,7 +424,18 @@ def validate_outbound_aws_request(
     service_lower = (detected_svc if (service == "sts" and detected_svc) else service).lower()
     action_name: str | None = None
 
-    if service_lower in ("sts", "iam", "ec2", "rds", "docdb", "redshift", "elasticache", "cloudwatch", "monitoring", "cloudformation"):
+    if service_lower in (
+        "sts",
+        "iam",
+        "ec2",
+        "rds",
+        "docdb",
+        "redshift",
+        "elasticache",
+        "cloudwatch",
+        "monitoring",
+        "cloudformation",
+    ):
         # Query Protocol APIs
         raw_action = _extract_query_action(url, body)
         if raw_action:

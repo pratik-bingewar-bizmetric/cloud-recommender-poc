@@ -329,4 +329,3 @@ def get_provider_capability_matrix() -> CapabilityMatrixResponse:
         ),
     ]
     return CapabilityMatrixResponse(generated_at=datetime.now(UTC), entries=entries)
-

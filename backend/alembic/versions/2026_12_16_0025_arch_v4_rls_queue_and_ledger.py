@@ -43,7 +43,9 @@ def upgrade() -> None:
             "billing_usage_records",
             sa.Column("tenant_id", sa.String(128), nullable=False, server_default="default"),
         )
-        op.create_index("ix_billing_usage_records_tenant_id", "billing_usage_records", ["tenant_id"])
+        op.create_index(
+            "ix_billing_usage_records_tenant_id", "billing_usage_records", ["tenant_id"]
+        )
     if "source_namespace" not in usage_cols:
         op.add_column(
             "billing_usage_records",
@@ -71,7 +73,9 @@ def upgrade() -> None:
             "billing_price_records",
             sa.Column("tenant_id", sa.String(128), nullable=False, server_default="default"),
         )
-        op.create_index("ix_billing_price_records_tenant_id", "billing_price_records", ["tenant_id"])
+        op.create_index(
+            "ix_billing_price_records_tenant_id", "billing_price_records", ["tenant_id"]
+        )
 
     # 2. Persistent leased job queue (F05, F21)
     if not inspector.has_table("finops_ingestion_jobs"):
@@ -120,7 +124,9 @@ def upgrade() -> None:
                 name="uq_finops_ingestion_jobs_scope_stream",
             ),
         )
-        op.create_index("ix_finops_ingestion_jobs_tenant_id", "finops_ingestion_jobs", ["tenant_id"])
+        op.create_index(
+            "ix_finops_ingestion_jobs_tenant_id", "finops_ingestion_jobs", ["tenant_id"]
+        )
         op.create_index("ix_finops_ingestion_jobs_status", "finops_ingestion_jobs", ["status"])
 
     # 3. Ingestion batch staging & manifest (F06, F24)
@@ -148,8 +154,12 @@ def upgrade() -> None:
             sa.Column("published_at", sa.DateTime(timezone=True), nullable=True),
             sa.PrimaryKeyConstraint("id"),
         )
-        op.create_index("ix_finops_ingestion_batches_tenant_id", "finops_ingestion_batches", ["tenant_id"])
-        op.create_index("ix_finops_ingestion_batches_job_id", "finops_ingestion_batches", ["job_id"])
+        op.create_index(
+            "ix_finops_ingestion_batches_tenant_id", "finops_ingestion_batches", ["tenant_id"]
+        )
+        op.create_index(
+            "ix_finops_ingestion_batches_job_id", "finops_ingestion_batches", ["job_id"]
+        )
 
     # 4. SCD Type-2 Resource History (F07, F20)
     if not inspector.has_table("finops_resource_history"):
@@ -176,7 +186,9 @@ def upgrade() -> None:
             ),
             sa.PrimaryKeyConstraint("id"),
         )
-        op.create_index("ix_finops_resource_history_tenant_id", "finops_resource_history", ["tenant_id"])
+        op.create_index(
+            "ix_finops_resource_history_tenant_id", "finops_resource_history", ["tenant_id"]
+        )
         op.create_index(
             "ix_finops_resource_history_native_id",
             "finops_resource_history",

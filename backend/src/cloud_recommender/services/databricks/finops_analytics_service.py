@@ -575,9 +575,7 @@ class FinOpsAnalyticsService:
         code = currency or state.code
         return format_money(value, code, decimals) if code else "-"
 
-    def _scope_workspace_ids(
-        self, workspace_id: Any, connection_id: str | None = None
-    ) -> set[str]:
+    def _scope_workspace_ids(self, workspace_id: Any, connection_id: str | None = None) -> set[str]:
         """Resolve validated scope entries (workspace or connection ids) to workspace ids."""
         ids: set[str] = set()
         for wid in self.validate_scope(workspace_id, connection_id=connection_id):
@@ -587,9 +585,7 @@ class FinOpsAnalyticsService:
             ids.add(conn.workspace_id if conn else wid)
         return ids
 
-    def _primary_workspace(
-        self, workspace_id: Any, connection_id: str | None = None
-    ) -> str:
+    def _primary_workspace(self, workspace_id: Any, connection_id: str | None = None) -> str:
         ids = sorted(self._scope_workspace_ids(workspace_id, connection_id=connection_id))
         return ids[0] if ids else "642006393507276"
 
@@ -945,7 +941,9 @@ class FinOpsAnalyticsService:
         if ":" in p:
             parts = [x.strip() for x in p.split(":", 1)]
             if len(parts) != 2:
-                raise ValueError(f"Invalid custom period '{period}'. Expected YYYY-MM-DD:YYYY-MM-DD.")
+                raise ValueError(
+                    f"Invalid custom period '{period}'. Expected YYYY-MM-DD:YYYY-MM-DD."
+                )
             s_dt = datetime.strptime(parts[0], "%Y-%m-%d").date()
             e_dt = datetime.strptime(parts[1], "%Y-%m-%d").date()
             if s_dt > e_dt:
@@ -1274,7 +1272,9 @@ class FinOpsAnalyticsService:
         rows = (
             []
             if is_unknown
-            else self._billing_rows(workspace_id, filter_type, resource_id, connection_id=connection_id)
+            else self._billing_rows(
+                workspace_id, filter_type, resource_id, connection_id=connection_id
+            )
         )
         freshness = self._build_freshness_info(rows)
         decisions = [] if is_unknown else self._get_decisions(resource_id, resource_type)
@@ -1400,7 +1400,9 @@ class FinOpsAnalyticsService:
             }
             kpis = {
                 "total_spend": self._mk_kpi("total_spend", "USD", KpiStatus.NO_DATA, **empty_msg),
-                "databricks_spend": self._mk_kpi("databricks_spend", "USD", KpiStatus.NO_DATA, **empty_msg),
+                "databricks_spend": self._mk_kpi(
+                    "databricks_spend", "USD", KpiStatus.NO_DATA, **empty_msg
+                ),
                 "ai_spend": self._mk_kpi("ai_spend", "USD", KpiStatus.NO_DATA, **empty_msg),
                 "dbu_consumption": self._mk_kpi(
                     "dbu_consumption", "DBU", KpiStatus.NO_DATA, **{**empty_msg, "currency": None}
@@ -1421,7 +1423,9 @@ class FinOpsAnalyticsService:
                     value=forecast["forecast"] if forecast else None,
                     source="Run-rate projection of system.billing.usage",
                     formula="MTD actual + trailing-7-day average x remaining days",
-                    caveats="Projection, not actual spend." if forecast else f"Needs >= {self._MIN_HISTORY_DAYS} days of history.",
+                    caveats="Projection, not actual spend."
+                    if forecast
+                    else f"Needs >= {self._MIN_HISTORY_DAYS} days of history.",
                     **common,
                 ),
                 "anomalies": anomaly_kpi(),
@@ -1592,7 +1596,9 @@ class FinOpsAnalyticsService:
         rows = (
             []
             if is_unknown
-            else self._billing_rows(workspace_id, filter_type, resource_id, connection_id=connection_id)
+            else self._billing_rows(
+                workspace_id, filter_type, resource_id, connection_id=connection_id
+            )
         )
         freshness = self._build_freshness_info(rows)
         prov = {"ledger": self._billing_provenance(rows, connection_id)}
@@ -1655,9 +1661,15 @@ class FinOpsAnalyticsService:
                 **common,
             }
             kpis = {
-                "gross_consumption": self._mk_kpi("gross_consumption", "USD", KpiStatus.NO_DATA, **empty_msg),
-                "effective_rate": self._mk_kpi("effective_rate", "USD/DBU", KpiStatus.NO_DATA, **empty_msg),
-                "unallocated_spend": self._mk_kpi("unallocated_spend", "USD", KpiStatus.NO_DATA, **empty_msg),
+                "gross_consumption": self._mk_kpi(
+                    "gross_consumption", "USD", KpiStatus.NO_DATA, **empty_msg
+                ),
+                "effective_rate": self._mk_kpi(
+                    "effective_rate", "USD/DBU", KpiStatus.NO_DATA, **empty_msg
+                ),
+                "unallocated_spend": self._mk_kpi(
+                    "unallocated_spend", "USD", KpiStatus.NO_DATA, **empty_msg
+                ),
                 "credits_discounts": self._mk_kpi(
                     "credits_discounts",
                     "USD",
@@ -1681,9 +1693,7 @@ class FinOpsAnalyticsService:
         total_or_none = round(float(agg.total_cost), 2) if agg.total_cost is not None else None
         total = total_or_none or 0.0
         eff_rate = (
-            round(float(agg.effective_dbu_rate), 4)
-            if agg.effective_dbu_rate is not None
-            else None
+            round(float(agg.effective_dbu_rate), 4) if agg.effective_dbu_rate is not None else None
         )
         unalloc_or_none = (
             round(float(agg.unallocated_cost), 2) if agg.unallocated_cost is not None else None
@@ -1872,7 +1882,9 @@ class FinOpsAnalyticsService:
         rows = (
             []
             if is_unknown
-            else self._billing_rows(workspace_id, filter_type, resource_id, connection_id=connection_id)
+            else self._billing_rows(
+                workspace_id, filter_type, resource_id, connection_id=connection_id
+            )
         )
         freshness = self._build_freshness_info(rows)
         if rows:
@@ -1955,7 +1967,9 @@ class FinOpsAnalyticsService:
         agg = aggregate_billing_rows(rows, owner_fn=self._owner_of)
         total_or_none = round(float(agg.total_cost), 2) if agg.total_cost is not None else None
         total = total_or_none or 0.0
-        unalloc = round(float(agg.unallocated_cost), 2) if agg.unallocated_cost is not None else None
+        unalloc = (
+            round(float(agg.unallocated_cost), 2) if agg.unallocated_cost is not None else None
+        )
         allocated = round(float(agg.allocated_cost), 2) if agg.allocated_cost is not None else None
         kpis = {
             "allocated_spend": self._mk_kpi(
@@ -2342,9 +2356,9 @@ class FinOpsAnalyticsService:
         st = self.workspace_service._system_tables_cache.get(connection_id)
         ai_sys_tables = [t for t in (st.tables if st else []) if t.full_name in ai_token_tables]
         wh_state = self._warehouse_state(connection_id)
-        has_denied_select = any(t.select_grant_verified is False for t in ai_sys_tables) and not any(
-            t.select_grant_verified is True for t in ai_sys_tables
-        )
+        has_denied_select = any(
+            t.select_grant_verified is False for t in ai_sys_tables
+        ) and not any(t.select_grant_verified is True for t in ai_sys_tables)
         has_verified_select = bool(ai_sys_tables) and all(
             t.select_grant_verified is True for t in ai_sys_tables
         )
@@ -2357,9 +2371,7 @@ class FinOpsAnalyticsService:
         elif has_denied_select:
             token_status = KpiStatus.PERMISSION_DENIED
             token_state_code = "PERMISSION_DENIED"
-            token_msg = (
-                "Missing SELECT privilege on system.serving.endpoint_usage / system.ai_gateway.usage."
-            )
+            token_msg = "Missing SELECT privilege on system.serving.endpoint_usage / system.ai_gateway.usage."
             token_req = "Grant SELECT on system.serving and system.ai_gateway tables."
         elif has_verified_select and wh_state == "RUNNING":
             token_status = KpiStatus.NO_DATA
@@ -2373,9 +2385,7 @@ class FinOpsAnalyticsService:
                 "Token counts, request counts and latency require approved SQL execution on "
                 "system.serving / system.ai_gateway tables."
             )
-            token_req = (
-                "Approval to start the SQL warehouse; SELECT on system.serving / system.ai_gateway tables."
-            )
+            token_req = "Approval to start the SQL warehouse; SELECT on system.serving / system.ai_gateway tables."
 
         applied_filters["token_telemetry_status"] = token_state_code
         usage_prov = SectionProvenance(

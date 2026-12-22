@@ -75,7 +75,7 @@ def _spot_from_cluster(cluster_obj: Any) -> tuple[str, bool | None]:
     aws_attr = getattr(cluster_obj, "aws_attributes", None)
     if aws_attr:
         avail = getattr(aws_attr, "availability", None)
-        avail_str = avail.value if hasattr(avail, "value") else str(avail or "")
+        avail_str = avail.value if hasattr(avail, "value") else str(avail or "")  # type: ignore[union-attr]
         if "SPOT_WITH_FALLBACK" in avail_str:
             return "SPOT_WITH_FALLBACK", True
         if "SPOT" in avail_str:
@@ -352,7 +352,7 @@ class DatabricksComputeCostService:
 
             perf_target = getattr(j_settings, "performance_target", None) if j_settings else None
             perf_str = (
-                perf_target.value
+                perf_target.value  # type: ignore[union-attr]
                 if hasattr(perf_target, "value")
                 else (str(perf_target) if perf_target else None)
             )
@@ -460,7 +460,7 @@ class DatabricksComputeCostService:
             for wh in client.warehouses.list():
                 wh_state = getattr(wh, "state", None)
                 state_str = (
-                    wh_state.value if hasattr(wh_state, "value") else str(wh_state or "UNKNOWN")
+                    wh_state.value if hasattr(wh_state, "value") else str(wh_state or "UNKNOWN")  # type: ignore[union-attr]
                 )
                 snapshots.append(
                     ComputeResourceSnapshot(
@@ -566,10 +566,7 @@ class DatabricksComputeCostService:
                 )
             ),
             unique_physical_compute_count=len(
-                {
-                    s.cluster_id or s.compute_name or f"{s.job_id}:{s.task_key}"
-                    for s in snapshots
-                }
+                {s.cluster_id or s.compute_name or f"{s.job_id}:{s.task_key}" for s in snapshots}
             ),
             telemetry_coverage=TelemetryCoverageStatus.UNAVAILABLE_NO_PERMISSION,
             telemetry_note="Node-level CPU/memory telemetry requires USE SCHEMA & SELECT on system.compute.node_timeline (or is unsupported for Serverless).",

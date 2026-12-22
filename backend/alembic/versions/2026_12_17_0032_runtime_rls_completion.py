@@ -28,9 +28,53 @@ _SETTING = "COALESCE(current_setting('app.current_tenant_id', true), '')"
 
 # table -> SQL expression yielding the row's tenant (compared case-insensitively).
 TENANT_EXPR: dict[str, str] = {
-    **dict.fromkeys(("databricks_complexity_assessments", "databricks_compute_utilization", "databricks_cost_attributions", "databricks_dbu_usage_records", "databricks_job_runs", "databricks_job_tasks", "databricks_optimization_runs", "databricks_source_findings", "databricks_source_records"), "tenant_id"),
-    **dict.fromkeys(("aws_ai_billing_query_periods", "aws_ai_metric_datapoints", "aws_ai_metric_queries", "azure_billing_snapshots", "azure_billing_sync_states", "azure_provider_billing_services", "azure_token_telemetry", "microsoft_account_connections"), "split_part(owner_key, ':', 1)"),
-    **dict.fromkeys(("aws_ai_billing_snapshots", "aws_ai_recommendation_sets", "aws_bedrock_invocation_records", "aws_cloudtrail_events", "aws_database_recovery_points", "aws_database_resources", "aws_glue_job_runs", "aws_glue_jobs", "aws_glue_workflows", "aws_historical_resource_signals", "aws_lambda_functions", "aws_observability_metric_points", "aws_s3_buckets", "workload_owner_mappings", "workload_permission_findings"), "COALESCE(NULLIF(tenant_id, ''), split_part(owner_key, ':', 1))"),
+    **dict.fromkeys(
+        (
+            "databricks_complexity_assessments",
+            "databricks_compute_utilization",
+            "databricks_cost_attributions",
+            "databricks_dbu_usage_records",
+            "databricks_job_runs",
+            "databricks_job_tasks",
+            "databricks_optimization_runs",
+            "databricks_source_findings",
+            "databricks_source_records",
+        ),
+        "tenant_id",
+    ),
+    **dict.fromkeys(
+        (
+            "aws_ai_billing_query_periods",
+            "aws_ai_metric_datapoints",
+            "aws_ai_metric_queries",
+            "azure_billing_snapshots",
+            "azure_billing_sync_states",
+            "azure_provider_billing_services",
+            "azure_token_telemetry",
+            "microsoft_account_connections",
+        ),
+        "split_part(owner_key, ':', 1)",
+    ),
+    **dict.fromkeys(
+        (
+            "aws_ai_billing_snapshots",
+            "aws_ai_recommendation_sets",
+            "aws_bedrock_invocation_records",
+            "aws_cloudtrail_events",
+            "aws_database_recovery_points",
+            "aws_database_resources",
+            "aws_glue_job_runs",
+            "aws_glue_jobs",
+            "aws_glue_workflows",
+            "aws_historical_resource_signals",
+            "aws_lambda_functions",
+            "aws_observability_metric_points",
+            "aws_s3_buckets",
+            "workload_owner_mappings",
+            "workload_permission_findings",
+        ),
+        "COALESCE(NULLIF(tenant_id, ''), split_part(owner_key, ':', 1))",
+    ),
     "cloud_connections": "owner_tid",
 }
 

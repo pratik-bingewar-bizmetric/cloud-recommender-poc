@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -35,9 +35,9 @@ def get_workload_service() -> UnifiedWorkloadOptimizationService:
 
 @router.post("/resource-rightsizing")
 async def evaluate_resource_rightsizing(
-    payload: dict,
+    payload: dict[str, Any],
     user: CurrentUser,
-) -> dict:
+) -> dict[str, Any]:
     """Evaluate unified multi-cloud resource optimization & rightsizing (advisory, read-only)."""
     from cloud_recommender.services.workload_optimization.resource_optimization_service import (
         OptimizationThresholds,
@@ -49,16 +49,18 @@ async def evaluate_resource_rightsizing(
     raw_resources = payload.get("resources") or []
     raw_thresholds = payload.get("thresholds")
     resources = [ResourceEvidenceInput(**r) for r in raw_resources]
-    thresholds = OptimizationThresholds(**raw_thresholds) if isinstance(raw_thresholds, dict) else None
+    thresholds = (
+        OptimizationThresholds(**raw_thresholds) if isinstance(raw_thresholds, dict) else None
+    )
     report = UnifiedResourceOptimizationService().evaluate(resources, thresholds)
     return report.model_dump(mode="json")
 
 
 @router.post("/ai-intelligence/analyze")
 async def analyze_with_unified_ai(
-    payload: dict,
+    payload: dict[str, Any],
     user: CurrentUser,
-) -> dict:
+) -> dict[str, Any]:
     """Explicitly trigger or inspect cached Unified Groq AI recommendations (never auto-called)."""
     from cloud_recommender.services.ai.unified_ai_intelligence_service import (
         UnifiedAiAnalysisRequest,
@@ -135,7 +137,9 @@ async def get_workload_owner(
     return res.owner_resolution
 
 
-@router.post("/workloads/{workload_id:path}/check-access", response_model=WorkloadPermissionsResponse)
+@router.post(
+    "/workloads/{workload_id:path}/check-access", response_model=WorkloadPermissionsResponse
+)
 async def check_workload_access(
     workload_id: str,
     _body: CheckAccessRequest,

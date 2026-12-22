@@ -167,9 +167,8 @@ class AutonomousAwsAuthProvider:
         with scope_lock:
             cached = self._cache.get(cache_key)
             if cached is not None and cached.auth_method == method:
-                needs_refresh = (
-                    cached.expires_at is not None
-                    and cached.expires_at <= (now_utc + timedelta(seconds=_RENEW_BUFFER_SECONDS))
+                needs_refresh = cached.expires_at is not None and cached.expires_at <= (
+                    now_utc + timedelta(seconds=_RENEW_BUFFER_SECONDS)
                 )
                 if not needs_refresh:
                     return {

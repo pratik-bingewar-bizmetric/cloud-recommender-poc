@@ -136,7 +136,11 @@ class UnifiedResourceOptimizationService:
             cov = _compute_evidence_coverage(item)
             rtype_l = item.resource_type.lower()
             status_l = item.status.lower()
-            has_telemetry = item.telemetry_datapoints > 0 or item.cpu_avg_pct is not None or item.memory_avg_pct is not None
+            has_telemetry = (
+                item.telemetry_datapoints > 0
+                or item.cpu_avg_pct is not None
+                or item.memory_avg_pct is not None
+            )
 
             # 1. Orphaned resources (explicitly unattached disks / public IPs / snapshots)
             if item.is_attached is False:
@@ -152,7 +156,9 @@ class UnifiedResourceOptimizationService:
                         current_configuration=item.current_configuration,
                         observed_evidence={"is_attached": False, "region": item.region},
                         issue=f"Unattached {item.resource_type} incurs ongoing storage/allocation charges with no active parent.",
-                        recommended_configuration={"action": "snapshot_and_archive_after_owner_signoff"},
+                        recommended_configuration={
+                            "action": "snapshot_and_archive_after_owner_signoff"
+                        },
                         estimated_monthly_savings_usd=savings,
                         confidence="high",
                         evidence_coverage_pct=cov,
@@ -166,7 +172,9 @@ class UnifiedResourceOptimizationService:
                 )
 
             # 2. Idle Databricks warehouses / clusters
-            if item.provider == "databricks" and any(k in rtype_l for k in ("warehouse", "cluster")):
+            if item.provider == "databricks" and any(
+                k in rtype_l for k in ("warehouse", "cluster")
+            ):
                 auto_stop = item.current_configuration.get("auto_stop_mins")
                 if status_l in ("idle", "running") and (auto_stop is None or int(auto_stop) > 10):
                     findings.append(
@@ -180,7 +188,10 @@ class UnifiedResourceOptimizationService:
                             current_configuration=item.current_configuration,
                             observed_evidence={"status": item.status, "auto_stop_mins": auto_stop},
                             issue="Databricks compute has high or missing auto-termination window.",
-                            recommended_configuration={"auto_stop_mins": 5, "enable_serverless_or_autoscale": True},
+                            recommended_configuration={
+                                "auto_stop_mins": 5,
+                                "enable_serverless_or_autoscale": True,
+                            },
                             estimated_monthly_savings_usd=_supported_savings(
                                 item.verified_monthly_cost_usd, item.recommended_monthly_cost_usd
                             ),
@@ -196,7 +207,11 @@ class UnifiedResourceOptimizationService:
 
             # 3. CPU / Memory utilization analysis (NEVER recommend deletion when telemetry is missing)
             if has_telemetry:
-                if item.cpu_avg_pct is not None and item.cpu_avg_pct <= cfg.idle_cpu_pct and item.telemetry_datapoints > 0:
+                if (
+                    item.cpu_avg_pct is not None
+                    and item.cpu_avg_pct <= cfg.idle_cpu_pct
+                    and item.telemetry_datapoints > 0
+                ):
                     findings.append(
                         ResourceOptimizationFinding(
                             finding_id=f"opt-idle-{item.provider}-{item.resource_id}",
@@ -213,7 +228,8 @@ class UnifiedResourceOptimizationService:
                                 "observation_days": cfg.observation_days,
                             },
                             issue=f"Observed CPU utilization ({item.cpu_avg_pct:.1f}%) is at or below idle threshold ({cfg.idle_cpu_pct}%).",
-                            recommended_configuration=item.recommended_configuration or {"action": "stop_or_downsize_after_review"},
+                            recommended_configuration=item.recommended_configuration
+                            or {"action": "stop_or_downsize_after_review"},
                             estimated_monthly_savings_usd=_supported_savings(
                                 item.verified_monthly_cost_usd, item.recommended_monthly_cost_usd
                             ),
@@ -242,7 +258,8 @@ class UnifiedResourceOptimizationService:
                                 "observation_days": cfg.observation_days,
                             },
                             issue=f"Oversized compute: CPU avg {item.cpu_avg_pct:.1f}% <= {cfg.underutilized_cpu_pct}% threshold.",
-                            recommended_configuration=item.recommended_configuration or {"rightsize": "step_down_one_sku_tier"},
+                            recommended_configuration=item.recommended_configuration
+                            or {"rightsize": "step_down_one_sku_tier"},
                             estimated_monthly_savings_usd=_supported_savings(
                                 item.verified_monthly_cost_usd, item.recommended_monthly_cost_usd
                             ),
@@ -256,8 +273,10 @@ class UnifiedResourceOptimizationService:
                         )
                     )
                 elif (
-                    (item.cpu_avg_pct is not None and item.cpu_avg_pct >= cfg.overloaded_cpu_pct)
-                    or (item.memory_avg_pct is not None and item.memory_avg_pct >= cfg.overloaded_memory_pct)
+                    item.cpu_avg_pct is not None and item.cpu_avg_pct >= cfg.overloaded_cpu_pct
+                ) or (
+                    item.memory_avg_pct is not None
+                    and item.memory_avg_pct >= cfg.overloaded_memory_pct
                 ):
                     findings.append(
                         ResourceOptimizationFinding(
@@ -274,7 +293,8 @@ class UnifiedResourceOptimizationService:
                                 "observation_days": cfg.observation_days,
                             },
                             issue="Resource is operating near saturation (CPU or memory >= overload threshold).",
-                            recommended_configuration=item.recommended_configuration or {"scale": "enable_autoscale_or_scale_up"},
+                            recommended_configuration=item.recommended_configuration
+                            or {"scale": "enable_autoscale_or_scale_up"},
                             estimated_monthly_savings_usd=None,
                             confidence="high" if item.telemetry_datapoints >= 24 else "medium",
                             evidence_coverage_pct=cov,
@@ -300,7 +320,9 @@ class UnifiedResourceOptimizationService:
                         current_configuration={"tags": item.tags},
                         observed_evidence={"missing_required_tags": missing_tags},
                         issue=f"Missing required FinOps governance tags: {', '.join(missing_tags)}.",
-                        recommended_configuration={"add_tags": dict.fromkeys(missing_tags, "<owner-value>")},
+                        recommended_configuration={
+                            "add_tags": dict.fromkeys(missing_tags, "<owner-value>")
+                        },
                         estimated_monthly_savings_usd=None,
                         confidence="high",
                         evidence_coverage_pct=cov,
@@ -312,7 +334,11 @@ class UnifiedResourceOptimizationService:
                     )
                 )
 
-        supported_vals = [f.estimated_monthly_savings_usd for f in findings if f.estimated_monthly_savings_usd is not None]
+        supported_vals = [
+            f.estimated_monthly_savings_usd
+            for f in findings
+            if f.estimated_monthly_savings_usd is not None
+        ]
         total_savings = sum(supported_vals, Decimal("0.00")) if supported_vals else None
         unsupported_count = sum(1 for f in findings if f.estimated_monthly_savings_usd is None)
 

@@ -33,7 +33,9 @@ class AwsEc2EbsSummary(BaseModel):
     ec2_metric_descriptors_by_region: dict[str, int] = Field(default_factory=dict)
     ebs_metric_descriptors_by_region: dict[str, int] = Field(default_factory=dict)
     cwagent_descriptors_by_region: dict[str, int] = Field(default_factory=dict)
-    historical_metric_only_resources: list[AwsHistoricalResourceSignal] = Field(default_factory=list)
+    historical_metric_only_resources: list[AwsHistoricalResourceSignal] = Field(
+        default_factory=list
+    )
     telemetry_note: str = (
         "Unavailable CPU, memory, disk, or network metrics are never reported as zero; "
         "historical metric descriptors do not prove current active instances."
@@ -88,7 +90,9 @@ class AwsS3BucketItem(BaseModel):
     lifecycle_rules_count: int | None = None
     storage_bytes: float | None = None
     object_count: float | None = None
-    cost_attribution_note: str = "Bucket-level cost attribution requires approved Cost Explorer / CUR mapping."
+    cost_attribution_note: str = (
+        "Bucket-level cost attribution requires approved Cost Explorer / CUR mapping."
+    )
 
 
 class AwsCloudFormationStackItem(BaseModel):
@@ -103,7 +107,9 @@ class AwsCloudFormationStackItem(BaseModel):
 
 class AwsUnifiedGovernanceFinding(BaseModel):
     finding_id: str
-    category_type: Literal["technical_risk", "security_risk", "cost_opportunity", "operational_info"]
+    category_type: Literal[
+        "technical_risk", "security_risk", "cost_opportunity", "operational_info"
+    ]
     severity: Literal["high", "medium", "low", "info"]
     service: str
     resource_id: str
@@ -129,4 +135,3 @@ class AwsComputeStorageLambdaResponse(BaseModel):
     unified_governance_findings: list[AwsUnifiedGovernanceFinding] = Field(default_factory=list)
     access_restrictions: list[str] = Field(default_factory=list)
     last_synced_at: datetime | None = None
-

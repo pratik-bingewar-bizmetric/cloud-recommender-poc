@@ -81,11 +81,19 @@ async def iso() -> AsyncIterator[dict[str, Any]]:
         await _admin_exec(f'GRANT CONNECT ON DATABASE "{db_name}" TO {api_login}')
         await _admin_exec(f"CREATE ROLE {owner_role} NOLOGIN NOSUPERUSER NOBYPASSRLS")
         admin_db_url = _url(ADMIN_URL, db=db_name)
-        env = {**os.environ, "APP_ENV": "testing", "DATABASE_URL": admin_db_url,
-               "MIGRATION_DATABASE_URL": admin_db_url}
+        env = {
+            **os.environ,
+            "APP_ENV": "testing",
+            "DATABASE_URL": admin_db_url,
+            "MIGRATION_DATABASE_URL": admin_db_url,
+        }
         mig = subprocess.run(
             [sys.executable, "-m", "alembic", "upgrade", "head"],
-            cwd=BACKEND_DIR, env=env, capture_output=True, text=True, timeout=300,
+            cwd=BACKEND_DIR,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=300,
         )
         assert mig.returncode == 0, mig.stderr[-2000:]
         seeded = await _seed(admin_db_url)
@@ -127,44 +135,102 @@ async def _seed(admin_db_url: str) -> dict[str, Any]:
         async with AsyncSession(eng) as s:
             for t in (T_A, T_B):
                 user = AppUserModel(
-                    username=f"user-{t}", email=f"user@{t}.example", display_name=t,
-                    organization=t, password_hash=hash_password("Correct-Horse-9!"),
-                    roles=[], is_active=True,
+                    username=f"user-{t}",
+                    email=f"user@{t}.example",
+                    display_name=t,
+                    organization=t,
+                    password_hash=hash_password("Correct-Horse-9!"),
+                    roles=[],
+                    is_active=True,
                 )
                 s.add(user)
                 await s.flush()
                 owner = f"{t}:user-{t}"
                 raw = f"raw-session-token-{t}"
                 out["tokens"][t] = raw
-                s.add(AppUserSessionModel(
-                    session_token_hash=_h(raw), csrf_token="c" * 64, user_id=user.id,
-                    username=user.username, owner_key=owner, expires_at=now + timedelta(hours=1)))
-                s.add(AppUserSessionModel(
-                    session_token_hash=_h(raw + "-revoked"), csrf_token="c" * 64, user_id=user.id,
-                    username=user.username, owner_key=owner, expires_at=now + timedelta(hours=1),
-                    revoked_at=now))
-                for kind, exp in (("ok", now + timedelta(minutes=10)),
-                                  ("expired", now - timedelta(minutes=1))):
+                s.add(
+                    AppUserSessionModel(
+                        session_token_hash=_h(raw),
+                        csrf_token="c" * 64,
+                        user_id=user.id,
+                        username=user.username,
+                        owner_key=owner,
+                        expires_at=now + timedelta(hours=1),
+                    )
+                )
+                s.add(
+                    AppUserSessionModel(
+                        session_token_hash=_h(raw + "-revoked"),
+                        csrf_token="c" * 64,
+                        user_id=user.id,
+                        username=user.username,
+                        owner_key=owner,
+                        expires_at=now + timedelta(hours=1),
+                        revoked_at=now,
+                    )
+                )
+                for kind, exp in (
+                    ("ok", now + timedelta(minutes=10)),
+                    ("expired", now - timedelta(minutes=1)),
+                ):
                     state = f"state-{kind}-{t}-{secrets.token_hex(8)}"
                     out["states"][(t, kind)] = state
-                    s.add(MicrosoftOAuthStateModel(
-                        state=state, nonce="n", code_verifier="v" * 43, owner_key=owner,
-                        finops_user_id="u", finops_tenant_id=t, return_to="/settings",
-                        pending_request_context_json={"k": t}, expires_at=exp))
-                s.add(NotificationEventModel(
-                    tenant_id=t, user_id="u", owner_key=owner, category="test", title="t",
-                    body="b", dedup_key=f"d-{t}", outbox_status="pending",
-                    deliver_after=now - timedelta(seconds=5)))
-                s.add(NotificationDeviceSubscriptionModel(
-                    tenant_id=t, user_id="u", owner_key=owner, endpoint="https://push.example/x",
-                    endpoint_hash=SHARED_ENDPOINT_HASH, encrypted_keys="x", enabled=True))
+                    s.add(
+                        MicrosoftOAuthStateModel(
+                            state=state,
+                            nonce="n",
+                            code_verifier="v" * 43,
+                            owner_key=owner,
+                            finops_user_id="u",
+                            finops_tenant_id=t,
+                            return_to="/settings",
+                            pending_request_context_json={"k": t},
+                            expires_at=exp,
+                        )
+                    )
+                s.add(
+                    NotificationEventModel(
+                        tenant_id=t,
+                        user_id="u",
+                        owner_key=owner,
+                        category="test",
+                        title="t",
+                        body="b",
+                        dedup_key=f"d-{t}",
+                        outbox_status="pending",
+                        deliver_after=now - timedelta(seconds=5),
+                    )
+                )
+                s.add(
+                    NotificationDeviceSubscriptionModel(
+                        tenant_id=t,
+                        user_id="u",
+                        owner_key=owner,
+                        endpoint="https://push.example/x",
+                        endpoint_hash=SHARED_ENDPOINT_HASH,
+                        encrypted_keys="x",
+                        enabled=True,
+                    )
+                )
                 s.add(NotificationPreferenceModel(tenant_id=t, user_id="u", owner_key=owner))
-                s.add(AccessRequestModel(
-                    request_code=f"AR-{t}", tenant_id=t, owner_key=owner, connection_id="c",
-                    provider="azure", workload_id="w", workload_name="w", requester_user_id="u",
-                    requester_name="n", requester_email="r@example.com",
-                    identity_requiring_access="i", resource_scope="s",
-                    business_justification="j", status="PENDING"))
+                s.add(
+                    AccessRequestModel(
+                        request_code=f"AR-{t}",
+                        tenant_id=t,
+                        owner_key=owner,
+                        connection_id="c",
+                        provider="azure",
+                        workload_id="w",
+                        workload_name="w",
+                        requester_user_id="u",
+                        requester_name="n",
+                        requester_email="r@example.com",
+                        identity_requiring_access="i",
+                        resource_scope="s",
+                        business_justification="j",
+                        status="PENDING",
+                    )
+                )
             await s.commit()
     finally:
         await eng.dispose()
@@ -180,8 +246,11 @@ def _use_app_engine(url: str) -> None:
 async def _counts(session: Any) -> dict[str, dict[str, int]]:
     out: dict[str, dict[str, int]] = {}
     for table in SIX:
-        rows = (await session.execute(text(
-            f"SELECT split_part(owner_key, ':', 1), count(*) FROM {table} GROUP BY 1"))).all()
+        rows = (
+            await session.execute(
+                text(f"SELECT split_part(owner_key, ':', 1), count(*) FROM {table} GROUP BY 1")
+            )
+        ).all()
         out[table] = {str(r[0]): int(r[1]) for r in rows}
     return out
 
@@ -203,15 +272,24 @@ async def test_six_tables_are_tenant_isolated_and_fail_closed(iso: dict) -> None
             assert set(counts) == {t}, (t, table, counts)
     async with sf() as s:
         await set_tenant_context(s, T_A)
-        upd = await s.execute(text("UPDATE access_requests SET status='APPROVED' "
-                                   "WHERE split_part(owner_key, ':', 1)=:b"), {"b": T_B})
+        upd = await s.execute(
+            text(
+                "UPDATE access_requests SET status='APPROVED' "
+                "WHERE split_part(owner_key, ':', 1)=:b"
+            ),
+            {"b": T_B},
+        )
         assert upd.rowcount == 0
         with pytest.raises(DBAPIError, match="row-level security"):
-            await s.execute(text(
-                "INSERT INTO notification_preferences (id, tenant_id, user_id, owner_key, "
-                "desktop_enabled, mobile_enabled, enabled_categories_json, minimum_severity, "
-                "timezone) VALUES (gen_random_uuid(), :b, 'x', :o, true, true, '[]', 'info', "
-                "'UTC')"), {"b": T_B, "o": f"{T_B}:attacker"})
+            await s.execute(
+                text(
+                    "INSERT INTO notification_preferences (id, tenant_id, user_id, owner_key, "
+                    "desktop_enabled, mobile_enabled, enabled_categories_json, minimum_severity, "
+                    "timezone) VALUES (gen_random_uuid(), :b, 'x', :o, true, true, '[]', 'info', "
+                    "'UTC')"
+                ),
+                {"b": T_B, "o": f"{T_B}:attacker"},
+            )
         await s.rollback()
 
 
@@ -235,9 +313,13 @@ async def test_pre_auth_session_lookup_and_login_go_through_the_definer_path(iso
         assert (await s.execute(text("SELECT count(*) FROM app_user_sessions"))).scalar() == 0
 
     async with sf() as s:  # login (pre-auth) creates the session row under the user's org
-        result = await authenticate_user(s, username_or_email=f"user-{T_B}",
-                                         password="Correct-Horse-9!", remember_me=False,
-                                         settings=get_settings())
+        result = await authenticate_user(
+            s,
+            username_or_email=f"user-{T_B}",
+            password="Correct-Horse-9!",
+            remember_me=False,
+            settings=get_settings(),
+        )
     assert result is not None
     raw_b = result[0]
     async with sf() as s:
@@ -266,13 +348,17 @@ async def test_oauth_state_is_consumed_once_by_the_definer_function(iso: dict) -
     svc = MicrosoftSsoService.__new__(MicrosoftSsoService)
     async with sf() as s:
         row = await svc._consume_state_definer(s, iso["states"][(T_A, "ok")])
-        assert row.owner_key.startswith(f"{T_A}:") and row.pending_request_context_json == {"k": T_A}
+        assert row.owner_key.startswith(f"{T_A}:") and row.pending_request_context_json == {
+            "k": T_A
+        }
         # Later writes of the callback run under the state owner's tenant only.
         seen = await _counts(s)
         assert set(seen["microsoft_oauth_states"]) == {T_A}
-    for state, expected in ((iso["states"][(T_A, "ok")], "STATE_REPLAY"),
-                            (iso["states"][(T_B, "expired")], "STATE_EXPIRED"),
-                            ("state-that-does-not-exist-0000", "INVALID_STATE")):
+    for state, expected in (
+        (iso["states"][(T_A, "ok")], "STATE_REPLAY"),
+        (iso["states"][(T_B, "expired")], "STATE_EXPIRED"),
+        ("state-that-does-not-exist-0000", "INVALID_STATE"),
+    ):
         async with sf() as s:
             with pytest.raises(MicrosoftAuthError) as exc:
                 await svc._consume_state_definer(s, state)
@@ -297,8 +383,11 @@ async def test_outbox_worker_claims_across_tenants_then_works_per_tenant(iso: di
     for t in (T_A, T_B):
         async with sf() as s:
             await set_tenant_context(s, t)
-            status = (await s.execute(text(
-                "SELECT outbox_status FROM notification_events"))).scalars().all()
+            status = (
+                (await s.execute(text("SELECT outbox_status FROM notification_events")))
+                .scalars()
+                .all()
+            )
         assert status == ["skipped_disabled"], (t, status)
     async with sf() as s:
         again = await WebPushNotificationService(offline).process_due_outbox(s)
@@ -312,19 +401,34 @@ async def test_push_endpoint_revocation_is_narrow(iso: dict) -> None:
     sf = get_session_factory()
     async with sf() as s:  # caller claims another tenant's owner key: refused
         await set_tenant_context(s, T_A)
-        n = (await s.execute(text("SELECT finops_revoke_push_endpoint_elsewhere(:h, :o)"),
-                             {"h": SHARED_ENDPOINT_HASH, "o": f"{T_B}:user-{T_B}"})).scalar()
+        n = (
+            await s.execute(
+                text("SELECT finops_revoke_push_endpoint_elsewhere(:h, :o)"),
+                {"h": SHARED_ENDPOINT_HASH, "o": f"{T_B}:user-{T_B}"},
+            )
+        ).scalar()
         assert n == 0
-        n = (await s.execute(text("SELECT finops_revoke_push_endpoint_elsewhere(:h, :o)"),
-                             {"h": SHARED_ENDPOINT_HASH, "o": f"{T_A}:user-{T_A}"})).scalar()
+        n = (
+            await s.execute(
+                text("SELECT finops_revoke_push_endpoint_elsewhere(:h, :o)"),
+                {"h": SHARED_ENDPOINT_HASH, "o": f"{T_A}:user-{T_A}"},
+            )
+        ).scalar()
         assert n == 1  # tenant B's stale subscription for the same browser endpoint
         await s.commit()
     admin = create_async_engine(iso["admin_url"])
     try:
         async with admin.connect() as c:
-            rows = dict((await c.execute(text(
-                "SELECT split_part(owner_key, ':', 1), enabled FROM "
-                "notification_device_subscriptions"))).all())
+            rows = dict(
+                (
+                    await c.execute(
+                        text(
+                            "SELECT split_part(owner_key, ':', 1), enabled FROM "
+                            "notification_device_subscriptions"
+                        )
+                    )
+                ).all()
+            )
     finally:
         await admin.dispose()
     assert rows == {T_A: True, T_B: False}
@@ -340,12 +444,17 @@ async def test_definer_functions_are_locked_down_and_work_under_unprivileged_own
     try:
         async with admin.connect() as c:
             for sig in DEFINER_FUNCTIONS:
-                info = (await c.execute(text(
-                    "SELECT p.prosecdef, p.proconfig, "
-                    "has_function_privilege('public', p.oid, 'EXECUTE'), "
-                    "has_function_privilege(:rt, p.oid, 'EXECUTE') "
-                    "FROM pg_proc p WHERE p.oid = to_regprocedure(:sig)"),
-                    {"sig": f"public.{sig}", "rt": RUNTIME_ROLE})).first()
+                info = (
+                    await c.execute(
+                        text(
+                            "SELECT p.prosecdef, p.proconfig, "
+                            "has_function_privilege('public', p.oid, 'EXECUTE'), "
+                            "has_function_privilege(:rt, p.oid, 'EXECUTE') "
+                            "FROM pg_proc p WHERE p.oid = to_regprocedure(:sig)"
+                        ),
+                        {"sig": f"public.{sig}", "rt": RUNTIME_ROLE},
+                    )
+                ).first()
                 assert info is not None, sig
                 prosecdef, proconfig, public_exec, runtime_exec = info
                 assert prosecdef and not public_exec and runtime_exec, sig
@@ -356,9 +465,13 @@ async def test_definer_functions_are_locked_down_and_work_under_unprivileged_own
                 await c.execute(text(f"ALTER TABLE {table} OWNER TO {owner}"))
             for sig in DEFINER_FUNCTIONS:
                 await c.execute(text(f"ALTER FUNCTION public.{sig} OWNER TO {owner}"))
-            await c.execute(text(
-                "INSERT INTO customer_refresh_settings (id, tenant_id) VALUES "
-                "(gen_random_uuid(), :a), (gen_random_uuid(), :b)"), {"a": T_A, "b": T_B})
+            await c.execute(
+                text(
+                    "INSERT INTO customer_refresh_settings (id, tenant_id) VALUES "
+                    "(gen_random_uuid(), :a), (gen_random_uuid(), :b)"
+                ),
+                {"a": T_A, "b": T_B},
+            )
     finally:
         await admin.dispose()
 
@@ -366,11 +479,17 @@ async def test_definer_functions_are_locked_down_and_work_under_unprivileged_own
     sf = get_session_factory()
     async with sf() as s:
         assert {T_A, T_B} <= set(await list_schedulable_tenant_ids(s))
-        row = (await s.execute(text("SELECT username FROM finops_app_session_lookup(:h)"),
-                               {"h": _h(iso["tokens"][T_A])})).first()
+        row = (
+            await s.execute(
+                text("SELECT username FROM finops_app_session_lookup(:h)"),
+                {"h": _h(iso["tokens"][T_A])},
+            )
+        ).first()
         assert row is not None and row[0] == f"user-{T_A}"
         # The runtime role is not the owner: the owner-only policy grants it nothing.
         assert (await s.execute(text("SELECT count(*) FROM app_user_sessions"))).scalar() == 0
-        assert (await s.execute(text("SELECT count(*) FROM customer_refresh_settings"))).scalar() == 0
+        assert (
+            await s.execute(text("SELECT count(*) FROM customer_refresh_settings"))
+        ).scalar() == 0
         uid = (await s.execute(text("SELECT current_user"))).scalar()
     assert uid == RUNTIME_ROLE
