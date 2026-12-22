@@ -184,12 +184,12 @@ async def enforce_runtime_role(session: AsyncSession) -> None:
     directly and tenant isolation relies on RLS policies with ``app.current_tenant_id``.
     """
     settings = get_settings()
-    if settings.db_identity_mode == "direct_restricted":
+    if getattr(settings, "db_identity_mode", "runtime_role") == "direct_restricted":
         return
     bind = session.get_bind()
     dialect_name = getattr(getattr(bind, "dialect", None), "name", "")
     if dialect_name == "postgresql":
-        role = settings.db_runtime_role
+        role = getattr(settings, "db_runtime_role", "finops_app_runtime")
         await session.execute(text(f'SET LOCAL ROLE "{role}"'))
 
 
@@ -313,8 +313,13 @@ async def _validate_direct_restricted_identity(
     """Validate the login identity for direct_restricted mode.
 
     The login must not be SUPERUSER, BYPASSRLS, CREATEROLE, or a member of dangerous
-    built-in roles. No NOLOGIN group role is required. Tenant isolation is enforced by
-    forced RLS policies with ``app.current_tenant_id`` set per transaction.
+    built-in roles.  It also must not own tables that have FORCE ROW LEVEL SECURITY with
+    a ``definer_owner_access`` policy — such ownership lets the runtime bypass tenant RLS
+    on those tables (the policy grants unrestricted access when ``current_user`` equals
+    the table owner).
+
+    No NOLOGIN group role is required.  Tenant isolation is enforced by forced RLS
+    policies with ``app.current_tenant_id`` set per transaction.
     """
     bind = session.get_bind()
     dialect_name = getattr(getattr(bind, "dialect", None), "name", "")
@@ -357,6 +362,37 @@ async def _validate_direct_restricted_identity(
     if row["any_dangerous_builtin"]:
         problems.append("login identity is a member of a pg_*_all_data/server-program role")
 
+    owned_rls_tables = (
+        await session.execute(
+            text(
+                """
+                SELECT c.relname::text
+                FROM pg_catalog.pg_class c
+                JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+                JOIN pg_catalog.pg_policy p ON p.polrelid = c.oid
+                WHERE n.nspname = 'public'
+                  AND c.relkind = 'r'
+                  AND c.relrowsecurity       -- RLS enabled
+                  AND c.relforcerowsecurity   -- FORCE RLS (applies to owner too)
+                  AND c.relowner = (SELECT r.oid FROM pg_catalog.pg_roles r
+                                    WHERE r.rolname = session_user)
+                  AND p.polname = 'definer_owner_access'
+                ORDER BY c.relname
+                """
+            ),
+        )
+    ).scalars().all()
+
+    if owned_rls_tables:
+        problems.append(
+            f"login identity owns {len(owned_rls_tables)} table(s) with FORCE RLS and "
+            f"definer_owner_access policy, which defeats tenant isolation: "
+            f"{', '.join(str(t) for t in owned_rls_tables)}. "
+            f"Use DB_IDENTITY_MODE=runtime_role with "
+            f"'GRANT finops_app_runtime TO <login>' instead, or transfer table ownership "
+            f"to a separate NOLOGIN role"
+        )
+
     info = {
         "dialect": "postgresql",
         "app_env": env_name,
@@ -365,6 +401,7 @@ async def _validate_direct_restricted_identity(
         "current_user": str(row["current_user"]),
         "rolsuper": bool(row["any_super"]),
         "rolbypassrls": bool(row["any_bypassrls"]),
+        "owned_rls_tables": [str(t) for t in owned_rls_tables],
         "enforced": True,
         "problems": problems,
         "validated": not problems,
