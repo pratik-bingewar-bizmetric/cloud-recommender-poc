@@ -8,8 +8,9 @@ Create Date: 2026-12-03
 from __future__ import annotations
 
 import sqlalchemy as sa
-from alembic import op
 from sqlalchemy.dialects import postgresql
+
+from alembic import op
 
 revision = "2026_12_03_0014"
 down_revision = "2026_12_03_0013"
@@ -39,12 +40,23 @@ def upgrade() -> None:
         sa.Column("role_arn", sa.String(length=512), nullable=True),
         sa.Column("role_name", sa.String(length=256), nullable=True),
         sa.Column("role_status", sa.String(length=48), nullable=False),
-        sa.Column("safe_arguments_json", _json_type(), nullable=False, server_default=sa.text("'{}'")),
-        sa.Column("sensitive_arg_keys_json", _json_type(), nullable=False, server_default=sa.text("'[]'")),
+        sa.Column(
+            "safe_arguments_json", _json_type(), nullable=False, server_default=sa.text("'{}'")
+        ),
+        sa.Column(
+            "sensitive_arg_keys_json", _json_type(), nullable=False, server_default=sa.text("'[]'")
+        ),
         sa.Column("tags_json", _json_type(), nullable=False, server_default=sa.text("'{}'")),
-        sa.Column("last_synced_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+        sa.Column(
+            "last_synced_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.func.now(),
+            nullable=False,
+        ),
         sa.PrimaryKeyConstraint("id"),
-        sa.UniqueConstraint("owner_key", "connection_id", "region", "job_name", name="uq_aws_glue_job"),
+        sa.UniqueConstraint(
+            "owner_key", "connection_id", "region", "job_name", name="uq_aws_glue_job"
+        ),
     )
     op.create_index("ix_aws_glue_jobs_owner_conn", "aws_glue_jobs", ["owner_key", "connection_id"])
 
@@ -67,11 +79,20 @@ def upgrade() -> None:
         sa.Column("dpu_seconds", sa.Float(), nullable=True),
         sa.Column("attempt", sa.Integer(), nullable=True),
         sa.Column("error_message_redacted", sa.Text(), nullable=True),
-        sa.Column("last_synced_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+        sa.Column(
+            "last_synced_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.func.now(),
+            nullable=False,
+        ),
         sa.PrimaryKeyConstraint("id"),
-        sa.UniqueConstraint("owner_key", "connection_id", "region", "job_name", "run_id", name="uq_aws_glue_job_run"),
+        sa.UniqueConstraint(
+            "owner_key", "connection_id", "region", "job_name", "run_id", name="uq_aws_glue_job_run"
+        ),
     )
-    op.create_index("ix_aws_glue_runs_owner_conn", "aws_glue_job_runs", ["owner_key", "connection_id"])
+    op.create_index(
+        "ix_aws_glue_runs_owner_conn", "aws_glue_job_runs", ["owner_key", "connection_id"]
+    )
 
     op.create_table(
         "aws_glue_workflows",
@@ -84,13 +105,24 @@ def upgrade() -> None:
         sa.Column("workflow_name", sa.String(length=256), nullable=False),
         sa.Column("nodes_json", _json_type(), nullable=False, server_default=sa.text("'[]'")),
         sa.Column("edges_json", _json_type(), nullable=False, server_default=sa.text("'[]'")),
-        sa.Column("broken_dependencies_json", _json_type(), nullable=False, server_default=sa.text("'[]'")),
+        sa.Column(
+            "broken_dependencies_json", _json_type(), nullable=False, server_default=sa.text("'[]'")
+        ),
         sa.Column("last_run_status", sa.String(length=48), nullable=True),
-        sa.Column("last_synced_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+        sa.Column(
+            "last_synced_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.func.now(),
+            nullable=False,
+        ),
         sa.PrimaryKeyConstraint("id"),
-        sa.UniqueConstraint("owner_key", "connection_id", "region", "workflow_name", name="uq_aws_glue_workflow"),
+        sa.UniqueConstraint(
+            "owner_key", "connection_id", "region", "workflow_name", name="uq_aws_glue_workflow"
+        ),
     )
-    op.create_index("ix_aws_glue_wf_owner_conn", "aws_glue_workflows", ["owner_key", "connection_id"])
+    op.create_index(
+        "ix_aws_glue_wf_owner_conn", "aws_glue_workflows", ["owner_key", "connection_id"]
+    )
 
 
 def downgrade() -> None:
@@ -100,4 +132,3 @@ def downgrade() -> None:
     op.drop_table("aws_glue_job_runs")
     op.drop_index("ix_aws_glue_jobs_owner_conn", table_name="aws_glue_jobs")
     op.drop_table("aws_glue_jobs")
-

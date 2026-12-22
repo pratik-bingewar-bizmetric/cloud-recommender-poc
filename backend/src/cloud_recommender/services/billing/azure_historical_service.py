@@ -45,13 +45,15 @@ async def ensure_azure_billing_tables(db: AsyncSession) -> None:
         return
     conn = await db.connection()
     await conn.run_sync(
-        lambda sync_conn: AzureBillingSnapshotModel.__table__.create(sync_conn, checkfirst=True)
+        lambda sync_conn: AzureBillingSnapshotModel.__table__.create(sync_conn, checkfirst=True)  # type: ignore[attr-defined]
     )
     await conn.run_sync(
-        lambda sync_conn: AzureBillingSyncStateModel.__table__.create(sync_conn, checkfirst=True)
+        lambda sync_conn: AzureBillingSyncStateModel.__table__.create(sync_conn, checkfirst=True)  # type: ignore[attr-defined]
     )
     await conn.run_sync(
-        lambda sync_conn: AzureProviderBillingServiceModel.__table__.create(sync_conn, checkfirst=True)
+        lambda sync_conn: AzureProviderBillingServiceModel.__table__.create(  # type: ignore[attr-defined]
+            sync_conn, checkfirst=True
+        )
     )
     _TABLES_ENSURED = True
 
@@ -242,7 +244,9 @@ async def import_csv_to_db(
                 skipped += 1
                 continue
             existing.actual_cost = rec.actual_cost_usd if rec.record_type == "actual" else None
-            existing.forecast_cost = rec.forecast_cost_usd if rec.record_type == "forecast" else None
+            existing.forecast_cost = (
+                rec.forecast_cost_usd if rec.record_type == "forecast" else None
+            )
             existing.currency = rec.currency
             existing.is_partial_period = rec.is_partial_period
             existing.source_filename = source_filename
@@ -285,7 +289,9 @@ async def import_csv_to_db(
         "forecast_records_count": sum(1 for r in res.records if r.record_type == "forecast"),
         "total_actual_cost": float(res.total_actual_cost),
         "total_actual_cost_exact": str(res.total_actual_cost),
-        "forecast_cost_usd": float(res.forecast_cost_usd) if res.forecast_cost_usd is not None else None,
+        "forecast_cost_usd": float(res.forecast_cost_usd)
+        if res.forecast_cost_usd is not None
+        else None,
         "forecast_date": res.forecast_date,
         "currency": res.currency,
         "source_filename": source_filename,
@@ -556,9 +562,13 @@ async def get_azure_historical_summary(
     sync_state = (
         {
             "api_version": sync_row.api_version,
-            "last_attempt_at": sync_row.last_attempt_at.isoformat() if sync_row.last_attempt_at else None,
+            "last_attempt_at": sync_row.last_attempt_at.isoformat()
+            if sync_row.last_attempt_at
+            else None,
             "last_successful_sync_at": (
-                sync_row.last_successful_sync_at.isoformat() if sync_row.last_successful_sync_at else None
+                sync_row.last_successful_sync_at.isoformat()
+                if sync_row.last_successful_sync_at
+                else None
             ),
             "last_status": sync_row.last_status,
             "last_http_status": sync_row.last_http_status,
@@ -697,7 +707,9 @@ async def get_azure_historical_summary(
                 prov_sum += sr.actual_cost
                 key = (sr.service_family, sr.service_name)
                 by_svc[key] = by_svc.get(key, 0.0) + float(sr.actual_cost)
-                by_month_prov[sr.billing_month] = by_month_prov.get(sr.billing_month, 0.0) + float(sr.actual_cost)
+                by_month_prov[sr.billing_month] = by_month_prov.get(sr.billing_month, 0.0) + float(
+                    sr.actual_cost
+                )
             prov_total = float(prov_sum)
             svc_breakdown = [
                 ServiceBreakdownItem(
@@ -752,7 +764,9 @@ async def get_azure_historical_summary(
         current_month_is_partial=latest_point.is_partial_period if latest_point else False,
         previous_month_cost=prev_point.actual_cost if prev_point else None,
         previous_month_label=prev_point.label if prev_point else None,
-        average_completed_monthly_cost=round(avg_completed, 6) if avg_completed is not None else None,
+        average_completed_monthly_cost=round(avg_completed, 6)
+        if avg_completed is not None
+        else None,
         highest_month=highest,
         lowest_month=lowest,
         mom_change_amount=latest_point.mom_delta if latest_point else None,
@@ -872,11 +886,17 @@ async def analyze_azure_spending_with_ai(
                 "currency": summary.currency,
                 "total_actual_cost": summary.total_actual_cost,
                 "provider_subscription_total": summary.provider_subscription_total,
-                "provider_service_breakdown": [s.model_dump() for s in summary.provider_service_breakdown[:12]],
+                "provider_service_breakdown": [
+                    s.model_dump() for s in summary.provider_service_breakdown[:12]
+                ],
                 "average_completed_monthly_cost": summary.average_completed_monthly_cost,
-                "highest_month": summary.highest_month.model_dump() if summary.highest_month else None,
+                "highest_month": summary.highest_month.model_dump()
+                if summary.highest_month
+                else None,
                 "lowest_month": summary.lowest_month.model_dump() if summary.lowest_month else None,
-                "forecast_metric": summary.forecast_metric.model_dump() if summary.forecast_metric else None,
+                "forecast_metric": summary.forecast_metric.model_dump()
+                if summary.forecast_metric
+                else None,
                 "monthly_series": [p.model_dump() for p in summary.monthly_series],
                 "anomalies": [a.model_dump() for a in summary.anomalies],
                 "data_granularity_note": "Subscription-level monthly aggregates only; no service, resource, or token-level breakdown in CSV.",

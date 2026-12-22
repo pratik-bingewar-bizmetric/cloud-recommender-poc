@@ -73,8 +73,12 @@ class AccessRequestService:
         """Extract immutable (user_id, display_name, email) from authenticated user."""
         user_id = user.sub or "local-dev-user"
         name = user.name or user.preferred_username or user_id
-        email = user.preferred_username if _is_valid_email(user.preferred_username) else f"{user_id}@finops.local"
-        return user_id, name, email
+        email = (
+            user.preferred_username
+            if _is_valid_email(user.preferred_username)
+            else f"{user_id}@finops.local"
+        )
+        return user_id, name, email  # type: ignore[return-value]
 
     def _can_review_request(self, user: AuthenticatedUser, req: AccessRequestModel) -> bool:
         """Verify reviewer is assigned approver or FinOpsAdmin; prevent self-approval by default."""
@@ -147,31 +151,49 @@ class AccessRequestService:
 
     async def _to_detail(self, db: AsyncSession, req: AccessRequestModel) -> AccessRequestDetail:
         items = (
-            await db.execute(
-                select(AccessRequestItemModel).where(AccessRequestItemModel.request_id == req.id)
+            (
+                await db.execute(
+                    select(AccessRequestItemModel).where(
+                        AccessRequestItemModel.request_id == req.id
+                    )
+                )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         events = (
-            await db.execute(
-                select(AccessRequestEventModel)
-                .where(AccessRequestEventModel.request_id == req.id)
-                .order_by(AccessRequestEventModel.created_at.asc())
+            (
+                await db.execute(
+                    select(AccessRequestEventModel)
+                    .where(AccessRequestEventModel.request_id == req.id)
+                    .order_by(AccessRequestEventModel.created_at.asc())
+                )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         approvals = (
-            await db.execute(
-                select(AccessRequestApprovalRecordModel)
-                .where(AccessRequestApprovalRecordModel.request_id == req.id)
-                .order_by(AccessRequestApprovalRecordModel.decided_at.asc())
+            (
+                await db.execute(
+                    select(AccessRequestApprovalRecordModel)
+                    .where(AccessRequestApprovalRecordModel.request_id == req.id)
+                    .order_by(AccessRequestApprovalRecordModel.decided_at.asc())
+                )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         outboxes = (
-            await db.execute(
-                select(AccessRequestEmailOutboxModel)
-                .where(AccessRequestEmailOutboxModel.request_id == req.id)
-                .order_by(AccessRequestEmailOutboxModel.queued_at.asc())
+            (
+                await db.execute(
+                    select(AccessRequestEmailOutboxModel)
+                    .where(AccessRequestEmailOutboxModel.request_id == req.id)
+                    .order_by(AccessRequestEmailOutboxModel.queued_at.asc())
+                )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
 
         perms_summary = ", ".join(i.requested_permission for i in items)
         return AccessRequestDetail(
@@ -276,13 +298,17 @@ class AccessRequestService:
         # Idempotency replay protection
         if payload.idempotency_key:
             existing = (
-                await db.execute(
-                    select(AccessRequestModel).where(
-                        AccessRequestModel.idempotency_key == payload.idempotency_key,
-                        AccessRequestModel.owner_key == owner_key,
+                (
+                    await db.execute(
+                        select(AccessRequestModel).where(
+                            AccessRequestModel.idempotency_key == payload.idempotency_key,
+                            AccessRequestModel.owner_key == owner_key,
+                        )
                     )
                 )
-            ).scalars().first()
+                .scalars()
+                .first()
+            )
             if existing is not None:
                 return await self._to_detail(db, existing)
 
@@ -290,7 +316,9 @@ class AccessRequestService:
         requested_caps = {i.capability for i in payload.items}
         dup_stmt = (
             select(AccessRequestModel, AccessRequestItemModel)
-            .join(AccessRequestItemModel, AccessRequestItemModel.request_id == AccessRequestModel.id)
+            .join(
+                AccessRequestItemModel, AccessRequestItemModel.request_id == AccessRequestModel.id
+            )
             .where(
                 AccessRequestModel.owner_key == owner_key,
                 AccessRequestModel.connection_id == payload.connection_id,
@@ -318,7 +346,8 @@ class AccessRequestService:
         if payload.route_to_admin or not approver_email:
             approver_email = self.settings.access_request_fallback_approver_email
             approver_name = (
-                self.settings.access_request_fallback_approver_name or "Platform Access Administrator"
+                self.settings.access_request_fallback_approver_name
+                or "Platform Access Administrator"
             )
         if not _is_valid_email(approver_email):
             raise HTTPException(
@@ -480,10 +509,16 @@ class AccessRequestService:
                 ):
                     continue
             items = (
-                await db.execute(
-                    select(AccessRequestItemModel).where(AccessRequestItemModel.request_id == r.id)
+                (
+                    await db.execute(
+                        select(AccessRequestItemModel).where(
+                            AccessRequestItemModel.request_id == r.id
+                        )
+                    )
                 )
-            ).scalars().all()
+                .scalars()
+                .all()
+            )
             summaries.append(
                 AccessRequestSummary(
                     id=str(r.id),
@@ -516,7 +551,9 @@ class AccessRequestService:
                     expires_at=r.expires_at,
                 )
             )
-        return AccessRequestListResponse(requests=summaries, total=len(summaries), counts_by_status=counts)
+        return AccessRequestListResponse(
+            requests=summaries, total=len(summaries), counts_by_status=counts
+        )
 
     async def get_access_request(
         self,
@@ -526,15 +563,21 @@ class AccessRequestService:
         request_id: uuid.UUID,
     ) -> AccessRequestDetail:
         req = (
-            await db.execute(
-                select(AccessRequestModel).where(
-                    AccessRequestModel.id == request_id,
-                    AccessRequestModel.owner_key == owner_key,
+            (
+                await db.execute(
+                    select(AccessRequestModel).where(
+                        AccessRequestModel.id == request_id,
+                        AccessRequestModel.owner_key == owner_key,
+                    )
                 )
             )
-        ).scalars().first()
+            .scalars()
+            .first()
+        )
         if req is None:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Access request not found.")
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="Access request not found."
+            )
         return await self._to_detail(db, req)
 
     async def record_decision(
@@ -550,21 +593,27 @@ class AccessRequestService:
         user_email = (user.preferred_username or "").strip().lower()
         tenant_id = rls_tenant_for(user) or ""
         req = (
-            await db.execute(
-                select(AccessRequestModel).where(
-                    AccessRequestModel.id == request_id,
-                    or_(
-                        AccessRequestModel.owner_key == owner_key,
-                        (AccessRequestModel.tenant_id == tenant_id)
-                        & (func.lower(AccessRequestModel.approver_email) == user_email)
-                        if user_email
-                        else False,
-                    ),
+            (
+                await db.execute(
+                    select(AccessRequestModel).where(
+                        AccessRequestModel.id == request_id,
+                        or_(
+                            AccessRequestModel.owner_key == owner_key,
+                            (AccessRequestModel.tenant_id == tenant_id)  # type: ignore[arg-type]
+                            & (func.lower(AccessRequestModel.approver_email) == user_email)
+                            if user_email
+                            else False,
+                        ),
+                    )
                 )
             )
-        ).scalars().first()
+            .scalars()
+            .first()
+        )
         if req is None:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Access request not found.")
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="Access request not found."
+            )
 
         if not self._can_review_request(user, req):
             raise HTTPException(
@@ -608,7 +657,8 @@ class AccessRequestService:
                 actor_name=uname,
                 actor_email=uemail,
                 outcome="approved",
-                details=comments or "Owner approved request — awaiting permission grant & verification.",
+                details=comments
+                or "Owner approved request — awaiting permission grant & verification.",
             )
             await self._notify_in_app_and_push(
                 db,
@@ -672,15 +722,21 @@ class AccessRequestService:
         request_id: uuid.UUID,
     ) -> AccessRequestDetail:
         req = (
-            await db.execute(
-                select(AccessRequestModel).where(
-                    AccessRequestModel.id == request_id,
-                    AccessRequestModel.owner_key == owner_key,
+            (
+                await db.execute(
+                    select(AccessRequestModel).where(
+                        AccessRequestModel.id == request_id,
+                        AccessRequestModel.owner_key == owner_key,
+                    )
                 )
             )
-        ).scalars().first()
+            .scalars()
+            .first()
+        )
         if req is None:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Access request not found.")
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="Access request not found."
+            )
         if req.status not in (
             AccessRequestStatus.REQUEST_RAISED.value,
             AccessRequestStatus.AWAITING_APPROVAL.value,
@@ -703,10 +759,16 @@ class AccessRequestService:
             )
 
         items = (
-            await db.execute(
-                select(AccessRequestItemModel).where(AccessRequestItemModel.request_id == req.id)
+            (
+                await db.execute(
+                    select(AccessRequestItemModel).where(
+                        AccessRequestItemModel.request_id == req.id
+                    )
+                )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         perm_labels = [f"{i.requested_permission} ({i.resource_scope})" for i in items]
         outbox = await self.email_service.queue_and_dispatch(
             db,
@@ -743,15 +805,21 @@ class AccessRequestService:
         reason: str | None = None,
     ) -> AccessRequestDetail:
         req = (
-            await db.execute(
-                select(AccessRequestModel).where(
-                    AccessRequestModel.id == request_id,
-                    AccessRequestModel.owner_key == owner_key,
+            (
+                await db.execute(
+                    select(AccessRequestModel).where(
+                        AccessRequestModel.id == request_id,
+                        AccessRequestModel.owner_key == owner_key,
+                    )
                 )
             )
-        ).scalars().first()
+            .scalars()
+            .first()
+        )
         if req is None:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Access request not found.")
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="Access request not found."
+            )
         if req.status in (
             AccessRequestStatus.ACCESS_GRANTED_VERIFIED.value,
             AccessRequestStatus.CANCELLED.value,
@@ -785,21 +853,33 @@ class AccessRequestService:
     ) -> AccessRequestRevalidateResponse:
         """Re-check actual read-only permissions (never grants IAM or treats approval as grant)."""
         req = (
-            await db.execute(
-                select(AccessRequestModel).where(
-                    AccessRequestModel.id == request_id,
-                    AccessRequestModel.owner_key == owner_key,
+            (
+                await db.execute(
+                    select(AccessRequestModel).where(
+                        AccessRequestModel.id == request_id,
+                        AccessRequestModel.owner_key == owner_key,
+                    )
                 )
             )
-        ).scalars().first()
+            .scalars()
+            .first()
+        )
         if req is None:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Access request not found.")
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="Access request not found."
+            )
 
         items = (
-            await db.execute(
-                select(AccessRequestItemModel).where(AccessRequestItemModel.request_id == req.id)
+            (
+                await db.execute(
+                    select(AccessRequestItemModel).where(
+                        AccessRequestItemModel.request_id == req.id
+                    )
+                )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
 
         perms_resp = await self.workload_service.get_workload_permissions(
             db,
@@ -959,7 +1039,11 @@ class AccessRequestService:
             workload_id_or_key=summary.workload_key,
         )
         restricted = perms_resp.restricted_capabilities if perms_resp else []
-        requested_caps = set(payload.capabilities) if payload.capabilities else {f.capability for f in restricted}
+        requested_caps = (
+            set(payload.capabilities)
+            if payload.capabilities
+            else {f.capability for f in restricted}
+        )
         target_findings = [f for f in restricted if f.capability in requested_caps]
         if not target_findings:
             raise HTTPException(
@@ -1016,7 +1100,10 @@ class AccessRequestService:
             existing_rows = (
                 await db.execute(
                     select(AccessRequestModel, AccessRequestItemModel)
-                    .join(AccessRequestItemModel, AccessRequestItemModel.request_id == AccessRequestModel.id)
+                    .join(
+                        AccessRequestItemModel,
+                        AccessRequestItemModel.request_id == AccessRequestModel.id,
+                    )
                     .where(
                         AccessRequestModel.owner_key == owner_key,
                         AccessRequestModel.connection_id == summary.connection_id,
@@ -1031,7 +1118,9 @@ class AccessRequestService:
             if not remaining_findings:
                 first_existing = existing_by_cap[grp_findings[0].capability]
                 created_details.append(
-                    await self.get_access_request(db, owner_key=owner_key, request_id=first_existing.id)
+                    await self.get_access_request(
+                        db, owner_key=owner_key, request_id=first_existing.id
+                    )
                 )
                 continue
 
@@ -1172,21 +1261,37 @@ class AccessRequestService:
     ) -> AccessRequestDetail:
         """Retry email delivery for an existing request without creating a duplicate request."""
         req = (
-            await db.execute(
-                select(AccessRequestModel).where(
-                    AccessRequestModel.id == request_id,
-                    AccessRequestModel.owner_key == owner_key,
+            (
+                await db.execute(
+                    select(AccessRequestModel).where(
+                        AccessRequestModel.id == request_id,
+                        AccessRequestModel.owner_key == owner_key,
+                    )
                 )
             )
-        ).scalars().first()
+            .scalars()
+            .first()
+        )
         if req is None:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Access request not found.")
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="Access request not found."
+            )
         if not req.approver_email:
-            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Approver email is not configured.")
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT, detail="Approver email is not configured."
+            )
 
         items = (
-            await db.execute(select(AccessRequestItemModel).where(AccessRequestItemModel.request_id == req.id))
-        ).scalars().all()
+            (
+                await db.execute(
+                    select(AccessRequestItemModel).where(
+                        AccessRequestItemModel.request_id == req.id
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
         perm_labels = [i.requested_permission for i in items] or ["Read-Only Access"]
 
         delegated_token: str | None = None
@@ -1220,10 +1325,14 @@ class AccessRequestService:
             delegated_access_token=delegated_token,
         )
         req.email_delivery_status = outbox.delivery_status
-        if outbox.delivery_status in (
-            EmailDeliveryStatus.ACCEPTED_BY_MAIL_SERVICE.value,
-            EmailDeliveryStatus.MOCK_SIMULATED.value,
-        ) and req.status == AccessRequestStatus.REQUEST_RAISED.value:
+        if (
+            outbox.delivery_status
+            in (
+                EmailDeliveryStatus.ACCEPTED_BY_MAIL_SERVICE.value,
+                EmailDeliveryStatus.MOCK_SIMULATED.value,
+            )
+            and req.status == AccessRequestStatus.REQUEST_RAISED.value
+        ):
             req.status = AccessRequestStatus.AWAITING_APPROVAL.value
         self._add_event(
             db,

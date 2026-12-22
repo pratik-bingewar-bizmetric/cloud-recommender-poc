@@ -1,23 +1,21 @@
 @echo off
 setlocal EnableExtensions EnableDelayedExpansion
 
-title Cloud Recommender - Local Operations and Startup V5.1 (Milestone 3J.2)
+title Cloud Recommender - Local Launcher V6.0
 
 REM ============================================================
-REM CLOUD RECOMMENDER POC - LOCAL OPERATIONAL LAUNCHER & CONTROLLER
-REM Backend : FastAPI         - Port 8000
-REM Frontend: Next.js 14      - Port 3000
-REM Database: PostgreSQL 16   - Port 5432
-REM Cloud   : Azure & Azure Databricks (642006393507276)
-REM Scope   : Dynamic Resource Selection & Context-Aware FinOps
+REM CLOUD RECOMMENDER POC - LOCAL LAUNCHER
+REM Backend : FastAPI + Uvicorn  - Port 8000
+REM Frontend: React + Vite       - Port 3000
+REM Database: PostgreSQL 16      - Port 5432
 REM
-REM Subcommands:
-REM   startup.bat [start]   - Launch full development stack (Default)
-REM   startup.bat status    - Check runtime health of all components
-REM   startup.bat stop      - Cleanly stop backend (8000) and frontend (3000)
-REM   startup.bat restart   - Stop and restart the full stack
-REM   startup.bat check     - Validate environment prerequisites only
-REM   startup.bat migrate   - Explicit, human-authorized database migrations
+REM Usage:
+REM   startup.bat [start]   - Launch full development stack (default)
+REM   startup.bat status    - Check runtime health
+REM   startup.bat stop      - Stop backend (8000) and frontend (3000)
+REM   startup.bat restart   - Stop and restart
+REM   startup.bat check     - Validate prerequisites only
+REM   startup.bat migrate   - Explicit database migration (human-authorized)
 REM ============================================================
 
 REM 1. PROJECT PATHS
@@ -25,9 +23,10 @@ set "PROJECT_ROOT=%~dp0"
 if "%PROJECT_ROOT:~-1%"=="\" set "PROJECT_ROOT=%PROJECT_ROOT:~0,-1%"
 
 set "BACKEND_DIR=%PROJECT_ROOT%\backend"
-set "FRONTEND_DIR=%PROJECT_ROOT%\frontend"
+set "FRONTEND_DIR=%PROJECT_ROOT%\frontend-vite"
+set "LOG_DIR=%PROJECT_ROOT%\logs"
+set "BACKEND_PYTHON=%BACKEND_DIR%\.venv\Scripts\python.exe"
 set "PG_SERVICE=postgresql-x64-16"
-set "API_URL=http://localhost:8000/api/v1"
 
 set "SUBCOMMAND=%~1"
 if "%SUBCOMMAND%"=="" set "SUBCOMMAND=start"
@@ -52,13 +51,13 @@ echo.
 echo ============================================================
 echo   STOPPING CLOUD RECOMMENDER SERVICES
 echo ============================================================
-echo Stopping verified backend process on port 8000...
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$conns=Get-NetTCPConnection -LocalPort 8000 -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique; if($conns){ foreach($id in $conns){ $proc=Get-Process -Id $id -ErrorAction SilentlyContinue; if($proc -and ($proc.ProcessName -match 'python|uvicorn' -or $proc.Path -match 'cloud-recommender')){ Stop-Process -Id $id -Force -ErrorAction SilentlyContinue; Write-Host ('  Verified and stopped backend process ' + $id + ' (' + $proc.ProcessName + ')') } else { Write-Host ('  Skipped non-application process ' + $id) } } } else { Write-Host '  Port 8000 is already free.' }"
+echo Stopping backend on port 8000...
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$conns=Get-NetTCPConnection -LocalPort 8000 -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique; if($conns){ foreach($id in $conns){ $proc=Get-Process -Id $id -ErrorAction SilentlyContinue; if($proc -and ($proc.ProcessName -match 'python|uvicorn' -or $proc.Path -match 'cloud-recommender')){ Stop-Process -Id $id -Force -ErrorAction SilentlyContinue; Write-Host ('  Stopped backend process ' + $id + ' (' + $proc.ProcessName + ')') } else { Write-Host ('  Skipped non-application process ' + $id) } } } else { Write-Host '  Port 8000 is already free.' }"
 
-echo Stopping verified frontend process on port 3000...
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$conns=Get-NetTCPConnection -LocalPort 3000 -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique; if($conns){ foreach($id in $conns){ $proc=Get-Process -Id $id -ErrorAction SilentlyContinue; if($proc -and ($proc.ProcessName -match 'node|next' -or $proc.Path -match 'node')){ Stop-Process -Id $id -Force -ErrorAction SilentlyContinue; Write-Host ('  Verified and stopped frontend process ' + $id + ' (' + $proc.ProcessName + ')') } else { Write-Host ('  Skipped non-application process ' + $id) } } } else { Write-Host '  Port 3000 is already free.' }"
+echo Stopping frontend on port 3000...
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$conns=Get-NetTCPConnection -LocalPort 3000 -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique; if($conns){ foreach($id in $conns){ $proc=Get-Process -Id $id -ErrorAction SilentlyContinue; if($proc -and ($proc.ProcessName -match 'node' -or $proc.Path -match 'node')){ Stop-Process -Id $id -Force -ErrorAction SilentlyContinue; Write-Host ('  Stopped frontend process ' + $id + ' (' + $proc.ProcessName + ')') } else { Write-Host ('  Skipped non-application process ' + $id) } } } else { Write-Host '  Port 3000 is already free.' }"
 
-echo All application services stopped cleanly.
+echo Services stopped.
 exit /b 0
 
 
@@ -73,50 +72,20 @@ goto DO_START
 
 
 REM ============================================================
-REM SUBCOMMAND: MIGRATE (EXPLICIT HUMAN AUTHORIZATION)
+REM SUBCOMMAND: STATUS
 REM ============================================================
-:DO_MIGRATE
+:DO_STATUS
 echo.
 echo ============================================================
-echo   EXPLICIT DATABASE SCHEMA MIGRATION (ALEMBIC)
+echo   CLOUD RECOMMENDER RUNTIME STATUS
 echo ============================================================
-
-call :RESOLVE_TOOLCHAIN
-if errorlevel 1 goto FAILED
-
-echo Target Database Connection:
-echo   Host    : 127.0.0.1
-echo   Port    : 5432
-echo   Database: cloud_recommender
-echo   User    : postgres
-echo.
-
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$c=New-Object System.Net.Sockets.TcpClient; try{$c.Connect('127.0.0.1',5432); exit 0}catch{exit 1}finally{$c.Dispose()}"
-if errorlevel 1 (
-    echo WARNING: PostgreSQL port 5432 is not currently responding.
-    echo Please ensure the PostgreSQL service is running before applying migrations.
-    exit /b 1
-)
-
-pushd "%BACKEND_DIR%"
-echo Checking current database schema version:
-"%UV%" run --project . --no-sync alembic current
-
-echo.
-echo Target head migration revision:
-"%UV%" run --project . --no-sync alembic heads
-
-echo.
-echo Applying schema migration up to head revision...
-"%UV%" run --project . --no-sync alembic upgrade head
-if errorlevel 1 (
-    popd
-    echo ERROR: Database migration failed.
-    exit /b 1
-)
-
-popd
-echo Database migration applied successfully.
+powershell -NoProfile -ExecutionPolicy Bypass -Command ^
+  "$pgOk=$false; try{$c=New-Object System.Net.Sockets.TcpClient; $c.Connect('127.0.0.1',5432); $pgOk=$true; $c.Dispose()}catch{};" ^
+  "if($pgOk){Write-Host '  PostgreSQL (5432)  : ONLINE' -ForegroundColor Green}else{Write-Host '  PostgreSQL (5432)  : OFFLINE' -ForegroundColor Red};" ^
+  "$beOk=$false; try{$r=Invoke-RestMethod 'http://127.0.0.1:8000/health' -TimeoutSec 2; if($r.status -eq 'ok'){$beOk=$true}}catch{};" ^
+  "if($beOk){Write-Host '  Backend    (8000)  : ONLINE' -ForegroundColor Green}else{Write-Host '  Backend    (8000)  : OFFLINE' -ForegroundColor Yellow};" ^
+  "$feOk=$false; try{$r=Invoke-WebRequest 'http://localhost:3000' -UseBasicParsing -TimeoutSec 2; if($r.StatusCode -ge 200){$feOk=$true}}catch{};" ^
+  "if($feOk){Write-Host '  Frontend   (3000)  : ONLINE' -ForegroundColor Green}else{Write-Host '  Frontend   (3000)  : OFFLINE' -ForegroundColor Yellow}"
 exit /b 0
 
 
@@ -126,7 +95,7 @@ REM ============================================================
 :DO_CHECK
 echo.
 echo ============================================================
-echo   ENVIRONMENT AND PREREQUISITE VALIDATION (NON-INTRUSIVE)
+echo   ENVIRONMENT VALIDATION
 echo ============================================================
 
 call :RESOLVE_TOOLCHAIN
@@ -134,32 +103,15 @@ if errorlevel 1 goto FAILED
 
 echo [OK] Backend directory   : %BACKEND_DIR%
 echo [OK] Frontend directory  : %FRONTEND_DIR%
-echo [OK] Python interpreter  : %BACKEND_DIR%\.venv\Scripts\python.exe
-echo [OK] Package manager (uv): %UV%
-echo [OK] PostgreSQL CLI      : %PSQL%
+echo [OK] Python interpreter  : %BACKEND_PYTHON%
 
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$c=New-Object System.Net.Sockets.TcpClient; try{$c.Connect('127.0.0.1',5432); Write-Host ' [OK] PostgreSQL service  : Responding on 127.0.0.1:5432'}catch{Write-Host ' [WARN] PostgreSQL service: Port 5432 not responding'}finally{$c.Dispose()}"
-
-where az >nul 2>&1
-if errorlevel 1 (
-    echo  [WARN] Azure CLI         : Not installed (offline mock mode will be used)
-) else (
-    echo  [OK] Azure CLI           : Installed
-)
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$c=New-Object System.Net.Sockets.TcpClient; try{$c.Connect('127.0.0.1',5432); Write-Host ' [OK] PostgreSQL         : Responding on 5432'}catch{Write-Host ' [WARN] PostgreSQL       : Port 5432 not responding'}finally{$c.Dispose()}"
 
 where node >nul 2>&1
-if errorlevel 1 (
-    echo  [FAIL] Node.js           : Not found
-) else (
-    echo  [OK] Node.js             : Installed
-)
+if errorlevel 1 (echo  [FAIL] Node.js          : Not found) else (echo  [OK] Node.js            : Installed)
 
 where npm >nul 2>&1
-if errorlevel 1 (
-    echo  [FAIL] npm               : Not found
-) else (
-    echo  [OK] npm                 : Installed
-)
+if errorlevel 1 (echo  [FAIL] npm              : Not found) else (echo  [OK] npm                : Installed)
 
 echo.
 echo Prerequisite check complete.
@@ -167,19 +119,44 @@ exit /b 0
 
 
 REM ============================================================
-REM SUBCOMMAND: STATUS
+REM SUBCOMMAND: MIGRATE
 REM ============================================================
-:DO_STATUS
+:DO_MIGRATE
 echo.
 echo ============================================================
-echo   CLOUD RECOMMENDER RUNTIME STATUS INSPECTION
+echo   DATABASE MIGRATION (EXPLICIT AUTHORIZATION)
 echo ============================================================
 
-call :RESOLVE_TOOLCHAIN >nul 2>&1
+call :RESOLVE_TOOLCHAIN
+if errorlevel 1 goto FAILED
 
-powershell -NoProfile -ExecutionPolicy Bypass -Command "Write-Host 'Runtime Health Summary:'; Write-Host '------------------------------------------------------------'; $pgOk=$false; try{$c=New-Object System.Net.Sockets.TcpClient; $c.Connect('127.0.0.1',5432); $pgOk=$true; $c.Dispose()}catch{}; if($pgOk){Write-Host '  Database Service (Port 5432) : ONLINE (127.0.0.1:5432)' -ForegroundColor Green}else{Write-Host '  Database Service (Port 5432) : OFFLINE / STOPPED' -ForegroundColor Red}; $beOk=$false; try{$r=Invoke-RestMethod 'http://127.0.0.1:8000/health' -TimeoutSec 2; if($r.status -eq 'ok'){$beOk=$true}}catch{}; if($beOk){Write-Host '  FastAPI Backend (Port 8000)  : ONLINE (http://127.0.0.1:8000/health)' -ForegroundColor Green}else{Write-Host '  FastAPI Backend (Port 8000)  : OFFLINE' -ForegroundColor Yellow}; $feOk=$false; try{$c=New-Object System.Net.Sockets.TcpClient; $c.Connect('127.0.0.1',3000); $feOk=$true; $c.Dispose()}catch{}; if($feOk){Write-Host '  Next.js Frontend (Port 3000) : ONLINE (http://localhost:3000)' -ForegroundColor Green}else{Write-Host '  Next.js Frontend (Port 3000) : OFFLINE' -ForegroundColor Yellow}; if($beOk){try{$st=Invoke-RestMethod 'http://127.0.0.1:8000/api/v1/finops/ingestion/status' -TimeoutSec 2; Write-Host ('  Databricks SQL Warehouse     : ' + $st.warehouse_status + ' (' + $st.warehouse_name + ')') -ForegroundColor Cyan; Write-Host '  Zero-Execution Guardrail     : ENFORCED (Compute mutations blocked)' -ForegroundColor Cyan}catch{Write-Host '  Databricks FinOps Engine     : READY (Offline Benchmark Mode)' -ForegroundColor Cyan}}else{Write-Host '  Databricks SQL Warehouse     : NOT_VERIFIED (Offline baseline: 05ed10a52697a344 remains untouched)' -ForegroundColor Cyan}; Write-Host '------------------------------------------------------------'"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$c=New-Object System.Net.Sockets.TcpClient; try{$c.Connect('127.0.0.1',5432); exit 0}catch{exit 1}finally{$c.Dispose()}"
+if errorlevel 1 (
+    echo ERROR: PostgreSQL port 5432 is not responding.
+    exit /b 1
+)
 
+pushd "%BACKEND_DIR%"
+set "PYTHONPATH=%BACKEND_DIR%\src"
 
+echo Current revision:
+"%BACKEND_PYTHON%" -m alembic current
+
+echo.
+echo Target head:
+"%BACKEND_PYTHON%" -m alembic heads
+
+echo.
+echo Applying migration...
+"%BACKEND_PYTHON%" -m alembic upgrade head
+if errorlevel 1 (
+    popd
+    echo ERROR: Migration failed.
+    exit /b 1
+)
+
+popd
+echo Migration applied successfully.
 exit /b 0
 
 
@@ -189,253 +166,177 @@ REM ============================================================
 :DO_START
 echo.
 echo ============================================================
-echo   CLOUD RECOMMENDER - LOCAL LAUNCHER V5.1 (PRODUCTION-GRADE)
+echo   CLOUD RECOMMENDER - LOCAL LAUNCHER V6.0
 echo ============================================================
-echo Root Directory: %PROJECT_ROOT%
-echo Backend Target: Port 8000
-echo Frontend Target: Port 3000
-echo Database Target: Port 5432 (PostgreSQL 16)
-echo Zero-Execution: Active (SQL compute warehouse remains STOPPED)
+echo Root     : %PROJECT_ROOT%
+echo Backend  : Port 8000 (FastAPI + Uvicorn)
+echo Frontend : Port 3000 (React + Vite)
+echo Database : Port 5432 (PostgreSQL 16)
 echo.
 
-echo [1/11] Checking project structure and environment dependencies...
+REM --- Step 1: Toolchain ---
+echo [1/9] Validating project structure and toolchain...
 call :RESOLVE_TOOLCHAIN
 if errorlevel 1 goto FAILED
-echo Project structure and toolchain verified.
+echo   OK.
 
-REM ============================================================
-REM 3. VERIFY & START POSTGRESQL
-REM ============================================================
-
+REM --- Step 2: Log directory ---
 echo.
-echo [2/11] Checking PostgreSQL service and socket...
+echo [2/9] Preparing log directory...
+if not exist "%LOG_DIR%" mkdir "%LOG_DIR%"
+echo   Logs: %LOG_DIR%
+
+REM --- Step 3: PostgreSQL ---
+echo.
+echo [3/9] Checking PostgreSQL on port 5432...
 
 powershell -NoProfile -ExecutionPolicy Bypass -Command "$c=New-Object System.Net.Sockets.TcpClient; try{$c.Connect('127.0.0.1',5432); exit 0}catch{exit 1}finally{$c.Dispose()}"
 
 if errorlevel 1 (
-    echo PostgreSQL port 5432 is not responding. Attempting to start service %PG_SERVICE%...
+    echo   Not responding. Attempting to start service %PG_SERVICE%...
     powershell -NoProfile -ExecutionPolicy Bypass -Command "$s=Get-Service -Name '%PG_SERVICE%' -ErrorAction SilentlyContinue; if($s){ if($s.Status -ne 'Running'){ Start-Service -Name '%PG_SERVICE%'; Start-Sleep -Seconds 3 } }"
-    
+
     powershell -NoProfile -ExecutionPolicy Bypass -Command "$c=New-Object System.Net.Sockets.TcpClient; try{$c.Connect('127.0.0.1',5432); exit 0}catch{exit 1}finally{$c.Dispose()}"
     if errorlevel 1 (
-        echo ERROR: PostgreSQL service is not running on port 5432.
-        echo Please ensure the PostgreSQL service is started or start it manually.
+        echo   ERROR: PostgreSQL is not running on port 5432.
         goto FAILED
     )
 )
+echo   PostgreSQL is responding.
 
-echo PostgreSQL is responding on 127.0.0.1:5432.
-
-REM ============================================================
-REM 4. DATABASE INTEGRITY CHECK (NON-DESTRUCTIVE)
-REM ============================================================
-
+REM --- Step 4: Database existence ---
 echo.
-echo [3/11] Checking cloud_recommender database...
+echo [4/9] Checking cloud_recommender database...
 
 powershell -NoProfile -ExecutionPolicy Bypass -Command "$r = & '%PSQL%' -h 127.0.0.1 -p 5432 -U postgres -d postgres -tAc 'SELECT 1 FROM pg_database WHERE datname=''cloud_recommender'';'; if($LASTEXITCODE -ne 0){exit 2}; if(($r -join '').Trim() -eq '1'){exit 0}else{exit 1}"
 
 if errorlevel 2 (
-    echo ERROR: PostgreSQL connection or authentication failed.
-    echo Please verify that the 'postgres' user is accessible.
+    echo   ERROR: PostgreSQL connection or authentication failed.
     goto FAILED
 )
 
 if errorlevel 1 (
-    echo Database 'cloud_recommender' does not exist. Creating...
+    echo   Database 'cloud_recommender' does not exist. Creating...
     "%PSQL%" -h 127.0.0.1 -p 5432 -U postgres -d postgres -c "CREATE DATABASE cloud_recommender OWNER postgres;"
     if errorlevel 1 (
-        echo ERROR: Database creation failed.
+        echo   ERROR: Database creation failed.
         goto FAILED
     )
-    echo Database 'cloud_recommender' created successfully.
+    echo   Database created.
 ) else (
-    echo Database 'cloud_recommender' exists. Preserving data integrity.
+    echo   Database 'cloud_recommender' exists.
 )
 
-REM ============================================================
-REM 5. DATABASE SCHEMA REVISION CHECK (NON-DESTRUCTIVE)
-REM ============================================================
-
+REM --- Step 5: Schema revision (informational) ---
 echo.
-echo [4/11] Checking database schema version...
-
+echo [5/9] Checking schema revision...
 pushd "%BACKEND_DIR%"
-
-echo Current database revision:
-"%UV%" run --project . --no-sync alembic current
-
-echo.
-echo Note: Schema migrations are decoupled from startup by default.
-echo Run 'startup.bat migrate' to explicitly apply pending schema changes.
-
+set "PYTHONPATH=%BACKEND_DIR%\src"
+"%BACKEND_PYTHON%" -m alembic current 2>nul
+echo   Note: Run 'startup.bat migrate' for pending schema changes.
 popd
 
-REM ============================================================
-REM 6. AZURE CLI & DATABRICKS AUTHENTICATION (READ-ONLY)
-REM ============================================================
-
+REM --- Step 6: Stop stale processes on target ports ---
 echo.
-echo [5/11] Checking Azure CLI authentication and Databricks identity...
+echo [6/9] Checking ports 8000 and 3000 for stale processes...
 
-where az >nul 2>&1
-if errorlevel 1 (
-    echo WARNING: Azure CLI is not installed. Application will use offline mock credentials.
-) else (
-    call az account get-access-token --resource https://management.azure.com/ --query expiresOn -o tsv >nul 2>&1
-    if errorlevel 1 (
-        echo Azure CLI session expired or not authenticated. Initiating read-only login...
-        call az login
-        if errorlevel 1 (
-            echo WARNING: Azure interactive login failed. Offline fallbacks will be active.
-        )
-    ) else (
-        echo Azure CLI session is valid.
-    )
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$conns=Get-NetTCPConnection -LocalPort 8000 -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique; if($conns){ foreach($id in $conns){ $proc=Get-Process -Id $id -ErrorAction SilentlyContinue; if($proc -and ($proc.ProcessName -match 'python|uvicorn')){ Write-Host ('  Found stale backend PID ' + $id + ' ? stopping...'); Stop-Process -Id $id -Force -ErrorAction SilentlyContinue } } }"
 
-    echo Authenticated Azure context:
-    call az account show --query "{Subscription:name, SubscriptionId:id, Identity:user.name}" --output table 2>nul
-)
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$conns=Get-NetTCPConnection -LocalPort 3000 -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique; if($conns){ foreach($id in $conns){ $proc=Get-Process -Id $id -ErrorAction SilentlyContinue; if($proc -and ($proc.ProcessName -match 'node')){ Write-Host ('  Found stale frontend PID ' + $id + ' ? stopping...'); Stop-Process -Id $id -Force -ErrorAction SilentlyContinue } } }"
 
-echo Target Azure Databricks Workspace:
-echo   Workspace ID : 642006393507276
-echo   Host URL     : https://adb-642006393507276.16.azuredatabricks.net
-echo   Permissions  : Reader, Cost Management Reader (100%% Read-Only)
-echo   Guardrail    : Zero-Execution Policy Active (No cloud mutations)
+timeout /t 1 /nobreak >nul
+echo   Ports clear.
 
-REM ============================================================
-REM 7. CONFIGURE FRONTEND API URL
-REM ============================================================
-
+REM --- Step 7: Start backend ---
 echo.
-echo [6/11] Configuring frontend environment...
+echo [7/9] Starting FastAPI backend on port 8000...
 
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$p=Join-Path '%FRONTEND_DIR%' '.env.local'; $line='NEXT_PUBLIC_API_URL=%API_URL%'; $items=@(); if(Test-Path $p){$items=Get-Content $p}; $found=$false; for($i=0;$i -lt $items.Count;$i++){if($items[$i] -match '^NEXT_PUBLIC_API_URL='){$items[$i]=$line;$found=$true}}; if(-not $found){$items+= $line}; Set-Content -Path $p -Value $items -Encoding utf8"
+REM Write a launcher script to avoid nested-quote issues with paths containing spaces
+set "BACKEND_LAUNCHER=%TEMP%\cr_backend_launch.cmd"
+set "BACKEND_LOG=%LOG_DIR%\backend.log"
 
-if errorlevel 1 (
-    echo ERROR: Frontend API configuration failed.
-    goto FAILED
-)
-echo Frontend API URL configured: %API_URL%
+> "%BACKEND_LAUNCHER%" echo @echo off
+>> "%BACKEND_LAUNCHER%" echo title Cloud Recommender - Backend (port 8000)
+>> "%BACKEND_LAUNCHER%" echo cd /d "%BACKEND_DIR%"
+>> "%BACKEND_LAUNCHER%" echo set "PYTHONPATH=%BACKEND_DIR%\src"
+>> "%BACKEND_LAUNCHER%" echo echo Backend starting at %%date%% %%time%%
+>> "%BACKEND_LAUNCHER%" echo echo.
+>> "%BACKEND_LAUNCHER%" echo "%BACKEND_PYTHON%" -u -m uvicorn cloud_recommender.main:app --host 127.0.0.1 --port 8000 --log-level info
+>> "%BACKEND_LAUNCHER%" echo echo.
+>> "%BACKEND_LAUNCHER%" echo echo Backend process exited with code %%errorlevel%%. Check output above.
+>> "%BACKEND_LAUNCHER%" echo pause
 
-REM ============================================================
-REM 8. CHECK FRONTEND DEPENDENCIES
-REM ============================================================
+start "Cloud Recommender - Backend" "%BACKEND_LAUNCHER%"
 
+echo   Waiting for health check (up to 60s)...
+
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$ok=$false; for($i=0;$i -lt 40;$i++){try{$r=Invoke-RestMethod 'http://127.0.0.1:8000/health' -TimeoutSec 2; if($r.status -eq 'ok'){$ok=$true;break}}catch{}; Start-Sleep -Milliseconds 1500}; if(-not $ok){Write-Host ''; Write-Host 'ERROR: Backend health check failed.' -ForegroundColor Red; Write-Host 'Check the backend terminal window for the actual error.' -ForegroundColor Yellow; exit 1}"
+
+if errorlevel 1 goto FAILED
+
+echo   Backend healthy: http://127.0.0.1:8000/health [OK]
+
+REM Also check /health/ready
+powershell -NoProfile -ExecutionPolicy Bypass -Command "try{$r=Invoke-RestMethod 'http://127.0.0.1:8000/health/ready' -TimeoutSec 3; Write-Host ('  Readiness : ' + $r.status + ' (database: ' + $r.database + ')')}catch{Write-Host '  Readiness : not available'}"
+
+REM --- Step 8: Start frontend ---
 echo.
-echo [7/11] Checking frontend dependencies...
+echo [8/9] Starting React+Vite frontend on port 3000...
 
 if not exist "%FRONTEND_DIR%\node_modules" (
-    echo Installing npm dependencies...
+    echo   Installing npm dependencies...
     pushd "%FRONTEND_DIR%"
-    set "NODE_USE_SYSTEM_CA=1"
     call npm install
     if errorlevel 1 (
         popd
-        echo ERROR: npm install failed.
+        echo   ERROR: npm install failed.
         goto FAILED
     )
     popd
-) else (
-    echo Frontend dependencies are installed.
 )
 
-REM ============================================================
-REM 9. START FASTAPI BACKEND (PORT 8000)
-REM ============================================================
+REM Write frontend launcher to avoid quoting issues
+set "FRONTEND_LAUNCHER=%TEMP%\cr_frontend_launch.cmd"
 
-echo.
-echo [8/11] Checking and starting FastAPI backend on port 8000...
+> "%FRONTEND_LAUNCHER%" echo @echo off
+>> "%FRONTEND_LAUNCHER%" echo title Cloud Recommender - Frontend (port 3000)
+>> "%FRONTEND_LAUNCHER%" echo cd /d "%FRONTEND_DIR%"
+>> "%FRONTEND_LAUNCHER%" echo npx vite --port 3000
+>> "%FRONTEND_LAUNCHER%" echo echo.
+>> "%FRONTEND_LAUNCHER%" echo echo Frontend process exited. Check output above.
+>> "%FRONTEND_LAUNCHER%" echo pause
 
-powershell -NoProfile -Command "try{$r=Invoke-RestMethod 'http://127.0.0.1:8000/health' -TimeoutSec 2; if($r.status -eq 'ok'){exit 0}}catch{}; exit 1"
+start "Cloud Recommender - Frontend" "%FRONTEND_LAUNCHER%"
+
+echo   Waiting for frontend availability (up to 45s)...
+
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$ok=$false; for($i=0;$i -lt 30;$i++){try{$r=Invoke-WebRequest 'http://localhost:3000' -UseBasicParsing -TimeoutSec 2; if($r.StatusCode -ge 200 -and $r.StatusCode -lt 500){$ok=$true;break}}catch{}; Start-Sleep -Milliseconds 1500}; if(-not $ok){Write-Host 'WARNING: Frontend did not respond on http://localhost:3000 within timeout.' -ForegroundColor Yellow; Write-Host 'Check the frontend terminal window.' -ForegroundColor Yellow; exit 1}"
 
 if errorlevel 1 (
-    echo Launching FastAPI backend server in a separate window...
-    start "Cloud Recommender - Backend" cmd /k "cd /d ""%BACKEND_DIR%"" && ""%UV%"" run --project . --no-sync uvicorn cloud_recommender.main:app --app-dir src --reload --host 127.0.0.1 --port 8000"
+    echo   Frontend may still be starting. Check the frontend terminal window.
 ) else (
-    echo Backend is already responding on port 8000.
+    echo   Frontend responding: http://localhost:3000 [OK]
 )
 
-echo Waiting for backend health check...
-
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$ok=$false; for($i=0;$i -lt 40;$i++){try{$r=Invoke-RestMethod 'http://127.0.0.1:8000/health' -TimeoutSec 2; if($r.status -eq 'ok'){$ok=$true;break}}catch{}; Start-Sleep -Milliseconds 1500}; if(-not $ok){exit 1}"
-
-if errorlevel 1 (
-    echo ERROR: Backend health check failed on http://127.0.0.1:8000/health.
-    echo Please inspect the backend terminal window for tracebacks.
-    goto FAILED
-)
-
-echo Backend is healthy: http://127.0.0.1:8000/health [OK]
-
-REM ============================================================
-REM 10. START NEXT.JS FRONTEND (PORT 3000)
-REM ============================================================
-
-echo.
-echo [9/11] Checking and starting Next.js frontend on port 3000...
-
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$c=New-Object System.Net.Sockets.TcpClient; try{$c.Connect('127.0.0.1',3000); exit 0}catch{exit 1}finally{$c.Dispose()}"
-
-if errorlevel 1 (
-    echo Launching Next.js frontend server in a separate window...
-    start "Cloud Recommender - Frontend" cmd /k "cd /d ""%FRONTEND_DIR%"" && set NODE_USE_SYSTEM_CA=1 && npm run dev"
-) else (
-    echo Port 3000 is already active. Assuming Next.js frontend is running.
-)
-
-echo Waiting for frontend availability...
-
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$ok=$false; for($i=0;$i -lt 30;$i++){try{$r=Invoke-WebRequest 'http://localhost:3000' -UseBasicParsing -TimeoutSec 2; if($r.StatusCode -ge 200 -and $r.StatusCode -lt 500){$ok=$true;break}}catch{}; Start-Sleep -Milliseconds 1500}; if(-not $ok){exit 1}"
-
-if errorlevel 1 (
-    echo WARNING: Frontend did not respond on http://localhost:3000 within timeout.
-    echo Check the Next.js frontend window for build or runtime output.
-) else (
-    echo Frontend is responding: http://localhost:3000 [OK]
-)
-
-REM ============================================================
-REM 11. POST-STARTUP FINOPS & DATABRICKS DIAGNOSTICS
-REM ============================================================
-
-echo.
-echo [10/11] Running post-startup read-only FinOps and Databricks diagnostics...
-
-powershell -NoProfile -ExecutionPolicy Bypass -Command "try{ $r=Invoke-RestMethod 'http://127.0.0.1:8000/api/v1/databricks/connections' -TimeoutSec 3; Write-Host ('  Discovered ' + $r.Count + ' registered Databricks workspace connection(s):'); foreach($c in $r){ Write-Host ('  - [' + $c.cloud.ToUpper() + '] ' + $c.workspace_name + ' (ID: ' + $c.workspace_id + ') -> ' + $c.status) } }catch{ Write-Host '  (Databricks API offline fallback available)' }"
-
-echo.
-echo Application Diagnostic Summary:
-echo   - Backend Status       : ONLINE (FastAPI / Uvicorn)
-echo   - Frontend Status      : ONLINE (Next.js 14 / App Router)
-echo   - Database Status      : ONLINE (PostgreSQL 16)
-echo   - Cloud Scope Manager  : AVAILABLE (Dynamic Resource Selection)
-echo   - Databricks Modules   : 15 MODULES OPERATIONAL (Workspace 642006393507276)
-echo   - SQL Warehouse Safety : STOPPED (Zero-Execution policy enforced)
-echo   - FinOps Command Center: 15 MODULES OPERATIONAL
-
-REM ============================================================
-REM 12. READY & BROWSER LAUNCH
-REM ============================================================
-
+REM --- Step 9: Summary and browser ---
 echo.
 echo ============================================================
-echo       CLOUD RECOMMENDER V5.1 - STARTUP COMPLETE
+echo       CLOUD RECOMMENDER V6.0 - STARTUP COMPLETE
 echo ============================================================
 echo.
-echo   Frontend Application : http://localhost:3000
-echo   FastAPI Swagger Docs : http://127.0.0.1:8000/docs
-echo   Backend Health Check : http://127.0.0.1:8000/health
+echo   Frontend     : http://localhost:3000
+echo   Backend API  : http://127.0.0.1:8000/docs
+echo   Health Check : http://127.0.0.1:8000/health
 echo.
-echo   Please keep both terminal windows open during your session.
+echo   Keep both terminal windows open during your session.
+echo   Run 'startup.bat stop' to shut down cleanly.
 echo.
 
-echo [11/11] Opening application in browser...
+echo [9/9] Opening browser...
 start "" "http://localhost:3000"
-start "" "http://127.0.0.1:8000/docs"
 
 echo.
-echo Startup completed successfully. Press any key to exit this launcher.
+echo Startup complete. Press any key to close this launcher.
 pause >nul
 exit /b 0
 
@@ -445,63 +346,49 @@ REM HELPER: RESOLVE TOOLCHAIN
 REM ============================================================
 :RESOLVE_TOOLCHAIN
 if not exist "%BACKEND_DIR%\pyproject.toml" (
-    echo ERROR: Backend project not found at %BACKEND_DIR%\pyproject.toml
+    echo   ERROR: Backend not found at %BACKEND_DIR%\pyproject.toml
     exit /b 1
 )
 
 if not exist "%BACKEND_DIR%\src\cloud_recommender\main.py" (
-    echo ERROR: FastAPI entrypoint not found at %BACKEND_DIR%\src\cloud_recommender\main.py
+    echo   ERROR: main.py not found at %BACKEND_DIR%\src\cloud_recommender\main.py
     exit /b 1
 )
 
 if not exist "%FRONTEND_DIR%\package.json" (
-    echo ERROR: Frontend project not found at %FRONTEND_DIR%\package.json
+    echo   ERROR: Frontend not found at %FRONTEND_DIR%\package.json
     exit /b 1
 )
 
-if not exist "%BACKEND_DIR%\.venv\Scripts\python.exe" (
-    echo ERROR: Backend Python virtual environment not found.
-    echo Expected: %BACKEND_DIR%\.venv\Scripts\python.exe
+if not exist "%BACKEND_PYTHON%" (
+    echo   ERROR: Python venv not found at %BACKEND_PYTHON%
+    echo   Run: cd backend ^&^& uv sync
     exit /b 1
 )
 
-REM Resilient UV Discovery
-set "UV="
-where uv >nul 2>&1 && for /f "delims=" %%I in ('where uv') do if not defined UV set "UV=%%I"
-if not defined UV if exist "%APPDATA%\Python\Python314\Scripts\uv.exe" set "UV=%APPDATA%\Python\Python314\Scripts\uv.exe"
-if not defined UV if exist "%LOCALAPPDATA%\Programs\uv\uv.exe" set "UV=%LOCALAPPDATA%\Programs\uv\uv.exe"
-if not defined UV if exist "%USERPROFILE%\.cargo\bin\uv.exe" set "UV=%USERPROFILE%\.cargo\bin\uv.exe"
-if not defined UV if exist "%BACKEND_DIR%\.venv\Scripts\uv.exe" set "UV=%BACKEND_DIR%\.venv\Scripts\uv.exe"
-
-if not defined UV (
-    echo ERROR: uv.exe was not found in PATH or standard user directories.
-    echo Please install uv or verify its location.
-    exit /b 1
-)
-
-REM Resilient PSQL Discovery
+REM PSQL discovery
 set "PSQL="
 where psql >nul 2>&1 && for /f "delims=" %%I in ('where psql') do if not defined PSQL set "PSQL=%%I"
 if not defined PSQL if exist "C:\Program Files\PostgreSQL\16\bin\psql.exe" set "PSQL=C:\Program Files\PostgreSQL\16\bin\psql.exe"
 if not defined PSQL if exist "C:\Program Files\PostgreSQL\15\bin\psql.exe" set "PSQL=C:\Program Files\PostgreSQL\15\bin\psql.exe"
-if not defined PSQL if exist "C:\Program Files\PostgreSQL\14\bin\psql.exe" set "PSQL=C:\Program Files\PostgreSQL\14\bin\psql.exe"
 
 if not defined PSQL (
-    echo ERROR: PostgreSQL psql.exe was not found in PATH or standard directories.
+    echo   ERROR: psql.exe not found in PATH or standard directories.
     exit /b 1
 )
 
 where node >nul 2>&1
 if errorlevel 1 (
-    echo ERROR: Node.js is not installed or not in PATH.
+    echo   ERROR: Node.js not found in PATH.
     exit /b 1
 )
 
 where npm >nul 2>&1
 if errorlevel 1 (
-    echo ERROR: npm is unavailable or not in PATH.
+    echo   ERROR: npm not found in PATH.
     exit /b 1
 )
+
 exit /b 0
 
 
@@ -511,12 +398,9 @@ REM ============================================================
 :FAILED
 echo.
 echo ============================================================
-echo STARTUP FAILED
+echo STARTUP FAILED - Review messages above.
 echo ============================================================
-echo.
-echo An error was encountered during the startup sequence.
-echo Please review the diagnostic messages above.
-echo Data integrity guarantee: No database records or project files were deleted.
+echo No database records or project files were modified.
 echo.
 pause
 exit /b 1

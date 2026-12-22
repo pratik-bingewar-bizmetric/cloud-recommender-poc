@@ -132,7 +132,9 @@ def _build_route_cache_key(
     resource_id: str | None,
     resource_type: str | None,
 ) -> FinopsCacheKey:
-    billing = getattr(service, "billing_service", None) or getattr(service, "_billing_service", None)
+    billing = getattr(service, "billing_service", None) or getattr(
+        service, "_billing_service", None
+    )
     usage_count = len(getattr(billing, "_usage_store", {}) or {})
     price_count = len(getattr(billing, "_price_store", {}) or {})
     return TenantSafeFinopsCache.build_key(
@@ -253,7 +255,10 @@ router = APIRouter(
 @router.get("/overview", response_model=ExecutiveOverviewResponse)
 def get_overview(
     connection_id: str = Query("databricks-azure-dev", description="Connection identifier"),
-    period: str = Query("month", description="Period: month, last, quarter, 7d, 30d, 90d, 12m, ytd, all, or YYYY-MM-DD:YYYY-MM-DD"),
+    period: str = Query(
+        "month",
+        description="Period: month, last, quarter, 7d, 30d, 90d, 12m, ytd, all, or YYYY-MM-DD:YYYY-MM-DD",
+    ),
     start_date: str | None = Query(None, description="Optional inclusive start date YYYY-MM-DD"),
     end_date: str | None = Query(None, description="Optional inclusive end date YYYY-MM-DD"),
     environment: str | None = Query(None, description="Environment filter"),
@@ -312,7 +317,10 @@ def get_cost_explorer(
     workspace_id: str | None = Query(None, description="Databricks workspace ID filter"),
     resource_id: str | None = Query(None, description="Child resource ID filter"),
     resource_type: str | None = Query(None, description="Child resource type filter"),
-    period: str = Query("month", description="Period: month, last, quarter, 7d, 30d, 90d, 12m, ytd, all, or YYYY-MM-DD:YYYY-MM-DD"),
+    period: str = Query(
+        "month",
+        description="Period: month, last, quarter, 7d, 30d, 90d, 12m, ytd, all, or YYYY-MM-DD:YYYY-MM-DD",
+    ),
     start_date: str | None = Query(None, description="Optional inclusive start date YYYY-MM-DD"),
     end_date: str | None = Query(None, description="Optional inclusive end date YYYY-MM-DD"),
     service: FinOpsAnalyticsService = Depends(get_finops_service),
@@ -571,7 +579,9 @@ def get_ai_economics(
     p = _as_str(period, "month") or "month"
     s_date = _as_str(start_date)
     e_date = _as_str(end_date)
-    tenant_id = _tenant_id_for(current_user) if isinstance(current_user, AuthenticatedUser) else None
+    tenant_id = (
+        _tenant_id_for(current_user) if isinstance(current_user, AuthenticatedUser) else None
+    )
     latest_ai_activity_at = _fetch_latest_ai_activity_at_sync(tenant_id, ws_id, cid)
 
     def _compute() -> AiEconomicsResponse:

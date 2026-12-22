@@ -299,7 +299,9 @@ def test_system_tables_retrieval_plan_and_double_counting_guard() -> None:
     assert res_null["total_combined_spend_usd"] is None
     assert res_null["double_counting_prevented"] is True
 
-    res_ok = reconcile_non_double_counted_spend(Decimal("100.00"), Decimal("85.00"), Decimal("5.00"))
+    res_ok = reconcile_non_double_counted_spend(
+        Decimal("100.00"), Decimal("85.00"), Decimal("5.00")
+    )
     assert res_ok["total_combined_spend_usd"] == Decimal("105.00")
 
 
@@ -333,4 +335,3 @@ def test_azure_workspace_registry_dedup_and_profile() -> None:
     assert az_conn.profile_name == "azure-databricks-finops"
     assert az_conn.region == "centralindia"
     assert az_conn.warehouse_id == "05ed10a52697a344"
-

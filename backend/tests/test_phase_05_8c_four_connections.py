@@ -44,7 +44,9 @@ async def test_phase_05_8c_aws_databricks_backend_and_worker_paths(
     worker_svc = _local_dev_service(monkeypatch)
     await worker_svc.sync_from_db("bizmetric", "admin")
     worker_svc._owner_key = None
-    auth_type, token = worker_svc._resolve_auth_args(worker_svc._workspaces["databricks-finops-dev"])
+    auth_type, token = worker_svc._resolve_auth_args(
+        worker_svc._workspaces["databricks-finops-dev"]
+    )
     assert auth_type == "pat"
     assert token
 
@@ -125,13 +127,17 @@ async def test_phase_05_8c_existing_connections_preserved_in_postgres() -> None:
     sf = get_session_factory()
     async with sf() as s:
         rows = (
-            await s.execute(
-                text(
-                    "SELECT id::text, provider, auth_method, scope_id "
-                    "FROM cloud_connections WHERE owner_tid = 'bizmetric'"
+            (
+                await s.execute(
+                    text(
+                        "SELECT id::text, provider, auth_method, scope_id "
+                        "FROM cloud_connections WHERE owner_tid = 'bizmetric'"
+                    )
                 )
             )
-        ).mappings().all()
+            .mappings()
+            .all()
+        )
     by_id = {r["id"]: r for r in rows}
     assert "80763f2a-7db3-4485-8fda-3145eb1324f0" in by_id
     assert "1ec77f73-1e5f-4c35-9f61-4be85beaba82" in by_id

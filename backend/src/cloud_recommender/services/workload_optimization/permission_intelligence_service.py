@@ -145,8 +145,12 @@ class PermissionIntelligenceService:
                     capability="workload_metadata",
                     label="Job Metadata & Configuration",
                     availability_status=Status.ACCESS_GRANTED,
-                    required_permission=GRANT_GUIDANCE["databricks_job_metadata"]["required_permission"],
-                    provider_permission_id=GRANT_GUIDANCE["databricks_job_metadata"]["provider_permission_id"],
+                    required_permission=GRANT_GUIDANCE["databricks_job_metadata"][
+                        "required_permission"
+                    ],
+                    provider_permission_id=GRANT_GUIDANCE["databricks_job_metadata"][
+                        "provider_permission_id"
+                    ],
                     resource_scope=f"workspace:{workspace_id}/job:{job_id}",
                     identity_requiring_access=identity_requiring_access,
                     reason="Job definition and task graph retrieved via read-only Jobs API.",
@@ -165,7 +169,9 @@ class PermissionIntelligenceService:
         if has_execution_history:
             hist_status = Status.ACCESS_GRANTED
             hist_msg = "Execution history is available."
-            hist_reason = "Recent job runs retrieved within configured read-only observation window."
+            hist_reason = (
+                "Recent job runs retrieved within configured read-only observation window."
+            )
             hist_req = False
         elif history_status == "PERMISSION_DENIED":
             hist_status = Status.ACCESS_DENIED
@@ -193,9 +199,13 @@ class PermissionIntelligenceService:
                     supporting_evidence=f"history_status={history_status or 'observed'}",
                     last_checked_at=now,
                     recommended_corrective_action=(
-                        "Grant CAN_VIEW on the job." if hist_req else "No permission action required."
+                        "Grant CAN_VIEW on the job."
+                        if hist_req
+                        else "No permission action required."
                     ),
-                    grant_instructions=GRANT_GUIDANCE["databricks_job_metadata"]["instructions"] if hist_req else [],
+                    grant_instructions=GRANT_GUIDANCE["databricks_job_metadata"]["instructions"]
+                    if hist_req
+                    else [],
                     request_eligible=hist_req,
                     is_mandatory=False,
                 )
@@ -212,7 +222,12 @@ class PermissionIntelligenceService:
 
         for src in source_records:
             st = str(src.get("access_status") or src.get("status") or "").upper()
-            path = str(src.get("source_path") or src.get("original_path") or src.get("task_key") or "unknown")
+            path = str(
+                src.get("source_path")
+                or src.get("original_path")
+                or src.get("task_key")
+                or "unknown"
+            )
             src_type = str(src.get("source_type") or "").lower()
             if st in ("ACCESSIBLE", "SOURCE_ACCESSIBLE", "ACCESS_GRANTED"):
                 accessible_paths.append(path)
@@ -264,19 +279,25 @@ class PermissionIntelligenceService:
         elif unsupported_types and not accessible_paths:
             src_status = Status.SOURCE_TYPE_UNSUPPORTED
             src_msg = "Task uses a non-notebook source type (e.g., wheel, JAR, or SQL/pipeline)."
-            src_reason = f"Source inspection is not applicable to: {', '.join(unsupported_types[:3])}."
+            src_reason = (
+                f"Source inspection is not applicable to: {', '.join(unsupported_types[:3])}."
+            )
             src_req = False
             guidance = []
         elif accessible_paths:
             src_status = Status.ACCESS_GRANTED
             src_msg = f"Partial source code available ({len(accessible_paths)} readable)."
-            src_reason = "Some tasks use readable notebooks while others are missing or non-notebook."
+            src_reason = (
+                "Some tasks use readable notebooks while others are missing or non-notebook."
+            )
             src_req = False
             guidance = []
         else:
             src_status = Status.NOT_YET_VERIFIED
             src_msg = "Source availability has not been inspected for this job yet."
-            src_reason = "Open Source Intelligence or run Check Access to inspect job-associated sources."
+            src_reason = (
+                "Open Source Intelligence or run Check Access to inspect job-associated sources."
+            )
             src_req = False
             guidance = GRANT_GUIDANCE["databricks_notebook_source"]["instructions"]
 
@@ -286,8 +307,12 @@ class PermissionIntelligenceService:
                     capability="source_code",
                     label="Notebook / Repository Source Code",
                     availability_status=src_status,
-                    required_permission=GRANT_GUIDANCE["databricks_notebook_source"]["required_permission"],
-                    provider_permission_id=GRANT_GUIDANCE["databricks_notebook_source"]["provider_permission_id"],
+                    required_permission=GRANT_GUIDANCE["databricks_notebook_source"][
+                        "required_permission"
+                    ],
+                    provider_permission_id=GRANT_GUIDANCE["databricks_notebook_source"][
+                        "provider_permission_id"
+                    ],
                     resource_scope=f"workspace:{workspace_id}/job:{job_id}/sources",
                     identity_requiring_access=identity_requiring_access,
                     reason=src_reason,
@@ -315,7 +340,9 @@ class PermissionIntelligenceService:
                 PermissionFindingItem(
                     capability="compute_metrics",
                     label="Compute Performance & Cluster Configuration",
-                    availability_status=Status.ACCESS_GRANTED if has_compute_metrics else Status.DATA_UNAVAILABLE,
+                    availability_status=Status.ACCESS_GRANTED
+                    if has_compute_metrics
+                    else Status.DATA_UNAVAILABLE,
                     required_permission="CAN_VIEW on Databricks Job & Clusters",
                     provider_permission_id="clusters:get",
                     resource_scope=f"workspace:{workspace_id}/job:{job_id}/compute",
@@ -332,7 +359,9 @@ class PermissionIntelligenceService:
                     ),
                     supporting_evidence=None,
                     last_checked_at=now,
-                    recommended_corrective_action="No action required." if has_compute_metrics else "Verify job compute mode.",
+                    recommended_corrective_action="No action required."
+                    if has_compute_metrics
+                    else "Verify job compute mode.",
                     grant_instructions=[],
                     request_eligible=False,
                     is_mandatory=False,
@@ -362,8 +391,12 @@ class PermissionIntelligenceService:
                     capability="cost_attribution",
                     label="Billing & Cost Attribution (Unity Catalog System Tables)",
                     availability_status=cost_avail,
-                    required_permission=GRANT_GUIDANCE["databricks_system_tables"]["required_permission"],
-                    provider_permission_id=GRANT_GUIDANCE["databricks_system_tables"]["provider_permission_id"],
+                    required_permission=GRANT_GUIDANCE["databricks_system_tables"][
+                        "required_permission"
+                    ],
+                    provider_permission_id=GRANT_GUIDANCE["databricks_system_tables"][
+                        "provider_permission_id"
+                    ],
                     resource_scope=f"workspace:{workspace_id}/catalog:system",
                     identity_requiring_access=identity_requiring_access,
                     reason=cost_reason,
@@ -375,7 +408,9 @@ class PermissionIntelligenceService:
                         if cost_req
                         else "No action required."
                     ),
-                    grant_instructions=GRANT_GUIDANCE["databricks_system_tables"]["instructions"] if cost_req else [],
+                    grant_instructions=GRANT_GUIDANCE["databricks_system_tables"]["instructions"]
+                    if cost_req
+                    else [],
                     request_eligible=cost_req,
                     is_mandatory=False,
                 )
@@ -471,7 +506,9 @@ class PermissionIntelligenceService:
                     reason=m_msg,
                     user_message=m_msg,
                     last_checked_at=now,
-                    recommended_corrective_action="Request monitoring viewer role." if m_req else "No action required.",
+                    recommended_corrective_action="Request monitoring viewer role."
+                    if m_req
+                    else "No action required.",
                     grant_instructions=m_guide["instructions"] if m_req else [],
                     request_eligible=m_req,
                     is_mandatory=False,
@@ -510,14 +547,18 @@ class PermissionIntelligenceService:
                         if c_guide
                         else "ce:GetCostAndUsage (read-only Cost Explorer)"
                     ),
-                    provider_permission_id=c_guide["provider_permission_id"] if c_guide else "ce:GetCostAndUsage",
+                    provider_permission_id=c_guide["provider_permission_id"]
+                    if c_guide
+                    else "ce:GetCostAndUsage",
                     resource_scope=f"{provider}:{connection_id}:{workload_id}/billing",
                     identity_requiring_access=identity_requiring_access,
                     reason=c_msg,
                     user_message=c_msg,
                     last_checked_at=now,
                     recommended_corrective_action=(
-                        "Request read-only billing viewer access." if c_req else "No action required."
+                        "Request read-only billing viewer access."
+                        if c_req
+                        else "No action required."
                     ),
                     grant_instructions=(
                         c_guide["instructions"]
@@ -557,4 +598,3 @@ class PermissionIntelligenceService:
             )
 
         return findings
-

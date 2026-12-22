@@ -625,7 +625,12 @@ class DatabricksAuthService:
             return WorkspaceClient(config=sdk_config)
 
         # Priority 3: Explicit Databricks CLI Profile (non-production, when azure-cli is not forced)
-        if profile and profile.strip() and not is_production and configured_auth not in ("azure-cli", "azure_cli", "cli"):
+        if (
+            profile
+            and profile.strip()
+            and not is_production
+            and configured_auth not in ("azure-cli", "azure_cli", "cli")
+        ):
             cli_bin = find_databricks_cli_executable(active_settings)
             if cli_bin:
                 logger.info(
@@ -735,9 +740,7 @@ class DatabricksAuthService:
             ".databricks.com",
         )
         if not any(hostname.endswith(suffix) for suffix in allowed_suffixes):
-            raise DatabricksAuthError(
-                f"Untrusted Databricks workspace hostname '{hostname}'."
-            )
+            raise DatabricksAuthError(f"Untrusted Databricks workspace hostname '{hostname}'.")
         return f"https://{parsed.netloc}"
 
     def test_pat_direct_rest(
@@ -790,11 +793,7 @@ class DatabricksAuthService:
 
         if resp.status_code == 200:
             data = resp.json() if resp.content else {}
-            username = (
-                data.get("userName")
-                or data.get("displayName")
-                or "authenticated_user"
-            )
+            username = data.get("userName") or data.get("displayName") or "authenticated_user"
             return True, f"Successfully authenticated as '{username}'.", str(username)
         if resp.status_code in (401, 403):
             return (

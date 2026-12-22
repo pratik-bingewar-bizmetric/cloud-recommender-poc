@@ -75,7 +75,10 @@ def test_operation_validator_allows_read_only_database_and_redshift_serverless_o
 
 def test_error_classification_distinguishes_access_region_and_api_errors() -> None:
     assert _classify_aws_error(RuntimeError("AccessDeniedException: 403")) == "ACCESS_RESTRICTED"
-    assert _classify_aws_error(RuntimeError("InvalidAction: not supported in region")) == "UNSUPPORTED_REGION"
+    assert (
+        _classify_aws_error(RuntimeError("InvalidAction: not supported in region"))
+        == "UNSUPPORTED_REGION"
+    )
     assert _classify_aws_error(RuntimeError("ThrottlingException")) == "API_ERROR"
 
 
@@ -192,14 +195,14 @@ async def test_database_persistence_dedup_and_tenant_isolation(
             )
 
         res_cnt = await db_session.scalar(
-            select(func.count()).select_from(AwsDatabaseResourceModel).where(
-                AwsDatabaseResourceModel.connection_id == conn_a
-            )
+            select(func.count())
+            .select_from(AwsDatabaseResourceModel)
+            .where(AwsDatabaseResourceModel.connection_id == conn_a)
         )
         rp_cnt = await db_session.scalar(
-            select(func.count()).select_from(AwsDatabaseRecoveryPointModel).where(
-                AwsDatabaseRecoveryPointModel.connection_id == conn_a
-            )
+            select(func.count())
+            .select_from(AwsDatabaseRecoveryPointModel)
+            .where(AwsDatabaseRecoveryPointModel.connection_id == conn_a)
         )
         assert res_cnt == 2
         assert rp_cnt == 1
@@ -233,8 +236,6 @@ async def test_database_persistence_dedup_and_tenant_isolation(
             )
         )
         await db_session.execute(
-            delete(AwsDatabaseResourceModel).where(
-                AwsDatabaseResourceModel.connection_id == conn_a
-            )
+            delete(AwsDatabaseResourceModel).where(AwsDatabaseResourceModel.connection_id == conn_a)
         )
         await db_session.commit()

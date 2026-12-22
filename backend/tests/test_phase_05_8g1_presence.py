@@ -129,16 +129,28 @@ async def test_hidden_grace_browser_close_multi_user_and_queued_job_recheck() ->
 
         # User 1 and User 2 both active
         await orch.record_heartbeat(
-            session, tenant_id=tenant_id, user_id="u1", session_id="s1", visibility_state="visible", now=t0
+            session,
+            tenant_id=tenant_id,
+            user_id="u1",
+            session_id="s1",
+            visibility_state="visible",
+            now=t0,
         )
         hb2 = await orch.record_heartbeat(
-            session, tenant_id=tenant_id, user_id="u2", session_id="s2", visibility_state="visible", now=t0
+            session,
+            tenant_id=tenant_id,
+            user_id="u2",
+            session_id="s2",
+            visibility_state="visible",
+            now=t0,
         )
         assert hb2.active_sessions_count == 2
         assert hb2.login_catchup_triggered is False  # shared tenant already active
 
         # User 1 logs out -> User 2 remains active
-        remaining = await orch.deactivate_session(session, tenant_id=tenant_id, session_id="s1", now=t0)
+        remaining = await orch.deactivate_session(
+            session, tenant_id=tenant_id, session_id="s1", now=t0
+        )
         assert remaining == 1
         assert await orch.has_active_session(session, tenant_id, now=t0) is True
 
@@ -151,12 +163,23 @@ async def test_hidden_grace_browser_close_multi_user_and_queued_job_recheck() ->
             visibility_state="hidden",
             now=t0 + timedelta(seconds=10),
         )
-        assert await orch.has_active_session(session, tenant_id, now=t0 + timedelta(seconds=60)) is True
-        assert await orch.has_active_session(session, tenant_id, now=t0 + timedelta(seconds=95)) is False
+        assert (
+            await orch.has_active_session(session, tenant_id, now=t0 + timedelta(seconds=60))
+            is True
+        )
+        assert (
+            await orch.has_active_session(session, tenant_id, now=t0 + timedelta(seconds=95))
+            is False
+        )
 
         # Enqueue a job while active, then expire session before execution -> worker must NOT call handler!
         await orch.record_heartbeat(
-            session, tenant_id=tenant_id, user_id="u2", session_id="s2", visibility_state="visible", now=t0 + timedelta(seconds=100)
+            session,
+            tenant_id=tenant_id,
+            user_id="u2",
+            session_id="s2",
+            visibility_state="visible",
+            now=t0 + timedelta(seconds=100),
         )
         due = await daemon.schedule_due_streams(
             session,

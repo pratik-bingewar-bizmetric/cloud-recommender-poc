@@ -146,6 +146,8 @@ async def microsoft_oauth_callback(
     except MicrosoftAuthError as exc:
         redirect = _error_redirect(base_url, exc.code)
     except Exception:
-        raise HTTPException(status_code=500, detail="Microsoft authentication callback failed.") from None
+        raise HTTPException(
+            status_code=500, detail="Microsoft authentication callback failed."
+        ) from None
     redirect.delete_cookie(OAUTH_BINDING_COOKIE, path=_binding_path())
     return redirect

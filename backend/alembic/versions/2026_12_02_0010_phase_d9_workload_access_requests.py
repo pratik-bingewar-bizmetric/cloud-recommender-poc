@@ -8,8 +8,9 @@ Create Date: 2026-12-02 12:30:00.000000
 from __future__ import annotations
 
 import sqlalchemy as sa
-from alembic import op
 from sqlalchemy.dialects import postgresql
+
+from alembic import op
 
 revision = "2026_12_02_0010"
 down_revision = "2026_12_02_0009"
@@ -36,12 +37,27 @@ def upgrade() -> None:
         sa.Column("reason", sa.Text(), nullable=False),
         sa.Column("supporting_evidence", sa.Text(), nullable=True),
         sa.Column("recommended_corrective_action", sa.Text(), nullable=False),
-        sa.Column("last_checked_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
+        sa.Column(
+            "last_checked_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
+        ),
         sa.PrimaryKeyConstraint("id"),
     )
-    op.create_index("ix_workload_permission_findings_owner_key", "workload_permission_findings", ["owner_key"])
-    op.create_index("ix_workload_permission_findings_connection_id", "workload_permission_findings", ["connection_id"])
-    op.create_index("ix_workload_permission_findings_workload_id", "workload_permission_findings", ["workload_id"])
+    op.create_index(
+        "ix_workload_permission_findings_owner_key", "workload_permission_findings", ["owner_key"]
+    )
+    op.create_index(
+        "ix_workload_permission_findings_connection_id",
+        "workload_permission_findings",
+        ["connection_id"],
+    )
+    op.create_index(
+        "ix_workload_permission_findings_workload_id",
+        "workload_permission_findings",
+        ["workload_id"],
+    )
 
     op.create_table(
         "workload_owner_mappings",
@@ -62,12 +78,23 @@ def upgrade() -> None:
         sa.Column("resolution_source", sa.String(length=128), nullable=False),
         sa.Column("confidence", sa.String(length=32), nullable=False),
         sa.Column("evidence", sa.Text(), nullable=False),
-        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
+        sa.Column(
+            "updated_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
+        ),
         sa.PrimaryKeyConstraint("id"),
     )
-    op.create_index("ix_workload_owner_mappings_owner_key", "workload_owner_mappings", ["owner_key"])
-    op.create_index("ix_workload_owner_mappings_connection_id", "workload_owner_mappings", ["connection_id"])
-    op.create_index("ix_workload_owner_mappings_workload_id", "workload_owner_mappings", ["workload_id"])
+    op.create_index(
+        "ix_workload_owner_mappings_owner_key", "workload_owner_mappings", ["owner_key"]
+    )
+    op.create_index(
+        "ix_workload_owner_mappings_connection_id", "workload_owner_mappings", ["connection_id"]
+    )
+    op.create_index(
+        "ix_workload_owner_mappings_workload_id", "workload_owner_mappings", ["workload_id"]
+    )
 
     op.create_table(
         "access_requests",
@@ -103,8 +130,18 @@ def upgrade() -> None:
         sa.Column("approved_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("verified_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("expires_at", sa.DateTime(timezone=True), nullable=True),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
-        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
+        ),
+        sa.Column(
+            "updated_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
+        ),
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("request_code"),
         sa.UniqueConstraint("idempotency_key"),
@@ -140,7 +177,12 @@ def upgrade() -> None:
         sa.Column("actor_email", sa.String(length=320), nullable=True),
         sa.Column("outcome", sa.String(length=64), nullable=False),
         sa.Column("details", sa.Text(), nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
+        ),
         sa.ForeignKeyConstraint(["request_id"], ["access_requests.id"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("id"),
     )
@@ -160,13 +202,17 @@ def upgrade() -> None:
         sa.Column("retry_count", sa.Integer(), nullable=False, server_default="0"),
         sa.Column("last_error", sa.Text(), nullable=True),
         sa.Column("provider_message_id", sa.String(length=256), nullable=True),
-        sa.Column("queued_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
+        sa.Column(
+            "queued_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False
+        ),
         sa.Column("sent_at", sa.DateTime(timezone=True), nullable=True),
         sa.ForeignKeyConstraint(["request_id"], ["access_requests.id"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("idempotency_key"),
     )
-    op.create_index("ix_access_request_email_outbox_request_id", "access_request_email_outbox", ["request_id"])
+    op.create_index(
+        "ix_access_request_email_outbox_request_id", "access_request_email_outbox", ["request_id"]
+    )
 
     op.create_table(
         "access_request_delivery_attempts",
@@ -177,12 +223,21 @@ def upgrade() -> None:
         sa.Column("status", sa.String(length=64), nullable=False),
         sa.Column("error_classification", sa.String(length=128), nullable=True),
         sa.Column("error_message", sa.Text(), nullable=True),
-        sa.Column("attempted_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
-        sa.ForeignKeyConstraint(["outbox_id"], ["access_request_email_outbox.id"], ondelete="CASCADE"),
+        sa.Column(
+            "attempted_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
+        ),
+        sa.ForeignKeyConstraint(
+            ["outbox_id"], ["access_request_email_outbox.id"], ondelete="CASCADE"
+        ),
         sa.PrimaryKeyConstraint("id"),
     )
     op.create_index(
-        "ix_access_request_delivery_attempts_outbox_id", "access_request_delivery_attempts", ["outbox_id"]
+        "ix_access_request_delivery_attempts_outbox_id",
+        "access_request_delivery_attempts",
+        ["outbox_id"],
     )
 
     op.create_table(
@@ -194,11 +249,20 @@ def upgrade() -> None:
         sa.Column("reviewer_name", sa.String(length=256), nullable=False),
         sa.Column("reviewer_email", sa.String(length=320), nullable=False),
         sa.Column("comments", sa.Text(), nullable=True),
-        sa.Column("decided_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
+        sa.Column(
+            "decided_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
+        ),
         sa.ForeignKeyConstraint(["request_id"], ["access_requests.id"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("id"),
     )
-    op.create_index("ix_access_request_approval_records_request_id", "access_request_approval_records", ["request_id"])
+    op.create_index(
+        "ix_access_request_approval_records_request_id",
+        "access_request_approval_records",
+        ["request_id"],
+    )
 
 
 def downgrade() -> None:
@@ -210,4 +274,3 @@ def downgrade() -> None:
     op.drop_table("access_requests")
     op.drop_table("workload_owner_mappings")
     op.drop_table("workload_permission_findings")
-

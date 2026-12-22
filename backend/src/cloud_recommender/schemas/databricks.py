@@ -213,7 +213,8 @@ class DatabricksConnectionTestResponse(BaseModel):
     tested_at: datetime
     auth_method: str | None = Field(default=None, description="Authentication method used for test")
     warehouses: list[SqlWarehouseStatus] = Field(
-        default_factory=list, description="Non-billable SQL warehouse inventory discovered during test"
+        default_factory=list,
+        description="Non-billable SQL warehouse inventory discovered during test",
     )
 
 
@@ -548,9 +549,7 @@ class DatabricksCredentialUpdateRequest(BaseModel):
     pat_token: SecretStr | None = Field(
         default=None, description="New Personal Access Token when auth_method='pat'"
     )
-    warehouse_id: str | None = Field(
-        default=None, description="Optional updated SQL warehouse ID"
-    )
+    warehouse_id: str | None = Field(default=None, description="Optional updated SQL warehouse ID")
     save_preference: Literal["persistent", "session"] = Field(
         default="persistent",
         description="Whether to persist encrypted credentials to PostgreSQL or session-only memory",

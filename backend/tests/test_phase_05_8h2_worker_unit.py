@@ -67,7 +67,10 @@ def test_provider_mode_is_never_fake_in_production() -> None:
 
 def test_stream_selection_requires_sql_approval_for_usage() -> None:
     assert select_streams({}, PROVIDER_MODE_DATABRICKS) == ([], False)
-    assert select_streams({"sql_ingestion_approved": "true"}, PROVIDER_MODE_DATABRICKS) == ([], False)
+    assert select_streams({"sql_ingestion_approved": "true"}, PROVIDER_MODE_DATABRICKS) == (
+        [],
+        False,
+    )
     assert select_streams({"sql_ingestion_approved": True}, PROVIDER_MODE_DATABRICKS) == (
         [StreamType.DATABRICKS_USAGE],
         True,
@@ -123,8 +126,13 @@ _ROW = {
 
 def _window() -> dict[str, Any]:
     end = datetime(2026, 12, 2, tzinfo=UTC)
-    return {"connection_id": "c", "workspace_id": "1234567890", "window_start": end - timedelta(days=1),
-            "window_end": end, "cursor": None}
+    return {
+        "connection_id": "c",
+        "workspace_id": "1234567890",
+        "window_start": end - timedelta(days=1),
+        "window_end": end,
+        "cursor": None,
+    }
 
 
 def test_fetcher_without_approval_fails_fast_403_and_sends_no_sql() -> None:
@@ -142,7 +150,9 @@ def test_fetcher_with_approval_maps_rows_and_refuses_truncation() -> None:
         return "signed-token"
 
     sql = _StubSql([_ROW])
-    page = asyncio.run(DatabricksBillingUsageFetcher(sql, approval_token_provider=approve).fetch_page(**_window()))
+    page = asyncio.run(
+        DatabricksBillingUsageFetcher(sql, approval_token_provider=approve).fetch_page(**_window())
+    )
     assert [r.record_id for r in page.records] == ["r-1"] and page.next_cursor is None
     assert sql.calls[0]["approval_token"] == "signed-token" and sql.calls[0]["is_approved"] is True
     assert "system.billing.usage" in sql.calls[0]["sql"]
@@ -150,9 +160,9 @@ def test_fetcher_with_approval_maps_rows_and_refuses_truncation() -> None:
     full = _StubSql([_ROW, {**_ROW, "record_id": "r-2"}])
     with pytest.raises(IngestionHttpError) as err:
         asyncio.run(
-            DatabricksBillingUsageFetcher(full, approval_token_provider=approve, row_limit=2).fetch_page(
-                **_window()
-            )
+            DatabricksBillingUsageFetcher(
+                full, approval_token_provider=approve, row_limit=2
+            ).fetch_page(**_window())
         )
     assert err.value.status_code == 413
 
@@ -211,7 +221,9 @@ def test_health_freshness_and_http_probe() -> None:
     assert fresh[0] == 200 and ready2[0] == 200
 
 
-def test_request_stop_is_idempotent_and_second_signal_forces(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_request_stop_is_idempotent_and_second_signal_forces(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     from cloud_recommender.workers.finops_worker import FinopsWorkerService
 
     monkeypatch.setenv("APP_ENV", "testing")
@@ -228,7 +240,9 @@ def test_fake_mode_refused_in_production() -> None:
     from cloud_recommender.workers.finops_worker import FinopsWorkerService, StartupValidationError
 
     svc = FinopsWorkerService(
-        FinopsWorkerSettings(), session_factory=MagicMock(), provider_mode=PROVIDER_MODE_FAKE,
+        FinopsWorkerSettings(),
+        session_factory=MagicMock(),
+        provider_mode=PROVIDER_MODE_FAKE,
         app_env="production",
     )
     with pytest.raises(StartupValidationError):

@@ -67,7 +67,11 @@ def test_csv_importer_classifies_13_records_and_requires_subscription() -> None:
     assert res.total_actual_cost == Decimal("6771.6320118264936")
     assert res.forecast_cost_usd == Decimal("333.26601501257755")
     assert res.forecast_date == "2026-12-31"
-    dec_actual = [r for r in res.records if r.billing_period_start == "2026-12-01" and r.record_type == "actual"]
+    dec_actual = [
+        r
+        for r in res.records
+        if r.billing_period_start == "2026-12-01" and r.record_type == "actual"
+    ]
     assert len(dec_actual) == 1
     assert dec_actual[0].is_partial_period is True
     assert all(r.verified_tokens is None for r in res.records)
@@ -91,10 +95,14 @@ async def test_db_persistence_date_filters_isolation_and_sync_failure_preservati
     test_owner = "test-owner-c-azure-billing"
     try:
         await db.execute(
-            delete(AzureBillingSnapshotModel).where(AzureBillingSnapshotModel.owner_key == test_owner)
+            delete(AzureBillingSnapshotModel).where(
+                AzureBillingSnapshotModel.owner_key == test_owner
+            )
         )
         await db.execute(
-            delete(AzureBillingSyncStateModel).where(AzureBillingSyncStateModel.owner_key == test_owner)
+            delete(AzureBillingSyncStateModel).where(
+                AzureBillingSyncStateModel.owner_key == test_owner
+            )
         )
         await db.commit()
 
@@ -120,7 +128,11 @@ async def test_db_persistence_date_filters_isolation_and_sync_failure_preservati
 
         # Default last_3_completed (Sep-Nov)
         s3 = await get_azure_historical_summary(
-            db, owner_key=test_owner, connection_id="conn-a", subscription_id=SUB_A, date_preset="last_3_completed"
+            db,
+            owner_key=test_owner,
+            connection_id="conn-a",
+            subscription_id=SUB_A,
+            date_preset="last_3_completed",
         )
         assert s3.total_actual_cost == pytest.approx(675.4520654183251, rel=1e-9)
         assert [m.billing_month for m in s3.monthly_series] == ["2026-09", "2026-10", "2026-11"]
@@ -130,24 +142,40 @@ async def test_db_persistence_date_filters_isolation_and_sync_failure_preservati
 
         # All historical
         s_all = await get_azure_historical_summary(
-            db, owner_key=test_owner, connection_id="conn-a", subscription_id=SUB_A, date_preset="all"
+            db,
+            owner_key=test_owner,
+            connection_id="conn-a",
+            subscription_id=SUB_A,
+            date_preset="all",
         )
         assert s_all.total_actual_cost == pytest.approx(6771.6320118264936, rel=1e-9)
 
         # Current month (Dec partial)
         s_cur = await get_azure_historical_summary(
-            db, owner_key=test_owner, connection_id="conn-a", subscription_id=SUB_A, date_preset="current_month"
+            db,
+            owner_key=test_owner,
+            connection_id="conn-a",
+            subscription_id=SUB_A,
+            date_preset="current_month",
         )
         assert s_cur.total_actual_cost == pytest.approx(117.702916623906, rel=1e-9)
         assert s_cur.current_month_is_partial is True
 
         # Cross-subscription / cross-owner isolation
         s_other = await get_azure_historical_summary(
-            db, owner_key="owner-b", connection_id="conn-a", subscription_id=SUB_A, date_preset="all"
+            db,
+            owner_key="owner-b",
+            connection_id="conn-a",
+            subscription_id=SUB_A,
+            date_preset="all",
         )
         assert s_other.record_count == 0
         s_sub_b = await get_azure_historical_summary(
-            db, owner_key=test_owner, connection_id="conn-a", subscription_id=SUB_B, date_preset="all"
+            db,
+            owner_key=test_owner,
+            connection_id="conn-a",
+            subscription_id=SUB_B,
+            date_preset="all",
         )
         assert s_sub_b.record_count == 0
 
@@ -162,7 +190,11 @@ async def test_db_persistence_date_filters_isolation_and_sync_failure_preservati
             error_message="Cost Management Reader required",
         )
         s_after_fail = await get_azure_historical_summary(
-            db, owner_key=test_owner, connection_id="conn-a", subscription_id=SUB_A, date_preset="all"
+            db,
+            owner_key=test_owner,
+            connection_id="conn-a",
+            subscription_id=SUB_A,
+            date_preset="all",
         )
         assert s_after_fail.total_actual_cost == pytest.approx(6771.6320118264936, rel=1e-9)
         assert s_after_fail.sync_state["last_http_status"] == 403
@@ -174,10 +206,14 @@ async def test_db_persistence_date_filters_isolation_and_sync_failure_preservati
         assert ai_gate.status == "APPROVAL_REQUIRED"
     finally:
         await db.execute(
-            delete(AzureBillingSnapshotModel).where(AzureBillingSnapshotModel.owner_key == test_owner)
+            delete(AzureBillingSnapshotModel).where(
+                AzureBillingSnapshotModel.owner_key == test_owner
+            )
         )
         await db.execute(
-            delete(AzureBillingSyncStateModel).where(AzureBillingSyncStateModel.owner_key == test_owner)
+            delete(AzureBillingSyncStateModel).where(
+                AzureBillingSyncStateModel.owner_key == test_owner
+            )
         )
         await db.commit()
         await db.close()
@@ -196,7 +232,11 @@ async def test_official_cost_management_api_2026_06_01_pagination_and_429() -> N
                 200,
                 json={
                     "properties": {
-                        "columns": [{"name": "PreTaxCost"}, {"name": "BillingMonth"}, {"name": "Currency"}],
+                        "columns": [
+                            {"name": "PreTaxCost"},
+                            {"name": "BillingMonth"},
+                            {"name": "Currency"},
+                        ],
                         "rows": [[313.39, "20261101", "USD"]],
                     }
                 },
@@ -206,7 +246,11 @@ async def test_official_cost_management_api_2026_06_01_pagination_and_429() -> N
             json={
                 "properties": {
                     "nextLink": f"https://management.azure.com/subscriptions/{SUB_A}/providers/Microsoft.CostManagement/query?api-version=2026-06-01&skiptoken=page2",
-                    "columns": [{"name": "PreTaxCost"}, {"name": "BillingMonth"}, {"name": "Currency"}],
+                    "columns": [
+                        {"name": "PreTaxCost"},
+                        {"name": "BillingMonth"},
+                        {"name": "Currency"},
+                    ],
                     "rows": [[263.56, "20260901", "USD"]],
                 }
             },
@@ -222,7 +266,9 @@ async def test_official_cost_management_api_2026_06_01_pagination_and_429() -> N
         expires_at=(datetime.now(UTC) + timedelta(hours=1)).timestamp(),
     )
     svc = AzureLiveDataService(session, Settings(), transport=httpx.MockTransport(handler))
-    res = await svc.cost_query(SUB_A, from_date="2026-09-01", to_date="2026-11-30", granularity="Monthly")
+    res = await svc.cost_query(
+        SUB_A, from_date="2026-09-01", to_date="2026-11-30", granularity="Monthly"
+    )
     assert res.state.value == "accessible"
     assert len(res.items or []) == 2
     assert any("api-version=2026-06-01" in u for u in seen_urls)
@@ -262,7 +308,9 @@ async def test_june_to_november_reconciles_to_4129_49_and_token_csv_import() -> 
 """
     try:
         await db.execute(
-            delete(AzureBillingSnapshotModel).where(AzureBillingSnapshotModel.owner_key == test_owner)
+            delete(AzureBillingSnapshotModel).where(
+                AzureBillingSnapshotModel.owner_key == test_owner
+            )
         )
         await db.execute(
             delete(AzureTokenTelemetryModel).where(AzureTokenTelemetryModel.owner_key == test_owner)
@@ -270,24 +318,44 @@ async def test_june_to_november_reconciles_to_4129_49_and_token_csv_import() -> 
         await db.commit()
 
         await import_csv_to_db(
-            db, csv_text=SAMPLE_CSV, owner_key=test_owner, connection_id="conn-a", subscription_id=SUB_A
+            db,
+            csv_text=SAMPLE_CSV,
+            owner_key=test_owner,
+            connection_id="conn-a",
+            subscription_id=SUB_A,
         )
         s6 = await get_azure_historical_summary(
-            db, owner_key=test_owner, connection_id="conn-a", subscription_id=SUB_A, date_preset="last_6_completed"
+            db,
+            owner_key=test_owner,
+            connection_id="conn-a",
+            subscription_id=SUB_A,
+            date_preset="last_6_completed",
         )
         assert s6.total_actual_cost == pytest.approx(4129.491281964643, rel=1e-9)
 
         imp_tok = await import_cost_details_csv_for_tokens(
-            db, csv_text=token_csv, owner_key=test_owner, connection_id="conn-a", subscription_id=SUB_A
+            db,
+            csv_text=token_csv,
+            owner_key=test_owner,
+            connection_id="conn-a",
+            subscription_id=SUB_A,
         )
         assert imp_tok["imported_count"] == 3
         dup_tok = await import_cost_details_csv_for_tokens(
-            db, csv_text=token_csv, owner_key=test_owner, connection_id="conn-a", subscription_id=SUB_A
+            db,
+            csv_text=token_csv,
+            owner_key=test_owner,
+            connection_id="conn-a",
+            subscription_id=SUB_A,
         )
         assert dup_tok["duplicate_skipped_count"] == 3
 
         tok_sum = await get_azure_token_summary(
-            db, owner_key=test_owner, connection_id="conn-a", subscription_id=SUB_A, date_preset="last_3_completed"
+            db,
+            owner_key=test_owner,
+            connection_id="conn-a",
+            subscription_id=SUB_A,
+            date_preset="last_3_completed",
         )
         assert tok_sum.total_observed_tokens is None
         assert tok_sum.billed_token_quantities == 200_000
@@ -296,7 +364,9 @@ async def test_june_to_november_reconciles_to_4129_49_and_token_csv_import() -> 
         assert tok_sum.non_token_ai_expenditure == pytest.approx(20.0, rel=1e-6)
     finally:
         await db.execute(
-            delete(AzureBillingSnapshotModel).where(AzureBillingSnapshotModel.owner_key == test_owner)
+            delete(AzureBillingSnapshotModel).where(
+                AzureBillingSnapshotModel.owner_key == test_owner
+            )
         )
         await db.execute(
             delete(AzureTokenTelemetryModel).where(AzureTokenTelemetryModel.owner_key == test_owner)

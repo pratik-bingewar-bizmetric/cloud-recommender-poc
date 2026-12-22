@@ -121,7 +121,10 @@ class AwsGlueIntelligenceService:
     ) -> dict[str, Any]:
         endpoint = f"https://glue.{region}.amazonaws.com/"
         body = json.dumps(payload)
-        headers = {"Content-Type": "application/x-amz-json-1.1", "X-Amz-Target": f"AWSGlue.{action}"}
+        headers = {
+            "Content-Type": "application/x-amz-json-1.1",
+            "X-Amz-Target": f"AWSGlue.{action}",
+        }
         signed = sign_aws_request(
             method="POST",
             url=endpoint,
@@ -135,7 +138,9 @@ class AwsGlueIntelligenceService:
         )
         resp = await client.post(endpoint, headers=signed, content=body)
         if resp.status_code != 200:
-            raise RuntimeError(f"glue.{action} HTTP {resp.status_code}: {_sanitize_aws_error(resp.text[:240])}")
+            raise RuntimeError(
+                f"glue.{action} HTTP {resp.status_code}: {_sanitize_aws_error(resp.text[:240])}"
+            )
         return dict(resp.json())
 
     async def _check_iam_role(
@@ -147,7 +152,9 @@ class AwsGlueIntelligenceService:
         if not role_name:
             return "ROLE_NOT_YET_VERIFIED"
         endpoint = "https://iam.amazonaws.com/"
-        body = urllib.parse.urlencode({"Action": "GetRole", "RoleName": role_name, "Version": "2010-05-08"})
+        body = urllib.parse.urlencode(
+            {"Action": "GetRole", "RoleName": role_name, "Version": "2010-05-08"}
+        )
         headers = {"Content-Type": "application/x-www-form-urlencoded; charset=utf-8"}
         signed = sign_aws_request(
             method="POST",
@@ -208,7 +215,9 @@ class AwsGlueIntelligenceService:
                 scanned_regions=target_regions,
                 data_source="persisted_cache",
                 cost_summary=self._build_cost_summary(account_id),
-                access_restrictions=["AWS credentials are unavailable; refresh requires active read-only credentials."],
+                access_restrictions=[
+                    "AWS credentials are unavailable; refresh requires active read-only credentials."
+                ],
             )
 
         jobs: list[AwsGlueJobItem] = []
@@ -246,19 +255,29 @@ class AwsGlueIntelligenceService:
                         role_arn = rj.get("Role")
                         role_name = _extract_role_name(role_arn)
                         if role_name and role_name not in role_cache:
-                            role_cache[role_name] = await self._check_iam_role(client, creds, role_name)
+                            role_cache[role_name] = await self._check_iam_role(
+                                client, creds, role_name
+                            )
                         role_status: GlueRoleStatus = (
-                            role_cache.get(role_name, "ROLE_NOT_YET_VERIFIED") if role_name else "ROLE_NOT_YET_VERIFIED"
+                            role_cache.get(role_name, "ROLE_NOT_YET_VERIFIED")
+                            if role_name
+                            else "ROLE_NOT_YET_VERIFIED"
                         )
 
-                        safe_args, sensitive_keys = sanitize_glue_arguments(rj.get("DefaultArguments"))
+                        safe_args, sensitive_keys = sanitize_glue_arguments(
+                            rj.get("DefaultArguments")
+                        )
 
                         # Tags
                         tags: dict[str, str] = {}
                         job_arn = f"arn:aws:glue:{reg}:{account_id}:job/{jname}"
                         try:
                             t_resp = await self._post_glue(
-                                client, creds, region=reg, action="GetTags", payload={"ResourceArn": job_arn}
+                                client,
+                                creds,
+                                region=reg,
+                                action="GetTags",
+                                payload={"ResourceArn": job_arn},
                             )
                             tags = {str(k): str(v) for k, v in (t_resp.get("Tags") or {}).items()}
                         except Exception:
@@ -266,9 +285,9 @@ class AwsGlueIntelligenceService:
 
                         # Job Runs
                         runs: list[AwsGlueJobRunItem] = []
-                        run_status: Literal["AVAILABLE", "EMPTY_RETAINED_HISTORY", "ACCESS_RESTRICTED"] = (
-                            "EMPTY_RETAINED_HISTORY"
-                        )
+                        run_status: Literal[
+                            "AVAILABLE", "EMPTY_RETAINED_HISTORY", "ACCESS_RESTRICTED"
+                        ] = "EMPTY_RETAINED_HISTORY"
                         try:
                             runs_resp = await self._post_glue(
                                 client,
@@ -294,7 +313,9 @@ class AwsGlueIntelligenceService:
                                         number_of_workers=rr.get("NumberOfWorkers"),
                                         dpu_seconds=rr.get("DPUSeconds"),
                                         attempt=rr.get("Attempt"),
-                                        error_message_redacted=redact_log_message(str(rr["ErrorMessage"]))
+                                        error_message_redacted=redact_log_message(
+                                            str(rr["ErrorMessage"])
+                                        )
                                         if rr.get("ErrorMessage")
                                         else None,
                                     )
@@ -307,7 +328,11 @@ class AwsGlueIntelligenceService:
                         mon_caps = (
                             ["CloudWatch Logs (Python Shell)", "Run State & ExecutionTime"]
                             if jcat == "python_shell"
-                            else ["CloudWatch Logs (/aws-glue/jobs/output & error)", "Spark UI (when enabled)", "Glue Job Metrics"]
+                            else [
+                                "CloudWatch Logs (/aws-glue/jobs/output & error)",
+                                "Spark UI (when enabled)",
+                                "Glue Job Metrics",
+                            ]
                         )
                         jobs.append(
                             AwsGlueJobItem(
@@ -329,7 +354,9 @@ class AwsGlueIntelligenceService:
                                 run_history_status=run_status,
                                 monitoring_capabilities=mon_caps,
                                 spark_ui_applicable=(jcat != "python_shell"),
-                                is_continuously_active=any(r.job_run_state == "RUNNING" for r in runs),
+                                is_continuously_active=any(
+                                    r.job_run_state == "RUNNING" for r in runs
+                                ),
                             )
                         )
                 except Exception as exc:
@@ -337,7 +364,15 @@ class AwsGlueIntelligenceService:
 
                 # 2. Workflows & DAG Validation
                 try:
-                    wf_list = (await self._post_glue(client, creds, region=reg, action="ListWorkflows", payload={"MaxResults": 50})).get("Workflows") or []
+                    wf_list = (
+                        await self._post_glue(
+                            client,
+                            creds,
+                            region=reg,
+                            action="ListWorkflows",
+                            payload={"MaxResults": 50},
+                        )
+                    ).get("Workflows") or []
                     for wname in wf_list:
                         try:
                             wf_detail = (
@@ -355,9 +390,12 @@ class AwsGlueIntelligenceService:
                             for gn in graph.get("Nodes") or []:
                                 ntype = str(gn.get("Type") or "")
                                 nname = str(gn.get("Name") or "")
-                                ref_st: Literal["RESOLVED", "MISSING_JOB_REFERENCE", "INACCESSIBLE", "NOT_APPLICABLE"] = (
-                                    "NOT_APPLICABLE"
-                                )
+                                ref_st: Literal[
+                                    "RESOLVED",
+                                    "MISSING_JOB_REFERENCE",
+                                    "INACCESSIBLE",
+                                    "NOT_APPLICABLE",
+                                ] = "NOT_APPLICABLE"
                                 if ntype == "JOB":
                                     if nname in reg_job_names:
                                         ref_st = "RESOLVED"
@@ -418,11 +456,31 @@ class AwsGlueIntelligenceService:
 
                 # 3. Triggers
                 try:
-                    t_names = (await self._post_glue(client, creds, region=reg, action="ListTriggers", payload={"MaxResults": 50})).get("TriggerNames") or []
+                    t_names = (
+                        await self._post_glue(
+                            client,
+                            creds,
+                            region=reg,
+                            action="ListTriggers",
+                            payload={"MaxResults": 50},
+                        )
+                    ).get("TriggerNames") or []
                     for tn in t_names[:20]:
                         try:
-                            tr = (await self._post_glue(client, creds, region=reg, action="GetTrigger", payload={"Name": tn})).get("Trigger") or {}
-                            ref_jobs = [str(a.get("JobName")) for a in (tr.get("Actions") or []) if a.get("JobName")]
+                            tr = (
+                                await self._post_glue(
+                                    client,
+                                    creds,
+                                    region=reg,
+                                    action="GetTrigger",
+                                    payload={"Name": tn},
+                                )
+                            ).get("Trigger") or {}
+                            ref_jobs = [
+                                str(a.get("JobName"))
+                                for a in (tr.get("Actions") or [])
+                                if a.get("JobName")
+                            ]
                             triggers.append(
                                 AwsGlueTriggerItem(
                                     trigger_name=str(tn),
@@ -445,7 +503,9 @@ class AwsGlueIntelligenceService:
                     ("GetDatabases", "DatabaseList", "dbs"),
                 ):
                     try:
-                        res = await self._post_glue(client, creds, region=reg, action=action, payload={"MaxResults": 50})
+                        res = await self._post_glue(
+                            client, creds, region=reg, action=action, payload={"MaxResults": 50}
+                        )
                         cnt = len(res.get(key) or [])
                         if setter == "crawlers":
                             crawlers_cnt += cnt
@@ -580,7 +640,9 @@ class AwsGlueIntelligenceService:
         return findings
 
     @staticmethod
-    def _build_optimization_recommendations(jobs: list[AwsGlueJobItem]) -> list[AwsGlueOptimizationRecommendation]:
+    def _build_optimization_recommendations(
+        jobs: list[AwsGlueJobItem],
+    ) -> list[AwsGlueOptimizationRecommendation]:
         recs: list[AwsGlueOptimizationRecommendation] = []
         for j in jobs:
             if j.job_category == "python_shell":
@@ -649,8 +711,12 @@ class AwsGlueIntelligenceService:
                     runtime_version=f"Glue {j.glue_version}" if j.glue_version else None,
                     worker_summary=w_summary,
                     role_status=j.role_status,
-                    governance_risk_count=sum(1 for f in findings if f.resource_id == j.job_name and f.region == j.region),
-                    optimization_count=sum(1 for r in recs if r.job_name == j.job_name and r.region == j.region),
+                    governance_risk_count=sum(
+                        1 for f in findings if f.resource_id == j.job_name and f.region == j.region
+                    ),
+                    optimization_count=sum(
+                        1 for r in recs if r.job_name == j.job_name and r.region == j.region
+                    ),
                     is_continuously_active=j.is_continuously_active,
                 )
             )
@@ -685,15 +751,19 @@ class AwsGlueIntelligenceService:
     ) -> None:
         for j in jobs:
             existing = (
-                await db.execute(
-                    select(AwsGlueJobModel).where(
-                        AwsGlueJobModel.owner_key == owner_key,
-                        AwsGlueJobModel.connection_id == connection_id,
-                        AwsGlueJobModel.region == j.region,
-                        AwsGlueJobModel.job_name == j.job_name,
+                (
+                    await db.execute(
+                        select(AwsGlueJobModel).where(
+                            AwsGlueJobModel.owner_key == owner_key,
+                            AwsGlueJobModel.connection_id == connection_id,
+                            AwsGlueJobModel.region == j.region,
+                            AwsGlueJobModel.job_name == j.job_name,
+                        )
                     )
                 )
-            ).scalars().first()
+                .scalars()
+                .first()
+            )
             if existing is None:
                 db.add(
                     AwsGlueJobModel(
@@ -727,16 +797,20 @@ class AwsGlueIntelligenceService:
 
             for r in j.recent_runs:
                 existing_run = (
-                    await db.execute(
-                        select(AwsGlueJobRunModel).where(
-                            AwsGlueJobRunModel.owner_key == owner_key,
-                            AwsGlueJobRunModel.connection_id == connection_id,
-                            AwsGlueJobRunModel.region == r.region,
-                            AwsGlueJobRunModel.job_name == r.job_name,
-                            AwsGlueJobRunModel.run_id == r.run_id,
+                    (
+                        await db.execute(
+                            select(AwsGlueJobRunModel).where(
+                                AwsGlueJobRunModel.owner_key == owner_key,
+                                AwsGlueJobRunModel.connection_id == connection_id,
+                                AwsGlueJobRunModel.region == r.region,
+                                AwsGlueJobRunModel.job_name == r.job_name,
+                                AwsGlueJobRunModel.run_id == r.run_id,
+                            )
                         )
                     )
-                ).scalars().first()
+                    .scalars()
+                    .first()
+                )
                 if existing_run is None:
                     db.add(
                         AwsGlueJobRunModel(
@@ -763,15 +837,19 @@ class AwsGlueIntelligenceService:
 
         for wf in workflows:
             existing_wf = (
-                await db.execute(
-                    select(AwsGlueWorkflowModel).where(
-                        AwsGlueWorkflowModel.owner_key == owner_key,
-                        AwsGlueWorkflowModel.connection_id == connection_id,
-                        AwsGlueWorkflowModel.region == wf.region,
-                        AwsGlueWorkflowModel.workflow_name == wf.workflow_name,
+                (
+                    await db.execute(
+                        select(AwsGlueWorkflowModel).where(
+                            AwsGlueWorkflowModel.owner_key == owner_key,
+                            AwsGlueWorkflowModel.connection_id == connection_id,
+                            AwsGlueWorkflowModel.region == wf.region,
+                            AwsGlueWorkflowModel.workflow_name == wf.workflow_name,
+                        )
                     )
                 )
-            ).scalars().first()
+                .scalars()
+                .first()
+            )
             nodes_json = [n.model_dump(mode="json") for n in wf.nodes]
             edges_json = [e.model_dump(mode="json") for e in wf.edges]
             if existing_wf is None:
@@ -810,35 +888,47 @@ class AwsGlueIntelligenceService:
         regions: list[str],
     ) -> AwsGlueIntelligenceResponse | None:
         job_rows = (
-            await db.execute(
-                select(AwsGlueJobModel).where(
-                    AwsGlueJobModel.owner_key == owner_key,
-                    AwsGlueJobModel.connection_id == connection_id,
-                    AwsGlueJobModel.region.in_(regions),
+            (
+                await db.execute(
+                    select(AwsGlueJobModel).where(
+                        AwsGlueJobModel.owner_key == owner_key,
+                        AwsGlueJobModel.connection_id == connection_id,
+                        AwsGlueJobModel.region.in_(regions),
+                    )
                 )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         wf_rows = (
-            await db.execute(
-                select(AwsGlueWorkflowModel).where(
-                    AwsGlueWorkflowModel.owner_key == owner_key,
-                    AwsGlueWorkflowModel.connection_id == connection_id,
-                    AwsGlueWorkflowModel.region.in_(regions),
+            (
+                await db.execute(
+                    select(AwsGlueWorkflowModel).where(
+                        AwsGlueWorkflowModel.owner_key == owner_key,
+                        AwsGlueWorkflowModel.connection_id == connection_id,
+                        AwsGlueWorkflowModel.region.in_(regions),
+                    )
                 )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         if not job_rows and not wf_rows:
             return None
 
         run_rows = (
-            await db.execute(
-                select(AwsGlueJobRunModel).where(
-                    AwsGlueJobRunModel.owner_key == owner_key,
-                    AwsGlueJobRunModel.connection_id == connection_id,
-                    AwsGlueJobRunModel.region.in_(regions),
+            (
+                await db.execute(
+                    select(AwsGlueJobRunModel).where(
+                        AwsGlueJobRunModel.owner_key == owner_key,
+                        AwsGlueJobRunModel.connection_id == connection_id,
+                        AwsGlueJobRunModel.region.in_(regions),
+                    )
                 )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         runs_by_job: dict[tuple[str, str], list[AwsGlueJobRunItem]] = {}
         for rr in run_rows:
             runs_by_job.setdefault((rr.region, rr.job_name), []).append(
@@ -922,4 +1012,3 @@ class AwsGlueIntelligenceService:
             cost_summary=self._build_cost_summary(account_id),
             last_synced_at=max(all_ts) if all_ts else None,
         )
-

@@ -37,25 +37,33 @@ def test_aws_databricks_uses_cli_oauth_and_isolates_ambient_sp():
         },
         clear=False,
     ):
-        with patch("cloud_recommender.services.databricks.auth.WorkspaceClient") as mock_wc:
+        with (
+            patch("cloud_recommender.services.databricks.auth.WorkspaceClient") as mock_wc,
+            patch("cloud_recommender.services.databricks.auth.Config") as mock_config_cls,
+        ):
             mock_wc.return_value = MagicMock()
+            mock_cfg = MagicMock(spec=Config)
+            mock_cfg.host = "https://dbc-8e061b63-c3bf.cloud.databricks.com"
+            mock_cfg.profile = "aws-databricks-finops"
+            mock_cfg.auth_type = "databricks-cli"
+            mock_cfg.databricks_cli_path = "databricks"
+            mock_config_cls.return_value = mock_cfg
 
-            # Create client for AWS Databricks workspace
             auth_service.create_workspace_client(
                 host="https://dbc-8e061b63-c3bf.cloud.databricks.com",
                 cloud="aws",
                 profile="aws-databricks-finops",
             )
 
+            mock_config_cls.assert_called_once()
+            cfg_kwargs = mock_config_cls.call_args.kwargs
+            assert cfg_kwargs["host"] == "https://dbc-8e061b63-c3bf.cloud.databricks.com"
+            assert cfg_kwargs["profile"] == "aws-databricks-finops"
+            assert cfg_kwargs["auth_type"] == "databricks-cli"
+            assert cfg_kwargs.get("databricks_cli_path") is not None
+
             assert mock_wc.call_count == 1
-            call_kwargs = mock_wc.call_args.kwargs
-            assert "config" in call_kwargs
-            cfg: Config = call_kwargs["config"]
-            assert isinstance(cfg, Config)
-            assert cfg.host == "https://dbc-8e061b63-c3bf.cloud.databricks.com"
-            assert cfg.profile == "aws-databricks-finops"
-            assert cfg.auth_type == "databricks-cli"
-            assert cfg.databricks_cli_path is not None
+            assert mock_wc.call_args.kwargs["config"] is mock_cfg
 
 
 def test_cloud_host_mismatch_rejection():

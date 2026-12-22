@@ -55,9 +55,9 @@ async def test_phase_05_8f_canonical_rounding_policy_and_rollup_precision() -> N
             # Canonical rounding policy: round only at final presentation
             combined_full = aws_raw + az_raw
             combined_display = combined_full.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-            sum_of_prerounded = aws_raw.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP) + az_raw.quantize(
+            sum_of_prerounded = aws_raw.quantize(
                 Decimal("0.01"), rounding=ROUND_HALF_UP
-            )
+            ) + az_raw.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
             assert abs(combined_display - sum_of_prerounded) <= Decimal("0.01")
     finally:
         await engine.dispose()

@@ -68,9 +68,7 @@ class EmailNotificationService:
         base_url = self.settings.access_request_app_base_url.rstrip("/")
         is_localhost = "localhost" in base_url.lower() or "127.0.0.1" in base_url
         review_url = (
-            None
-            if is_localhost
-            else f"{base_url}/?view=access-requests&requestId={req.id}"
+            None if is_localhost else f"{base_url}/?view=access-requests&requestId={req.id}"
         )
         created_str = (
             req.created_at.astimezone(UTC).strftime("%Y-%m-%d %H:%M UTC")
@@ -163,12 +161,16 @@ class EmailNotificationService:
     ) -> AccessRequestEmailOutboxModel:
         """Persist email to outbox (idempotent) and attempt immediate bounded delivery."""
         existing = (
-            await db.execute(
-                select(AccessRequestEmailOutboxModel).where(
-                    AccessRequestEmailOutboxModel.idempotency_key == idempotency_key
+            (
+                await db.execute(
+                    select(AccessRequestEmailOutboxModel).where(
+                        AccessRequestEmailOutboxModel.idempotency_key == idempotency_key
+                    )
                 )
             )
-        ).scalars().first()
+            .scalars()
+            .first()
+        )
         if existing is not None:
             return existing
 
@@ -313,7 +315,9 @@ class EmailNotificationService:
         msg.set_content(outbox.body_text)
         msg.add_alternative(outbox.body_html, subtype="html")
 
-        with smtplib.SMTP(self.settings.smtp_host or "", self.settings.smtp_port, timeout=15) as server:
+        with smtplib.SMTP(
+            self.settings.smtp_host or "", self.settings.smtp_port, timeout=15
+        ) as server:
             if self.settings.smtp_use_tls:
                 server.starttls()
             if self.settings.smtp_username and self.settings.smtp_password:
@@ -403,4 +407,3 @@ class EmailNotificationService:
             f"Microsoft Graph rejected sendMail (HTTP {mail_resp.status_code}).",
             retryable=False,
         )
-

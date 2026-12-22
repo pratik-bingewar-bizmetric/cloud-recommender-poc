@@ -1721,7 +1721,9 @@ class DatabricksComplexityAssessmentModel(Base):
     is_preliminary: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     preliminary_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     evidence_completeness: Mapped[float] = mapped_column(Float, nullable=False)
-    dimensions_json: Mapped[list[dict[str, Any]]] = mapped_column(JSON, nullable=False, default=list)
+    dimensions_json: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSON, nullable=False, default=list
+    )
     missing_signals_json: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
     assessed_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
@@ -2042,13 +2044,21 @@ class AccessRequestModel(Base):
     business_justification: Mapped[str] = mapped_column(Text, nullable=False)
     requested_duration_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
     status: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
-    email_delivery_status: Mapped[str] = mapped_column(String(64), nullable=False, default="NOT_SENT")
-    verification_status: Mapped[str] = mapped_column(String(64), nullable=False, default="NOT_VERIFIED")
+    email_delivery_status: Mapped[str] = mapped_column(
+        String(64), nullable=False, default="NOT_SENT"
+    )
+    verification_status: Mapped[str] = mapped_column(
+        String(64), nullable=False, default="NOT_VERIFIED"
+    )
     approval_comments: Mapped[str | None] = mapped_column(Text, nullable=True)
     idempotency_key: Mapped[str | None] = mapped_column(String(128), nullable=True, unique=True)
     reminder_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    last_reminder_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    email_submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_reminder_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    email_submitted_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -2130,7 +2140,10 @@ class AccessRequestDeliveryAttemptModel(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
     outbox_id: Mapped[uuid.UUID] = mapped_column(
-        GUID, ForeignKey("access_request_email_outbox.id", ondelete="CASCADE"), nullable=False, index=True
+        GUID,
+        ForeignKey("access_request_email_outbox.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
     )
     attempt_number: Mapped[int] = mapped_column(Integer, nullable=False)
     provider: Mapped[str] = mapped_column(String(32), nullable=False)
@@ -2151,7 +2164,9 @@ class AccessRequestApprovalRecordModel(Base):
     request_id: Mapped[uuid.UUID] = mapped_column(
         GUID, ForeignKey("access_requests.id", ondelete="CASCADE"), nullable=False, index=True
     )
-    decision: Mapped[str] = mapped_column(String(32), nullable=False)  # approved | rejected | info_requested
+    decision: Mapped[str] = mapped_column(
+        String(32), nullable=False
+    )  # approved | rejected | info_requested
     reviewer_user_id: Mapped[str] = mapped_column(String(128), nullable=False)
     reviewer_name: Mapped[str] = mapped_column(String(256), nullable=False)
     reviewer_email: Mapped[str] = mapped_column(String(320), nullable=False)
@@ -2182,9 +2197,15 @@ class MicrosoftAccountConnectionModel(Base):
     encryption_kid: Mapped[str | None] = mapped_column(String(64), nullable=True)
     encrypted_access_token: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
     encrypted_refresh_token: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
-    token_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    last_connected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    last_refreshed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    token_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    last_connected_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    last_refreshed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     disconnected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
@@ -2248,7 +2269,9 @@ class AwsObservabilityMetricPointModel(Base):
     statistic: Mapped[str] = mapped_column(String(32), nullable=False)
     unit: Mapped[str] = mapped_column(String(64), nullable=False)
     value: Mapped[float | None] = mapped_column(Float, nullable=True)
-    data_source: Mapped[str] = mapped_column(String(64), nullable=False, default="aws_cloudwatch_sdk")
+    data_source: Mapped[str] = mapped_column(
+        String(64), nullable=False, default="aws_cloudwatch_sdk"
+    )
     collection_status: Mapped[str] = mapped_column(String(64), nullable=False, default="LIVE")
     collected_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
@@ -2278,7 +2301,9 @@ class AwsCloudTrailEventModel(Base):
     event_id: Mapped[str] = mapped_column(String(128), nullable=False)
     event_name: Mapped[str] = mapped_column(String(256), nullable=False)
     event_source: Mapped[str] = mapped_column(String(256), nullable=False)
-    event_time: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
+    event_time: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, index=True
+    )
     read_only: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     actor: Mapped[str | None] = mapped_column(String(256), nullable=True)
     error_code: Mapped[str | None] = mapped_column(String(128), nullable=True)
@@ -2457,7 +2482,9 @@ class AwsGlueWorkflowModel(Base):
     workflow_name: Mapped[str] = mapped_column(String(256), nullable=False)
     nodes_json: Mapped[list[dict[str, Any]]] = mapped_column(JSON, nullable=False, default=list)
     edges_json: Mapped[list[dict[str, Any]]] = mapped_column(JSON, nullable=False, default=list)
-    broken_dependencies_json: Mapped[list[dict[str, Any]]] = mapped_column(JSON, nullable=False, default=list)
+    broken_dependencies_json: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSON, nullable=False, default=list
+    )
     last_run_status: Mapped[str | None] = mapped_column(String(48), nullable=True)
     last_synced_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
@@ -2520,7 +2547,9 @@ class AwsS3BucketModel(Base):
     creation_date: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     versioning_status: Mapped[str | None] = mapped_column(String(32), nullable=True)
     encryption_algorithm: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    public_access_block_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    public_access_block_json: Mapped[dict[str, Any]] = mapped_column(
+        JSON, nullable=False, default=dict
+    )
     lifecycle_rules_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
     storage_bytes: Mapped[float | None] = mapped_column(Float, nullable=True)
     object_count: Mapped[float | None] = mapped_column(Float, nullable=True)
@@ -2681,13 +2710,21 @@ class AwsAiRecommendationSetModel(Base):
     model: Mapped[str] = mapped_column(String(96), nullable=False)
     prompt_version: Mapped[str] = mapped_column(String(48), nullable=False)
     schema_version: Mapped[str] = mapped_column(String(32), nullable=False)
-    recommendations_json: Mapped[list[dict[str, object]]] = mapped_column(JSONType, nullable=False, default=list)
+    recommendations_json: Mapped[list[dict[str, object]]] = mapped_column(
+        JSONType, nullable=False, default=list
+    )
     rejected_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    rejection_reasons_json: Mapped[list[str]] = mapped_column(JSONType, nullable=False, default=list)
-    financial_assumptions_json: Mapped[list[str]] = mapped_column(JSONType, nullable=False, default=list)
+    rejection_reasons_json: Mapped[list[str]] = mapped_column(
+        JSONType, nullable=False, default=list
+    )
+    financial_assumptions_json: Mapped[list[str]] = mapped_column(
+        JSONType, nullable=False, default=list
+    )
     calculation_provenance: Mapped[str] = mapped_column(Text, nullable=False, default="")
     usage_json: Mapped[dict[str, object] | None] = mapped_column(JSONType, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
 
 
 class AwsAiBillingQueryPeriodModel(Base):
@@ -2718,7 +2755,9 @@ class AwsAiBillingQueryPeriodModel(Base):
     is_estimated: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     source_complete: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     sync_run_id: Mapped[str] = mapped_column(String(64), nullable=False)
-    retrieved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    retrieved_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
 
 
 class AwsAiMetricQueryModel(Base):
@@ -2727,7 +2766,13 @@ class AwsAiMetricQueryModel(Base):
     __tablename__ = "aws_ai_metric_queries"
     __table_args__ = (
         UniqueConstraint(
-            "owner_key", "connection_id", "region", "namespace", "window_start", "window_end", "period_seconds",
+            "owner_key",
+            "connection_id",
+            "region",
+            "namespace",
+            "window_start",
+            "window_end",
+            "period_seconds",
             name="uq_aws_ai_metric_query",
         ),
     )
@@ -2745,7 +2790,9 @@ class AwsAiMetricQueryModel(Base):
     pages: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     evidence: Mapped[str] = mapped_column(String(300), nullable=False, default="")
     sync_run_id: Mapped[str] = mapped_column(String(64), nullable=False)
-    retrieved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    retrieved_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
 
 
 class AwsAiMetricDatapointModel(Base):
@@ -2754,7 +2801,14 @@ class AwsAiMetricDatapointModel(Base):
     __tablename__ = "aws_ai_metric_datapoints"
     __table_args__ = (
         UniqueConstraint(
-            "owner_key", "connection_id", "region", "namespace", "metric_name", "statistic", "period_seconds", "ts",
+            "owner_key",
+            "connection_id",
+            "region",
+            "namespace",
+            "metric_name",
+            "statistic",
+            "period_seconds",
+            "ts",
             name="uq_aws_ai_metric_datapoint",
         ),
     )
@@ -2804,13 +2858,17 @@ class AzureBillingSnapshotModel(Base):
     forecast_cost: Mapped[Decimal | None] = mapped_column(Numeric(24, 14), nullable=True)
     currency: Mapped[str] = mapped_column(String(12), nullable=False, default="USD")
     is_partial_period: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
-    source_filename: Mapped[str] = mapped_column(String(255), nullable=False, default="cost-analysis.csv")
+    source_filename: Mapped[str] = mapped_column(
+        String(255), nullable=False, default="cost-analysis.csv"
+    )
     source_checksum: Mapped[str] = mapped_column(String(64), nullable=False, default="")
     import_timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     data_source: Mapped[str] = mapped_column(
         String(64), nullable=False, default="Historical CSV Snapshot"
     )
-    availability_status: Mapped[str] = mapped_column(String(24), nullable=False, default="accessible")
+    availability_status: Mapped[str] = mapped_column(
+        String(24), nullable=False, default="accessible"
+    )
 
 
 class AzureBillingSyncStateModel(Base):
@@ -2963,7 +3021,9 @@ class AppUserSessionModel(Base):
     __tablename__ = "app_user_sessions"
 
     id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
-    session_token_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True, index=True)
+    session_token_hash: Mapped[str] = mapped_column(
+        String(64), nullable=False, unique=True, index=True
+    )
     csrf_token: Mapped[str] = mapped_column(String(64), nullable=False)
     user_id: Mapped[uuid.UUID] = mapped_column(GUID, nullable=False, index=True)
     username: Mapped[str] = mapped_column(String(120), nullable=False)
@@ -2982,7 +3042,9 @@ class FinopsIngestionJobModel(Base):
     __tablename__ = "finops_ingestion_jobs"
 
     id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
-    tenant_id: Mapped[str] = mapped_column(String(128), nullable=False, default="default", index=True)
+    tenant_id: Mapped[str] = mapped_column(
+        String(128), nullable=False, default="default", index=True
+    )
     connection_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
     workspace_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
     stream: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
@@ -2990,7 +3052,9 @@ class FinopsIngestionJobModel(Base):
     requested_generation: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     claimed_generation: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     lease_owner: Mapped[str | None] = mapped_column(String(128), nullable=True)
-    lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    lease_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     max_attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=5)
     next_run_at: Mapped[datetime] = mapped_column(
@@ -3014,7 +3078,9 @@ class FinopsIngestionBatchModel(Base):
     __tablename__ = "finops_ingestion_batches"
 
     id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
-    tenant_id: Mapped[str] = mapped_column(String(128), nullable=False, default="default", index=True)
+    tenant_id: Mapped[str] = mapped_column(
+        String(128), nullable=False, default="default", index=True
+    )
     job_id: Mapped[uuid.UUID] = mapped_column(GUID, nullable=False, index=True)
     connection_id: Mapped[str] = mapped_column(String(128), nullable=False)
     workspace_id: Mapped[str] = mapped_column(String(128), nullable=False)
@@ -3037,7 +3103,9 @@ class FinopsResourceHistoryModel(Base):
     __tablename__ = "finops_resource_history"
 
     id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
-    tenant_id: Mapped[str] = mapped_column(String(128), nullable=False, default="default", index=True)
+    tenant_id: Mapped[str] = mapped_column(
+        String(128), nullable=False, default="default", index=True
+    )
     provider: Mapped[str] = mapped_column(String(32), nullable=False)
     account_id: Mapped[str] = mapped_column(String(128), nullable=False, default="")
     region: Mapped[str] = mapped_column(String(64), nullable=False, default="")
@@ -3062,7 +3130,9 @@ class FinopsAlertEventModel(Base):
     __tablename__ = "finops_alert_events"
 
     id: Mapped[uuid.UUID] = mapped_column(GUID, primary_key=True, default=uuid.uuid4)
-    tenant_id: Mapped[str] = mapped_column(String(128), nullable=False, default="default", index=True)
+    tenant_id: Mapped[str] = mapped_column(
+        String(128), nullable=False, default="default", index=True
+    )
     dedup_key: Mapped[str] = mapped_column(String(256), nullable=False, index=True)
     workspace_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
     severity: Mapped[str] = mapped_column(String(24), nullable=False, default="MEDIUM")

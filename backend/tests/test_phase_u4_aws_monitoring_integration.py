@@ -136,7 +136,14 @@ async def test_centralized_monitoring_aws_resource_detail() -> None:
     detail = await monitoring.get_resource_monitoring_detail(req_benchmark)
     assert detail.resource.provider == CloudProvider.AWS
     assert detail.health is not None
-    assert detail.health.health_state in ("healthy", "warning", "critical", "degraded", "unknown", "not_applicable")
+    assert detail.health.health_state in (
+        "healthy",
+        "warning",
+        "critical",
+        "degraded",
+        "unknown",
+        "not_applicable",
+    )
     assert detail.cost_and_utilization is not None
     assert "monthly_cost" in detail.cost_and_utilization
 

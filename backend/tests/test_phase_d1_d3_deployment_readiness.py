@@ -123,7 +123,9 @@ async def test_d1_login_me_csrf_logout_and_protected_routes(
     engine = create_async_engine(get_settings().database_url, poolclass=NullPool)
     db = async_sessionmaker(engine, expire_on_commit=False)()
     await ensure_auth_tables(db)
-    await db.execute(delete(AppUserSessionModel).where(AppUserSessionModel.username == "d1_test_admin"))
+    await db.execute(
+        delete(AppUserSessionModel).where(AppUserSessionModel.username == "d1_test_admin")
+    )
     await db.execute(delete(AppUserModel).where(AppUserModel.username == "d1_test_admin"))
     await db.commit()
 
@@ -141,7 +143,11 @@ async def test_d1_login_me_csrf_logout_and_protected_routes(
 
             ok_login = await client.post(
                 "/api/v1/auth/login",
-                json={"username": "d1_test_admin", "password": "DemoSecurePass!2026", "remember_me": True},
+                json={
+                    "username": "d1_test_admin",
+                    "password": "DemoSecurePass!2026",
+                    "remember_me": True,
+                },
             )
             assert ok_login.status_code == 200
             body = ok_login.json()
@@ -163,7 +169,9 @@ async def test_d1_login_me_csrf_logout_and_protected_routes(
             me_after = await client.get("/api/v1/auth/me")
             assert me_after.status_code == 401
     finally:
-        await db.execute(delete(AppUserSessionModel).where(AppUserSessionModel.username == "d1_test_admin"))
+        await db.execute(
+            delete(AppUserSessionModel).where(AppUserSessionModel.username == "d1_test_admin")
+        )
         await db.execute(delete(AppUserModel).where(AppUserModel.username == "d1_test_admin"))
         await db.commit()
         await db.close()

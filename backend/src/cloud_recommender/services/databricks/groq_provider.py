@@ -102,7 +102,11 @@ def redact_secrets(text: str, extra_secrets: tuple[str, ...] = ()) -> str:
             scrubbed = scrubbed.replace(secret, "[REDACTED]")
     for pattern in _SECRET_PATTERNS:
         scrubbed = pattern.sub(
-            lambda m: f"{m.group(1)}[REDACTED]" if m.lastindex and m.lastindex >= 1 and "=" in m.group(0) else "[REDACTED]",
+            lambda m: (
+                f"{m.group(1)}[REDACTED]"
+                if m.lastindex and m.lastindex >= 1 and "=" in m.group(0)
+                else "[REDACTED]"
+            ),
             scrubbed,
         )
     return scrubbed
@@ -141,7 +145,7 @@ def _build_tls_context() -> ssl.SSLContext:
 def build_strict_enrichment_schema() -> dict[str, Any]:
     """Return strict JSON Schema for GroqStructuredEnrichmentPayload."""
     raw = GroqStructuredEnrichmentPayload.model_json_schema()
-    return _ensure_strict_json_schema(raw)
+    return _ensure_strict_json_schema(raw)  # type: ignore[no-any-return]
 
 
 class GroqOptimizationProvider:
@@ -181,13 +185,19 @@ class GroqOptimizationProvider:
         blocking: list[str] = []
 
         if self.settings.databricks_llm_provider != "groq":
-            blocking.append(f"DATABRICKS_LLM_PROVIDER is '{self.settings.databricks_llm_provider}', not 'groq'.")
+            blocking.append(
+                f"DATABRICKS_LLM_PROVIDER is '{self.settings.databricks_llm_provider}', not 'groq'."
+            )
         if not configured:
             blocking.append("GROQ_API_KEY is not configured on the backend.")
         if not self.settings.databricks_llm_enabled:
-            blocking.append("DATABRICKS_LLM_ENABLED is false (live AI enrichment requires explicit enablement).")
+            blocking.append(
+                "DATABRICKS_LLM_ENABLED is false (live AI enrichment requires explicit enablement)."
+            )
         if model not in ALLOWED_GROQ_MODELS:
-            blocking.append(f"Model '{model}' is not in allowed models ({', '.join(ALLOWED_GROQ_MODELS)}).")
+            blocking.append(
+                f"Model '{model}' is not in allowed models ({', '.join(ALLOWED_GROQ_MODELS)})."
+            )
 
         return GroqReadinessStatus(
             provider=self.settings.databricks_llm_provider,
@@ -306,7 +316,9 @@ class GroqOptimizationProvider:
 
                 if response.status_code in (401, 403):
                     scrubbed = redact_secrets(response.text, extra_secrets=(api_key,))
-                    raise GroqAuthError(f"Groq authentication failed ({response.status_code}): {scrubbed}")
+                    raise GroqAuthError(
+                        f"Groq authentication failed ({response.status_code}): {scrubbed}"
+                    )
 
                 if response.status_code == 429:
                     scrubbed = redact_secrets(response.text, extra_secrets=(api_key,))
@@ -318,7 +330,9 @@ class GroqOptimizationProvider:
 
                 if response.status_code >= 500:
                     scrubbed = redact_secrets(response.text, extra_secrets=(api_key,))
-                    last_error = GroqResponseError(f"Groq server error ({response.status_code}): {scrubbed}")
+                    last_error = GroqResponseError(
+                        f"Groq server error ({response.status_code}): {scrubbed}"
+                    )
                     if attempt < max_retries:
                         await asyncio.sleep(0.5 * (2**attempt))
                         continue
@@ -326,7 +340,9 @@ class GroqOptimizationProvider:
 
                 if response.status_code >= 400:
                     scrubbed = redact_secrets(response.text, extra_secrets=(api_key,))
-                    raise GroqResponseError(f"Groq client error ({response.status_code}): {scrubbed}")
+                    raise GroqResponseError(
+                        f"Groq client error ({response.status_code}): {scrubbed}"
+                    )
 
                 raw_json = response.json()
                 content = raw_json["choices"][0]["message"]["content"]
@@ -365,4 +381,3 @@ class GroqOptimizationProvider:
         if last_error is not None:
             raise last_error
         raise GroqResponseError("Groq request failed without a response.")
-

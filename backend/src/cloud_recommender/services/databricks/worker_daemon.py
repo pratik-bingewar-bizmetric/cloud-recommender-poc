@@ -386,9 +386,7 @@ class FinopsWorkerDaemon:
         started_at = datetime.now(UTC)
         if self._job_handler is not None:
             result = await self._job_handler(session, claimed)
-            final_status = (
-                result.status if isinstance(result, IngestionRunOutcome) else str(result)
-            )
+            final_status = result.status if isinstance(result, IngestionRunOutcome) else str(result)
         else:
             if self._fetcher is None:
                 raise RuntimeError("No job_handler or fetcher configured on FinopsWorkerDaemon.")
@@ -406,7 +404,9 @@ class FinopsWorkerDaemon:
         duration_ms = max(0, int((completed_at - started_at).total_seconds() * 1000))
         orchestrator = RefreshOrchestratorService()
         cust_settings = await orchestrator.get_or_create_settings(session, claimed.tenant_id)
-        cust_settings.data_publication_version = int(cust_settings.data_publication_version or 1) + 1
+        cust_settings.data_publication_version = (
+            int(cust_settings.data_publication_version or 1) + 1
+        )
         cust_settings.updated_at = completed_at
         stream_key = (
             claimed.stream.value if hasattr(claimed.stream, "value") else str(claimed.stream)
@@ -527,7 +527,7 @@ class FinopsWorkerDaemon:
             or (ref_now - self._last_retention_run).total_seconds()
             >= self.config.retention_interval_seconds
         ):
-            for tid in tenant_ids or [None]:
+            for tid in tenant_ids or [None]:  # type: ignore[list-item]
                 async with sf() as session:
                     await self.run_retention_purge(session, tenant_id=tid, now=ref_now)
                     await session.commit()
@@ -622,15 +622,21 @@ async def resolve_connection_credentials_for_worker(
         raise PermissionError(f"Connection {connection_id} not found for tenant {tenant_id}.")
 
     if getattr(row, "disabled_at", None) is not None or row.status in ("disabled", "DISABLED"):
-        raise PermissionError(f"Connection {connection_id} is disabled; background execution skipped.")
+        raise PermissionError(
+            f"Connection {connection_id} is disabled; background execution skipped."
+        )
 
     owner_key = f"{row.owner_tid}:{row.owner_oid}"
     secret_plain: str | None = None
     if row.secret_ciphertext and row.secret_kid:
         cipher = CredentialCipher(build_key_provider(settings).load())
         cfg = row.integration_config or {}
-        aad_cid = str(cfg.get("connection_id") or row.id) if row.provider == "databricks" else str(row.id)
-        secret_plain = cipher.decrypt(bytes(row.secret_ciphertext), row.secret_kid, aad_cid, owner_key)
+        aad_cid = (
+            str(cfg.get("connection_id") or row.id) if row.provider == "databricks" else str(row.id)
+        )
+        secret_plain = cipher.decrypt(
+            bytes(row.secret_ciphertext), row.secret_kid, aad_cid, owner_key
+        )
 
     if row.provider == "azure":
         from cloud_recommender.services.azure_live.autonomous_auth import get_autonomous_azure_auth
@@ -663,7 +669,9 @@ async def resolve_connection_credentials_for_worker(
     if row.provider == "aws":
         from cloud_recommender.services.aws.autonomous_auth import get_autonomous_aws_auth
 
-        sec_dict = json.loads(secret_plain) if (secret_plain and secret_plain.startswith("{")) else {}
+        sec_dict = (
+            json.loads(secret_plain) if (secret_plain and secret_plain.startswith("{")) else {}
+        )
         cfg = row.integration_config or {}
         sess_info = get_autonomous_aws_auth().resolve_session(
             tenant_id=tenant_id,
@@ -693,7 +701,11 @@ async def resolve_connection_credentials_for_worker(
         }
 
     # Databricks (AWS or Azure)
-    sec_obj = json.loads(secret_plain) if (secret_plain and secret_plain.startswith("{")) else {"token": secret_plain}
+    sec_obj = (
+        json.loads(secret_plain)
+        if (secret_plain and secret_plain.startswith("{"))
+        else {"token": secret_plain}
+    )
     return {
         "provider": "databricks",
         "connection_id": str(row.id),

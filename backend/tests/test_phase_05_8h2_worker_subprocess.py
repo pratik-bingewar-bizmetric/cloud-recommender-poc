@@ -46,9 +46,22 @@ EVIDENCE_DIR = BACKEND_DIR.parent / "docs" / "evidence" / "05_8h2" / "worker"
 pytestmark = pytest.mark.asyncio(loop_scope="module")
 
 _INHERIT = (
-    "SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "COMSPEC", "PATHEXT", "PATH", "TEMP", "TMP",
-    "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE", "LOCALAPPDATA", "APPDATA", "USERPROFILE",
-    "HOMEDRIVE", "HOMEPATH", "PROGRAMDATA",
+    "SYSTEMROOT",
+    "SYSTEMDRIVE",
+    "WINDIR",
+    "COMSPEC",
+    "PATHEXT",
+    "PATH",
+    "TEMP",
+    "TMP",
+    "NUMBER_OF_PROCESSORS",
+    "PROCESSOR_ARCHITECTURE",
+    "LOCALAPPDATA",
+    "APPDATA",
+    "USERPROFILE",
+    "HOMEDRIVE",
+    "HOMEPATH",
+    "PROGRAMDATA",
 )
 
 
@@ -96,7 +109,11 @@ async def iso(tmp_path_factory: pytest.TempPathFactory) -> AsyncIterator[dict[st
         mig = subprocess.run(
             [sys.executable, "-m", "alembic", "upgrade", "head"],
             cwd=BACKEND_DIR,
-            env={**_base_env(run_dir), "DATABASE_URL": admin_sa, "MIGRATION_DATABASE_URL": admin_sa},
+            env={
+                **_base_env(run_dir),
+                "DATABASE_URL": admin_sa,
+                "MIGRATION_DATABASE_URL": admin_sa,
+            },
             capture_output=True,
             text=True,
             timeout=300,
@@ -112,9 +129,7 @@ async def iso(tmp_path_factory: pytest.TempPathFactory) -> AsyncIterator[dict[st
             "conns": conns,
         }
     finally:
-        await _admin(
-            "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname=$1", db
-        )
+        await _admin("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname=$1", db)
         await _admin(f'DROP DATABASE IF EXISTS "{db}" WITH (FORCE)')
         await _admin(f"DROP ROLE IF EXISTS {login}")
 
@@ -130,13 +145,17 @@ async def _seed(db: str) -> dict[str, str]:
                 "INSERT INTO cloud_connections (id, owner_tid, owner_oid, provider, auth_method, "
                 "name, scope_id, integration_config, status) VALUES ($1,$2,'synthetic-owner',"
                 "'databricks','pat',$3,$4,$5::jsonb,'connected')",
-                cid, t, f"Synthetic {t}", f"ws-{t}",
+                cid,
+                t,
+                f"Synthetic {t}",
+                f"ws-{t}",
                 json.dumps({"synthetic": True, "worker_streams": ["ai_metrics"]}),
             )
             await conn.execute(
                 "INSERT INTO customer_refresh_settings (id, tenant_id, connection_overrides_json) "
                 "VALUES (gen_random_uuid(), $1, $2::jsonb)",
-                t, json.dumps({str(cid): {"token_telemetry": INTERVAL_A if t == TENANT_A else 30}}),
+                t,
+                json.dumps({str(cid): {"token_telemetry": INTERVAL_A if t == TENANT_A else 30}}),
             )
     finally:
         await conn.close()
@@ -243,7 +262,9 @@ class Worker:
 
     def hard_kill(self) -> None:
         if IS_WINDOWS:
-            subprocess.run(["taskkill", "/PID", str(self.proc.pid), "/T", "/F"], capture_output=True)
+            subprocess.run(
+                ["taskkill", "/PID", str(self.proc.pid), "/T", "/F"], capture_output=True
+            )
         else:
             self.proc.kill()
         self.proc.wait(timeout=15)
@@ -289,18 +310,26 @@ async def _set_presence(iso: dict[str, Any], tenant: str, *, active: bool) -> No
             "INSERT INTO customer_active_sessions (id, tenant_id, session_id, user_id, "
             "visibility_state, expires_at) VALUES (gen_random_uuid(), $1, $2, 'synthetic-user', "
             "'visible', now() + interval '10 minutes')",
-            tenant, f"tab-{secrets.token_hex(3)}", db=iso["db"],
+            tenant,
+            f"tab-{secrets.token_hex(3)}",
+            db=iso["db"],
         )
     else:
         await _admin(
             "UPDATE customer_active_sessions SET expires_at = now() - interval '1 second' "
-            "WHERE tenant_id=$1", tenant, db=iso["db"],
+            "WHERE tenant_id=$1",
+            tenant,
+            db=iso["db"],
         )
 
 
 async def _reset(iso: dict[str, Any]) -> None:
-    for t in ("customer_active_sessions", "finops_ingestion_batches", "finops_ingestion_jobs",
-              "finops_refresh_history"):
+    for t in (
+        "customer_active_sessions",
+        "finops_ingestion_batches",
+        "finops_ingestion_jobs",
+        "finops_refresh_history",
+    ):
         await _admin(f"DELETE FROM {t}", db=iso["db"])
     (iso["run_dir"] / "provider_calls.jsonl").unlink(missing_ok=True)
 
@@ -345,7 +374,9 @@ async def test_active_tenant_scheduled_inactive_never_and_presence_expiry_stops_
     await _set_presence(iso, TENANT_A, active=True)  # B has settings + connection, no presence
     w = Worker(iso, "w1")
     try:
-        assert await _wait_for(lambda: w.health().get("status") == "running", 60), w.output()[-3000:]
+        assert await _wait_for(lambda: w.health().get("status") == "running", 60), w.output()[
+            -3000:
+        ]
         h = w.health()
         assert h["db_identity"]["session_user"] == iso["login"]
         assert h["db_identity"]["current_user"] == RUNTIME_ROLE and h["db_identity"]["enforced"]
@@ -371,23 +402,31 @@ async def test_active_tenant_scheduled_inactive_never_and_presence_expiry_stops_
         await _set_presence(iso, TENANT_A, active=False)
         t_exp = datetime.now(UTC)
         await asyncio.sleep(4)
-        attempts_before = (await _admin(
-            "SELECT attempts FROM finops_ingestion_jobs WHERE tenant_id=$1", TENANT_A, db=iso["db"]
-        ))[0]["attempts"]
+        attempts_before = (
+            await _admin(
+                "SELECT attempts FROM finops_ingestion_jobs WHERE tenant_id=$1",
+                TENANT_A,
+                db=iso["db"],
+            )
+        )[0]["attempts"]
         # A job queued just before the customer went inactive must stay parked.
         await _admin(
             "UPDATE finops_ingestion_jobs SET status='QUEUED', next_run_at=now(), "
-            "requested_generation=requested_generation+1 WHERE tenant_id=$1", TENANT_A,
+            "requested_generation=requested_generation+1 WHERE tenant_id=$1",
+            TENANT_A,
             db=iso["db"],
         )
         await asyncio.sleep(12)
         after = [c for c in _calls(iso) if c["_ts"] > t_exp + timedelta(seconds=TICK + 1)]
         jobs = await _admin(
-            "SELECT status, attempts FROM finops_ingestion_jobs WHERE tenant_id=$1", TENANT_A,
+            "SELECT status, attempts FROM finops_ingestion_jobs WHERE tenant_id=$1",
+            TENANT_A,
             db=iso["db"],
         )
         assert after == [], after
-        assert [j["status"] for j in jobs] == ["QUEUED"] and jobs[0]["attempts"] == attempts_before, jobs
+        assert [j["status"] for j in jobs] == ["QUEUED"] and jobs[0][
+            "attempts"
+        ] == attempts_before, jobs
         assert w.health()["jobs_paused_inactive_total"] > 0
 
         rc = w.graceful_stop()
@@ -425,15 +464,22 @@ async def test_restart_recovers_expired_leases_and_resumes(iso: dict[str, Any]) 
     await _admin(
         "UPDATE finops_ingestion_jobs SET status='RUNNING', lease_owner='h2-dead-worker', "
         "lease_expires_at=now() - interval '1 minute', next_run_at=now() WHERE tenant_id=$1",
-        TENANT_A, db=iso["db"],
+        TENANT_A,
+        db=iso["db"],
     )
-    job_id = str((await _admin(
-        "SELECT id FROM finops_ingestion_jobs WHERE tenant_id=$1", TENANT_A, db=iso["db"]
-    ))[0]["id"])
+    job_id = str(
+        (
+            await _admin(
+                "SELECT id FROM finops_ingestion_jobs WHERE tenant_id=$1", TENANT_A, db=iso["db"]
+            )
+        )[0]["id"]
+    )
     before = len(_calls(iso))
     w = Worker(iso, "w2")
     try:
-        assert await _wait_for(lambda: w.health().get("status") == "running", 60), w.output()[-3000:]
+        assert await _wait_for(lambda: w.health().get("status") == "running", 60), w.output()[
+            -3000:
+        ]
         assert w.health()["recovered_leases"] == 1
         assert await _wait_for(lambda: len(_calls(iso)) > before, 15)
         first = _calls(iso)[before]
@@ -472,7 +518,9 @@ async def test_two_instances_single_scheduler_no_double_scheduling_and_failover(
     w4, w5 = Worker(iso, "w4"), Worker(iso, "w5")
     try:
         assert await _wait_for(
-            lambda: w4.health().get("status") == "running" and w5.health().get("status") == "running",
+            lambda: (
+                w4.health().get("status") == "running" and w5.health().get("status") == "running"
+            ),
             60,
         )
         await asyncio.sleep(20)
@@ -485,7 +533,8 @@ async def test_two_instances_single_scheduler_no_double_scheduling_and_failover(
         assert len({(c["job_id"], c["claimed_generation"]) for c in calls}) == len(calls)
         dup = await _admin(
             "SELECT count(*) AS n FROM (SELECT tenant_id, connection_id, workspace_id, stream "
-            "FROM finops_ingestion_jobs GROUP BY 1,2,3,4 HAVING count(*) > 1) d", db=iso["db"]
+            "FROM finops_ingestion_jobs GROUP BY 1,2,3,4 HAVING count(*) > 1) d",
+            db=iso["db"],
         )
         assert dup[0]["n"] == 0
         executors = sorted({c["worker_id"] for c in calls})

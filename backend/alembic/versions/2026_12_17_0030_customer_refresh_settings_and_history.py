@@ -43,22 +43,63 @@ def upgrade() -> None:
             "customer_refresh_settings",
             sa.Column("id", id_type, primary_key=True),
             sa.Column("tenant_id", sa.String(128), nullable=False, server_default="default"),
-            sa.Column("auto_refresh_enabled", sa.Boolean(), nullable=False, server_default=sa.true()),
-            sa.Column("default_interval_seconds", sa.Integer(), nullable=False, server_default="300"),
-            sa.Column("cost_billing_interval_seconds", sa.Integer(), nullable=False, server_default="300"),
-            sa.Column("token_telemetry_interval_seconds", sa.Integer(), nullable=False, server_default="300"),
+            sa.Column(
+                "auto_refresh_enabled", sa.Boolean(), nullable=False, server_default=sa.true()
+            ),
+            sa.Column(
+                "default_interval_seconds", sa.Integer(), nullable=False, server_default="300"
+            ),
+            sa.Column(
+                "cost_billing_interval_seconds", sa.Integer(), nullable=False, server_default="300"
+            ),
+            sa.Column(
+                "token_telemetry_interval_seconds",
+                sa.Integer(),
+                nullable=False,
+                server_default="300",
+            ),
             sa.Column("dbu_interval_seconds", sa.Integer(), nullable=False, server_default="300"),
-            sa.Column("inventory_interval_seconds", sa.Integer(), nullable=False, server_default="3600"),
-            sa.Column("metrics_interval_seconds", sa.Integer(), nullable=False, server_default="300"),
-            sa.Column("optimization_interval_seconds", sa.Integer(), nullable=False, server_default="3600"),
+            sa.Column(
+                "inventory_interval_seconds", sa.Integer(), nullable=False, server_default="3600"
+            ),
+            sa.Column(
+                "metrics_interval_seconds", sa.Integer(), nullable=False, server_default="300"
+            ),
+            sa.Column(
+                "optimization_interval_seconds", sa.Integer(), nullable=False, server_default="3600"
+            ),
             sa.Column("refresh_on_login", sa.Boolean(), nullable=False, server_default=sa.true()),
-            sa.Column("provider_overrides_json", json_type, nullable=False, server_default=sa.text("'{}'") if bind.dialect.name != "postgresql" else sa.text("'{}'::jsonb")),
-            sa.Column("connection_overrides_json", json_type, nullable=False, server_default=sa.text("'{}'") if bind.dialect.name != "postgresql" else sa.text("'{}'::jsonb")),
+            sa.Column(
+                "provider_overrides_json",
+                json_type,
+                nullable=False,
+                server_default=sa.text("'{}'")
+                if bind.dialect.name != "postgresql"
+                else sa.text("'{}'::jsonb"),
+            ),
+            sa.Column(
+                "connection_overrides_json",
+                json_type,
+                nullable=False,
+                server_default=sa.text("'{}'")
+                if bind.dialect.name != "postgresql"
+                else sa.text("'{}'::jsonb"),
+            ),
             sa.Column("paused_until", sa.DateTime(timezone=True), nullable=True),
             sa.Column("data_publication_version", sa.Integer(), nullable=False, server_default="1"),
-            sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+            sa.Column(
+                "updated_at",
+                sa.DateTime(timezone=True),
+                nullable=False,
+                server_default=sa.func.now(),
+            ),
         )
-        op.create_index("uq_customer_refresh_settings_tenant", "customer_refresh_settings", ["tenant_id"], unique=True)
+        op.create_index(
+            "uq_customer_refresh_settings_tenant",
+            "customer_refresh_settings",
+            ["tenant_id"],
+            unique=True,
+        )
 
     if not inspector.has_table("finops_refresh_history"):
         op.create_table(
@@ -70,7 +111,12 @@ def upgrade() -> None:
             sa.Column("data_source", sa.String(64), nullable=False),
             sa.Column("trigger_type", sa.String(32), nullable=False),
             sa.Column("scheduled_at", sa.DateTime(timezone=True), nullable=True),
-            sa.Column("started_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+            sa.Column(
+                "started_at",
+                sa.DateTime(timezone=True),
+                nullable=False,
+                server_default=sa.func.now(),
+            ),
             sa.Column("completed_at", sa.DateTime(timezone=True), nullable=True),
             sa.Column("duration_ms", sa.Integer(), nullable=True),
             sa.Column("records_fetched", sa.Integer(), nullable=False, server_default="0"),
@@ -80,9 +126,18 @@ def upgrade() -> None:
             sa.Column("status", sa.String(32), nullable=False, server_default="COMPLETED"),
             sa.Column("retry_count", sa.Integer(), nullable=False, server_default="0"),
             sa.Column("error_message", sa.Text(), nullable=True),
-            sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+            sa.Column(
+                "created_at",
+                sa.DateTime(timezone=True),
+                nullable=False,
+                server_default=sa.func.now(),
+            ),
         )
-        op.create_index("ix_finops_refresh_hist_tenant_created", "finops_refresh_history", ["tenant_id", "created_at"])
+        op.create_index(
+            "ix_finops_refresh_hist_tenant_created",
+            "finops_refresh_history",
+            ["tenant_id", "created_at"],
+        )
 
     if bind.dialect.name == "postgresql":
         for tbl in ("customer_refresh_settings", "finops_refresh_history"):

@@ -164,4 +164,3 @@ class AwsDatabaseIntelligenceResponse(BaseModel):
     governance_findings: list[AwsDatabaseGovernanceFinding] = Field(default_factory=list)
     access_restrictions: list[str] = Field(default_factory=list)
     last_synced_at: datetime | None = None
-

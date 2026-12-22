@@ -88,12 +88,16 @@ class MicrosoftSsoService:
         owner_key = owner_key_for(user)
         configured = self.is_configured()
         row = (
-            await db.execute(
-                select(MicrosoftAccountConnectionModel).where(
-                    MicrosoftAccountConnectionModel.owner_key == owner_key
+            (
+                await db.execute(
+                    select(MicrosoftAccountConnectionModel).where(
+                        MicrosoftAccountConnectionModel.owner_key == owner_key
+                    )
                 )
             )
-        ).scalars().first()
+            .scalars()
+            .first()
+        )
 
         if row is None or row.connection_status == "disconnected":
             return MicrosoftAccountStatusResponse(
@@ -200,17 +204,25 @@ class MicrosoftSsoService:
     ) -> tuple[str, dict[str, Any] | None]:
         """Validate single-use OAuth state, exchange code+PKCE, verify identity, store encrypted tokens."""
         if not state:
-            raise MicrosoftAuthError("INVALID_STATE", "Missing OAuth state parameter.", status_code=400)
+            raise MicrosoftAuthError(
+                "INVALID_STATE", "Missing OAuth state parameter.", status_code=400
+            )
 
         now = datetime.now(UTC)
         if await definer_function_available(db, "finops_consume_oauth_state(text)"):
             state_row = await self._consume_state_definer(db, state)
         else:
             state_row = (
-                await db.execute(
-                    select(MicrosoftOAuthStateModel).where(MicrosoftOAuthStateModel.state == state)
+                (  # type: ignore[assignment]
+                    await db.execute(
+                        select(MicrosoftOAuthStateModel).where(
+                            MicrosoftOAuthStateModel.state == state
+                        )
+                    )
                 )
-            ).scalars().first()
+                .scalars()
+                .first()
+            )
             if state_row is None:
                 raise MicrosoftAuthError(
                     "INVALID_STATE", "Unknown or expired OAuth state.", status_code=400
@@ -235,12 +247,16 @@ class MicrosoftSsoService:
             await db.commit()
             status_tag = "cancelled" if error in ("access_denied", "user_cancelled") else "error"
             sep = "&" if "?" in return_to else "?"
-            msg = urlencode({"ms_status": status_tag, "ms_error": (error_description or error)[:160]})
+            msg = urlencode(
+                {"ms_status": status_tag, "ms_error": (error_description or error)[:160]}
+            )
             return f"{return_to}{sep}{msg}", pending_ctx
 
         if not code:
             await db.commit()
-            raise MicrosoftAuthError("MISSING_CODE", "Authorization code missing in callback.", status_code=400)
+            raise MicrosoftAuthError(
+                "MISSING_CODE", "Authorization code missing in callback.", status_code=400
+            )
 
         token_data = await self._exchange_code(code=code, code_verifier=state_row.code_verifier)
         access_token = token_data.get("access_token")
@@ -265,7 +281,9 @@ class MicrosoftSsoService:
         )
         if id_claims.get("nonce") != state_row.nonce:
             await db.commit()
-            raise MicrosoftAuthError("NONCE_MISMATCH", "ID token nonce verification failed.", status_code=400)
+            raise MicrosoftAuthError(
+                "NONCE_MISMATCH", "ID token nonce verification failed.", status_code=400
+            )
 
         ms_tid = str(id_claims.get("tid") or "")
         ms_oid = str(id_claims.get("oid") or id_claims.get("sub") or "")
@@ -278,7 +296,11 @@ class MicrosoftSsoService:
             )
 
         expected_tid = self.settings.microsoft_sso_tenant_id
-        if expected_tid and expected_tid not in ("common", "organizations") and ms_tid != expected_tid:
+        if (
+            expected_tid
+            and expected_tid not in ("common", "organizations")
+            and ms_tid != expected_tid
+        ):
             await db.commit()
             raise MicrosoftAuthError(
                 "TENANT_MISMATCH",
@@ -308,12 +330,16 @@ class MicrosoftSsoService:
         cipher = build_cipher(self.settings)
 
         existing = (
-            await db.execute(
-                select(MicrosoftAccountConnectionModel).where(
-                    MicrosoftAccountConnectionModel.owner_key == state_row.owner_key
+            (
+                await db.execute(
+                    select(MicrosoftAccountConnectionModel).where(
+                        MicrosoftAccountConnectionModel.owner_key == state_row.owner_key
+                    )
                 )
             )
-        ).scalars().first()
+            .scalars()
+            .first()
+        )
 
         conn_id = existing.id if existing else uuid.uuid4()
         enc_access, kid = cipher.encrypt(access_token, str(conn_id), state_row.owner_key)
@@ -368,7 +394,9 @@ class MicrosoftSsoService:
         sep = "&" if "?" in return_to else "?"
         return f"{return_to}{sep}ms_status=connected", pending_ctx
 
-    async def _consume_state_definer(self, db: AsyncSession, state: str) -> MicrosoftOAuthStateModel:
+    async def _consume_state_definer(
+        self, db: AsyncSession, state: str
+    ) -> MicrosoftOAuthStateModel:
         """Consume the single-use state through ``finops_consume_oauth_state`` (0033).
 
         The callback is pre-authentication (tenant unknown) and ``microsoft_oauth_states`` is
@@ -394,7 +422,9 @@ class MicrosoftSsoService:
         ).first()
         await db.commit()
         if row is None:
-            raise MicrosoftAuthError("INVALID_STATE", "Unknown or expired OAuth state.", status_code=400)
+            raise MicrosoftAuthError(
+                "INVALID_STATE", "Unknown or expired OAuth state.", status_code=400
+            )
         if row[0] == "replay":
             raise MicrosoftAuthError(
                 "STATE_REPLAY", "OAuth callback state has already been used.", status_code=400
@@ -426,12 +456,16 @@ class MicrosoftSsoService:
         """Acquire a valid delegated Graph Mail.Send token silently, or mark reconnect_required."""
         owner_key = owner_key_for(user)
         conn = (
-            await db.execute(
-                select(MicrosoftAccountConnectionModel).where(
-                    MicrosoftAccountConnectionModel.owner_key == owner_key
+            (
+                await db.execute(
+                    select(MicrosoftAccountConnectionModel).where(
+                        MicrosoftAccountConnectionModel.owner_key == owner_key
+                    )
                 )
             )
-        ).scalars().first()
+            .scalars()
+            .first()
+        )
 
         if conn is None or conn.connection_status == "disconnected":
             raise MicrosoftAuthError(
@@ -513,12 +547,16 @@ class MicrosoftSsoService:
     ) -> MicrosoftDisconnectResponse:
         owner_key = owner_key_for(user)
         conn = (
-            await db.execute(
-                select(MicrosoftAccountConnectionModel).where(
-                    MicrosoftAccountConnectionModel.owner_key == owner_key
+            (
+                await db.execute(
+                    select(MicrosoftAccountConnectionModel).where(
+                        MicrosoftAccountConnectionModel.owner_key == owner_key
+                    )
                 )
             )
-        ).scalars().first()
+            .scalars()
+            .first()
+        )
         if conn is not None:
             conn.connection_status = "disconnected"
             conn.mail_send_authorized = False
@@ -550,9 +588,15 @@ class MicrosoftSsoService:
             async with httpx.AsyncClient(timeout=15.0, transport=self._transport) as client:
                 resp = await client.post(token_url, data=form)
         except httpx.TimeoutException:
-            raise MicrosoftAuthError("NETWORK_TIMEOUT", "Microsoft login token exchange timed out.", status_code=504) from None
+            raise MicrosoftAuthError(
+                "NETWORK_TIMEOUT", "Microsoft login token exchange timed out.", status_code=504
+            ) from None
         except httpx.HTTPError as exc:
-            raise MicrosoftAuthError("TLS_OR_NETWORK_ERROR", f"Microsoft token endpoint unreachable: {type(exc).__name__}", status_code=502) from None
+            raise MicrosoftAuthError(
+                "TLS_OR_NETWORK_ERROR",
+                f"Microsoft token endpoint unreachable: {type(exc).__name__}",
+                status_code=502,
+            ) from None
 
         if resp.status_code >= 400:
             try:
@@ -581,9 +625,15 @@ class MicrosoftSsoService:
             async with httpx.AsyncClient(timeout=15.0, transport=self._transport) as client:
                 resp = await client.post(token_url, data=form)
         except httpx.TimeoutException:
-            raise MicrosoftAuthError("NETWORK_TIMEOUT", "Microsoft token refresh timed out.", status_code=504) from None
+            raise MicrosoftAuthError(
+                "NETWORK_TIMEOUT", "Microsoft token refresh timed out.", status_code=504
+            ) from None
         except httpx.HTTPError as exc:
-            raise MicrosoftAuthError("TLS_OR_NETWORK_ERROR", f"Microsoft token endpoint unreachable: {type(exc).__name__}", status_code=502) from None
+            raise MicrosoftAuthError(
+                "TLS_OR_NETWORK_ERROR",
+                f"Microsoft token endpoint unreachable: {type(exc).__name__}",
+                status_code=502,
+            ) from None
 
         if resp.status_code >= 400:
             raise MicrosoftAuthError(
@@ -605,4 +655,3 @@ class MicrosoftSsoService:
         except Exception:
             pass
         return {}
-

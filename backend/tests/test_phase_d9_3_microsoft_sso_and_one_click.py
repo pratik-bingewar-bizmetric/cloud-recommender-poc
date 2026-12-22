@@ -3,14 +3,12 @@
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime, timedelta
 
 import httpx
 import jwt
 import pytest
 from sqlalchemy import delete, select
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
-from sqlalchemy.ext.asyncio import create_async_engine
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
 from cloud_recommender.core.auth import AuthenticatedUser
@@ -47,12 +45,32 @@ async def db_session():
         yield session
         await session.rollback()
     async with session_factory() as cleanup:
-        await cleanup.execute(delete(AccessRequestModel).where(AccessRequestModel.tenant_id == "tenant-d93"))
-        await cleanup.execute(delete(DatabricksSourceRecordModel).where(DatabricksSourceRecordModel.tenant_id == "tenant-d93"))
-        await cleanup.execute(delete(DatabricksJobSnapshotModel).where(DatabricksJobSnapshotModel.tenant_id == "tenant-d93"))
-        await cleanup.execute(delete(CloudConnectionModel).where(CloudConnectionModel.owner_tid == "tenant-d93"))
-        await cleanup.execute(delete(MicrosoftOAuthStateModel).where(MicrosoftOAuthStateModel.finops_tenant_id == "tenant-d93"))
-        await cleanup.execute(delete(MicrosoftAccountConnectionModel).where(MicrosoftAccountConnectionModel.finops_tenant_id == "tenant-d93"))
+        await cleanup.execute(
+            delete(AccessRequestModel).where(AccessRequestModel.tenant_id == "tenant-d93")
+        )
+        await cleanup.execute(
+            delete(DatabricksSourceRecordModel).where(
+                DatabricksSourceRecordModel.tenant_id == "tenant-d93"
+            )
+        )
+        await cleanup.execute(
+            delete(DatabricksJobSnapshotModel).where(
+                DatabricksJobSnapshotModel.tenant_id == "tenant-d93"
+            )
+        )
+        await cleanup.execute(
+            delete(CloudConnectionModel).where(CloudConnectionModel.owner_tid == "tenant-d93")
+        )
+        await cleanup.execute(
+            delete(MicrosoftOAuthStateModel).where(
+                MicrosoftOAuthStateModel.finops_tenant_id == "tenant-d93"
+            )
+        )
+        await cleanup.execute(
+            delete(MicrosoftAccountConnectionModel).where(
+                MicrosoftAccountConnectionModel.finops_tenant_id == "tenant-d93"
+            )
+        )
         await cleanup.commit()
     await engine.dispose()
 
@@ -71,7 +89,9 @@ def _make_settings() -> Settings:
     )
 
 
-def _user(sub: str = "user-a", tid: str = "tenant-d93", email: str = "alice@bizmetric.com") -> AuthenticatedUser:
+def _user(
+    sub: str = "user-a", tid: str = "tenant-d93", email: str = "alice@bizmetric.com"
+) -> AuthenticatedUser:
     return AuthenticatedUser(
         sub=sub,
         oid=sub,
@@ -84,7 +104,9 @@ def _user(sub: str = "user-a", tid: str = "tenant-d93", email: str = "alice@bizm
 
 
 @pytest.mark.asyncio
-async def test_microsoft_oauth_pkce_callback_replay_and_cancellation(db_session: AsyncSession) -> None:
+async def test_microsoft_oauth_pkce_callback_replay_and_cancellation(
+    db_session: AsyncSession,
+) -> None:
     settings = _make_settings()
     user = _user()
 
@@ -95,7 +117,9 @@ async def test_microsoft_oauth_pkce_callback_replay_and_cancellation(db_session:
         return httpx.Response(404)
 
     svc = MicrosoftSsoService(settings=settings, http_transport=httpx.MockTransport(handler))
-    init_res = await svc.initiate_login(db_session, user, return_to="/?view=settings&section=microsoft-account")
+    init_res = await svc.initiate_login(
+        db_session, user, return_to="/?view=settings&section=microsoft-account"
+    )
     assert init_res.configured is True
     assert init_res.authorization_url is not None
     assert "code_challenge_method=S256" in init_res.authorization_url
@@ -130,10 +154,16 @@ async def test_microsoft_sso_token_exchange_encrypted_storage_and_tenant_check(
     from cloud_recommender.db.models import MicrosoftOAuthStateModel
 
     st_row = (
-        await db_session.execute(
-            select(MicrosoftOAuthStateModel).where(MicrosoftOAuthStateModel.state == init_res.state)
+        (
+            await db_session.execute(
+                select(MicrosoftOAuthStateModel).where(
+                    MicrosoftOAuthStateModel.state == init_res.state
+                )
+            )
         )
-    ).scalars().one()
+        .scalars()
+        .one()
+    )
 
     id_token = jwt.encode(
         {
@@ -162,7 +192,9 @@ async def test_microsoft_sso_token_exchange_encrypted_storage_and_tenant_check(
         return httpx.Response(404)
 
     svc = MicrosoftSsoService(settings=settings, http_transport=httpx.MockTransport(handler))
-    redirect_url, _ = await svc.handle_callback(db_session, code="auth-code-1", state=init_res.state)
+    redirect_url, _ = await svc.handle_callback(
+        db_session, code="auth-code-1", state=init_res.state
+    )
     assert "ms_status=connected" in redirect_url
     assert "delegated-graph-token" not in redirect_url
 
@@ -183,7 +215,9 @@ async def test_microsoft_sso_token_exchange_encrypted_storage_and_tenant_check(
 
 
 @pytest.mark.asyncio
-async def test_delegated_graph_sendmail_transport_and_error_handling(db_session: AsyncSession) -> None:
+async def test_delegated_graph_sendmail_transport_and_error_handling(
+    db_session: AsyncSession,
+) -> None:
     settings = _make_settings()
     email_svc = EmailNotificationService(settings=settings)
     req = AccessRequestModel(
@@ -244,7 +278,7 @@ async def test_delegated_graph_sendmail_transport_and_error_handling(db_session:
     # Timeout must NOT auto-retry ambiguously
     attempts = 0
 
-    def timeout_handler(request: httpx.Request) -> httpx.Response:
+    def timeout_handler(_request: httpx.Request) -> httpx.Response:
         nonlocal attempts
         attempts += 1
         raise httpx.ReadTimeout("timed out")

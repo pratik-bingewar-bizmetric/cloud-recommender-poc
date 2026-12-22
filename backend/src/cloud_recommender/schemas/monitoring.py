@@ -194,10 +194,16 @@ class ResourceHealthRecord(BaseModel):
         default=None,
         description="Hierarchy group this resource belongs to; equals ResourceGroupMonitoringSummary.group_id.",
     )
-    region: str | None = Field(default=None, description="Provider region, or 'global' for global resources.")
+    region: str | None = Field(
+        default=None, description="Provider region, or 'global' for global resources."
+    )
     resource_category: str | None = Field(default=None, description="Normalized service category.")
-    parent_scope_id: str | None = Field(default=None, description="Immediate parent scope (account, subscription, project).")
-    lifecycle_state: str | None = Field(default=None, description="Provider-reported lifecycle state when available.")
+    parent_scope_id: str | None = Field(
+        default=None, description="Immediate parent scope (account, subscription, project)."
+    )
+    lifecycle_state: str | None = Field(
+        default=None, description="Provider-reported lifecycle state when available."
+    )
     health_evidence: Literal["observed", "inferred", "none", "not_applicable"] = Field(
         default="inferred",
         description="observed = measured from provider telemetry; inferred = derived from configuration or name heuristics; none = nothing observed; not_applicable = resource type has no health signal.",
@@ -206,11 +212,15 @@ class ResourceHealthRecord(BaseModel):
     pricing_status: Literal["verified", "provisional", "bundled", "unpriced"] | None = Field(
         default=None, description="Whether a cost estimate exists for this resource."
     )
-    estimated_monthly_cost: Annotated[Decimal, Field(max_digits=12, decimal_places=2)] | None = Field(
-        default=None,
-        description="Catalog estimate when priced; null when pricing evidence is unavailable (never a default).",
+    estimated_monthly_cost: Annotated[Decimal, Field(max_digits=12, decimal_places=2)] | None = (
+        Field(
+            default=None,
+            description="Catalog estimate when priced; null when pricing evidence is unavailable (never a default).",
+        )
     )
-    inventory_observed_at: datetime | None = Field(default=None, description="When the inventory snapshot was taken.")
+    inventory_observed_at: datetime | None = Field(
+        default=None, description="When the inventory snapshot was taken."
+    )
 
 
 class MonitoringKPIStrip(BaseModel):
@@ -230,9 +240,15 @@ class MonitoringKPIStrip(BaseModel):
         description="Count of project metadata, logging sinks/buckets, and credential records.",
     )
     healthy_count: int = Field(default=0, description="Resources verified healthy.")
-    unknown_health_count: int = Field(default=0, description="Resources with a health signal that was not observed.")
-    not_applicable_health_count: int = Field(default=0, description="Resources whose type has no health signal.")
-    observed_health_count: int = Field(default=0, description="Resources with measured provider health evidence.")
+    unknown_health_count: int = Field(
+        default=0, description="Resources with a health signal that was not observed."
+    )
+    not_applicable_health_count: int = Field(
+        default=0, description="Resources whose type has no health signal."
+    )
+    observed_health_count: int = Field(
+        default=0, description="Resources with measured provider health evidence."
+    )
     degraded_count: int = Field(default=0, description="Resources operating in degraded state.")
     failing_count: int = Field(default=0, description="Resources experiencing critical failures.")
     unmonitored_count: int = Field(default=0, description="Resources lacking telemetry.")
@@ -247,15 +263,20 @@ class MonitoringKPIStrip(BaseModel):
     observed_monthly_spend: Annotated[Decimal, Field(max_digits=12, decimal_places=2)] | None = (
         Field(default=None, description="Actual billed spend when Cost Management is linked.")
     )
-    estimated_monthly_cost: Annotated[Decimal, Field(max_digits=12, decimal_places=2)] | None = Field(
-        default=Decimal("0.00"),
-        description="Catalog-estimated monthly cost; null when any resource lacks pricing evidence (the total would be incomplete).",
+    estimated_monthly_cost: Annotated[Decimal, Field(max_digits=12, decimal_places=2)] | None = (
+        Field(
+            default=Decimal("0.00"),
+            description="Catalog-estimated monthly cost; null when any resource lacks pricing evidence (the total would be incomplete).",
+        )
     )
     priced_subtotal: Annotated[Decimal, Field(max_digits=12, decimal_places=2)] | None = Field(
-        default=None, description="Sum of the resources that do have a cost estimate; null when none do."
+        default=None,
+        description="Sum of the resources that do have a cost estimate; null when none do.",
     )
     priced_resource_count: int = Field(default=0, description="Resources with a cost estimate.")
-    unpriced_resource_count: int = Field(default=0, description="Resources without pricing evidence.")
+    unpriced_resource_count: int = Field(
+        default=0, description="Resources without pricing evidence."
+    )
     potential_monthly_savings: Annotated[Decimal, Field(max_digits=12, decimal_places=2)] = Field(
         default=Decimal("0.00"), description="FinOps optimization savings opportunity."
     )
@@ -269,14 +290,23 @@ class ResourceGroupMonitoringSummary(BaseModel):
     group_name: str = Field(..., description="Display name.")
     resource_count: int = Field(default=0, description="Total resources.")
     healthy_count: int = Field(default=0, description="Healthy resources.")
-    unknown_health_count: int = Field(default=0, description="Resources with unobserved or inapplicable health.")
+    unknown_health_count: int = Field(
+        default=0, description="Resources with unobserved or inapplicable health."
+    )
     failing_count: int = Field(default=0, description="Failing resources.")
     active_alerts_count: int = Field(default=0, description="Active alerts in group.")
-    region: str | None = Field(default=None, description="Region of the group where the hierarchy has one.")
-    category: str | None = Field(default=None, description="Service category of the group where the hierarchy has one.")
-    unpriced_resource_count: int = Field(default=0, description="Resources in the group without pricing evidence.")
+    region: str | None = Field(
+        default=None, description="Region of the group where the hierarchy has one."
+    )
+    category: str | None = Field(
+        default=None, description="Service category of the group where the hierarchy has one."
+    )
+    unpriced_resource_count: int = Field(
+        default=0, description="Resources in the group without pricing evidence."
+    )
     total_monthly_cost: Annotated[Decimal, Field(max_digits=12, decimal_places=2)] | None = Field(
-        default=Decimal("0.00"), description="Monthly estimate; null when any resource in the group is unpriced."
+        default=Decimal("0.00"),
+        description="Monthly estimate; null when any resource in the group is unpriced.",
     )
     potential_monthly_savings: Annotated[Decimal, Field(max_digits=12, decimal_places=2)] = Field(
         default=Decimal("0.00"), description="Potential savings."

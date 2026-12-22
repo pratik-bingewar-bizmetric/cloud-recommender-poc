@@ -8,6 +8,7 @@ Create Date: 2026-12-02 17:00:00.000000
 from __future__ import annotations
 
 import sqlalchemy as sa
+
 from alembic import op
 
 revision = "2026_12_02_0011"
@@ -38,8 +39,12 @@ def upgrade() -> None:
         sa.Column("last_connected_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("last_refreshed_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("disconnected_at", sa.DateTime(timezone=True), nullable=True),
-        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
-        sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+        ),
+        sa.Column(
+            "updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+        ),
         sa.UniqueConstraint("owner_key", name="uq_ms_account_conn_owner"),
     )
 
@@ -55,7 +60,9 @@ def upgrade() -> None:
         sa.Column("pending_request_context_json", sa.JSON(), nullable=True),
         sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("consumed_at", sa.DateTime(timezone=True), nullable=True),
-        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+        ),
     )
 
     op.add_column("access_requests", sa.Column("sender_email", sa.String(320), nullable=True))
@@ -72,4 +79,3 @@ def downgrade() -> None:
     op.drop_column("access_requests", "sender_email")
     op.drop_table("microsoft_oauth_states")
     op.drop_table("microsoft_account_connections")
-

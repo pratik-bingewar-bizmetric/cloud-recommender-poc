@@ -57,7 +57,12 @@ class TokenPriceProvider(Protocol):
     def source(self) -> str: ...
 
     def resolve(
-        self, *, provider: str, resource_id: str | None, resource_name: str | None, model_id: str | None
+        self,
+        *,
+        provider: str,
+        resource_id: str | None,
+        resource_name: str | None,
+        model_id: str | None,
     ) -> TokenRate | None: ...
 
 
@@ -95,7 +100,12 @@ class TokenPricingCatalog:
     rates: Mapping[str, TokenRate]
 
     def resolve(
-        self, *, provider: str, resource_id: str | None, resource_name: str | None, model_id: str | None
+        self,
+        *,
+        provider: str,
+        resource_id: str | None,
+        resource_name: str | None,
+        model_id: str | None,
     ) -> TokenRate | None:
         lowered = {k.lower(): v for k, v in self.rates.items()}
         for ident in (resource_id, resource_name, model_id):
@@ -171,9 +181,7 @@ class TokenCostCoverage:
             f"{cur} {present(amt)}" for cur, amt in sorted(self.totals_by_currency.items())
         )
         if self.status == "mixed_currency":
-            return (
-                f"Mixed currencies ({priced}); combined total withheld (pricing catalog: {version})."
-            )
+            return f"Mixed currencies ({priced}); combined total withheld (pricing catalog: {version})."
         return (
             f"Partial pricing coverage: {self.priced_tokens + self.free_tokens} tokens priced "
             f"({priced or 'free only'}), {self.unpriced_tokens} tokens unpriced, "
@@ -196,10 +204,14 @@ def _component(tokens: int | None, rate: Decimal | None) -> tuple[bool, Decimal 
 def price_line(line: TokenUsageLine) -> PricedTokenLine:
     rate = line.rate
     if rate is None:
-        return PricedTokenLine(line.key, "unpriced", None, None, None, None, line.total_tokens, None)
+        return PricedTokenLine(
+            line.key, "unpriced", None, None, None, None, line.total_tokens, None
+        )
     if rate.free:
         zero = Decimal("0")
-        return PricedTokenLine(line.key, "free", rate.currency, zero, zero, zero, line.total_tokens, rate)
+        return PricedTokenLine(
+            line.key, "free", rate.currency, zero, zero, zero, line.total_tokens, rate
+        )
 
     p, c, t = line.prompt_tokens, line.completion_tokens, line.total_tokens
     split_known = p is not None and c is not None and (t is None or t == p + c)
@@ -210,7 +222,9 @@ def price_line(line: TokenUsageLine) -> PricedTokenLine:
     _, p_cost = _component(p, rate.prompt_rate_per_million)
     _, c_cost = _component(c, rate.completion_rate_per_million)
     if p_cost is None or c_cost is None:
-        return PricedTokenLine(line.key, "unpriced", None, None, None, None, line.total_tokens, rate)
+        return PricedTokenLine(
+            line.key, "unpriced", None, None, None, None, line.total_tokens, rate
+        )
     return PricedTokenLine(
         line.key, "priced", rate.currency, p_cost, c_cost, p_cost + c_cost, line.total_tokens, rate
     )
@@ -229,7 +243,9 @@ def price_token_usage(
         if pl.status in ("priced", "free") and pl.currency is not None and pl.cost is not None:
             totals[pl.currency] = totals.get(pl.currency, Decimal("0")) + pl.cost
             p_totals[pl.currency] = p_totals.get(pl.currency, Decimal("0")) + (pl.prompt_cost or 0)
-            c_totals[pl.currency] = c_totals.get(pl.currency, Decimal("0")) + (pl.completion_cost or 0)
+            c_totals[pl.currency] = c_totals.get(pl.currency, Decimal("0")) + (
+                pl.completion_cost or 0
+            )
             if pl.status == "free":
                 free_tokens += tokens
             else:

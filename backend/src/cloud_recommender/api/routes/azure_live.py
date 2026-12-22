@@ -399,7 +399,11 @@ async def get_cost(
     service = await _owned_service(connection_id, user, settings, store, transport, manager)
     subs_domain = await service.list_subscriptions()
     matched_sub = next(
-        (s for s in (subs_domain.items or []) if str(s.get("subscription_id", "")).lower() == sub.lower()),
+        (
+            s
+            for s in (subs_domain.items or [])
+            if str(s.get("subscription_id", "")).lower() == sub.lower()
+        ),
         None,
     )
     if matched_sub is not None:
@@ -512,9 +516,7 @@ async def sync_azure_billing_live(
         service = await _owned_service(connection_id, user, settings, store, transport, manager)
     except HTTPException as exc:
         msg = (
-            exc.detail.get("message")
-            if isinstance(exc.detail, dict)
-            else str(exc.detail)
+            exc.detail.get("message") if isinstance(exc.detail, dict) else str(exc.detail)
         ) or "Azure connection credentials are not active."
         await record_live_sync_failure(
             db,
@@ -565,11 +567,15 @@ async def sync_azure_billing_live(
     by_month: dict[str, dict[str, object]] = {}
     for item in domain.items or []:
         raw_date = str(item.get("BillingMonth") or item.get("UsageDate") or payload.from_date)
-        ym = f"{raw_date[:4]}-{raw_date[4:6]}" if len(raw_date) >= 6 and raw_date[:6].isdigit() else raw_date[:7]
+        ym = (
+            f"{raw_date[:4]}-{raw_date[4:6]}"
+            if len(raw_date) >= 6 and raw_date[:6].isdigit()
+            else raw_date[:7]
+        )
         cost_val = float(item.get("cost") or item.get("PreTaxCost") or item.get("Cost") or 0.0)
         curr = str(item.get("currency") or item.get("Currency") or "USD")
         entry = by_month.setdefault(ym, {"billing_month": ym, "actual_cost": 0.0, "currency": curr})
-        entry["actual_cost"] = float(entry["actual_cost"]) + cost_val
+        entry["actual_cost"] = float(entry["actual_cost"]) + cost_val  # type: ignore[arg-type]
 
     upserted = await upsert_live_cost_records_to_db(
         db,

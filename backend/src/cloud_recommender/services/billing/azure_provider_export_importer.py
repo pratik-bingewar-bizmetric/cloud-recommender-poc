@@ -29,11 +29,9 @@ async def ensure_provider_billing_tables(db: AsyncSession) -> None:
         return
     conn = await db.connection()
     await conn.run_sync(
-        lambda sc: AzureProviderBillingServiceModel.__table__.create(sc, checkfirst=True)
+        lambda sc: AzureProviderBillingServiceModel.__table__.create(sc, checkfirst=True)  # type: ignore[attr-defined]
     )
-    await conn.run_sync(
-        lambda sc: AzureTokenTelemetryModel.__table__.create(sc, checkfirst=True)
-    )
+    await conn.run_sync(lambda sc: AzureTokenTelemetryModel.__table__.create(sc, checkfirst=True))  # type: ignore[attr-defined]
     _PROVIDER_TABLE_ENSURED = True
 
 
@@ -73,7 +71,7 @@ def _read_xlsx_sheets(raw_bytes: bytes) -> dict[str, list[list[str]]]:
                 if k.endswith("}id") or k == "r:id":
                     rid = v
                     break
-            target = rel_map.get(rid)
+            target = rel_map.get(rid)  # type: ignore[assignment]
             if not target or target not in zf.namelist():
                 continue
             s_root = ET.fromstring(zf.read(target))
@@ -93,7 +91,9 @@ def _read_xlsx_sheets(raw_bytes: bytes) -> dict[str, list[list[str]]]:
                         raw_v = (v_el.text or "") if v_el is not None else ""
                         if ctype == "s" and raw_v.isdigit():
                             si_i = int(raw_v)
-                            row_vals[idx] = shared_strings[si_i] if si_i < len(shared_strings) else raw_v
+                            row_vals[idx] = (
+                                shared_strings[si_i] if si_i < len(shared_strings) else raw_v
+                            )
                         else:
                             row_vals[idx] = raw_v
                 rows.append(row_vals)
@@ -192,7 +192,9 @@ async def import_azure_cost_management_export(
             continue
         # Convert Excel serial date if numeric
         if u_date.isdigit():
-            dt = datetime(1899, 12, 30, tzinfo=UTC) + __import__("datetime").timedelta(days=int(u_date))
+            dt = datetime(1899, 12, 30, tzinfo=UTC) + __import__("datetime").timedelta(
+                days=int(u_date)
+            )
             u_date = dt.strftime("%Y-%m-%d")
 
         b_month = u_date[:7]

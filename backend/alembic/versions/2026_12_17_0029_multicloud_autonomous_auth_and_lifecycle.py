@@ -67,7 +67,12 @@ def upgrade() -> None:
             sa.Column("capability_key", sa.String(64), nullable=False),
             sa.Column("status", sa.String(32), nullable=False, server_default="NOT_TESTED"),
             sa.Column("detail_message", sa.Text(), nullable=True),
-            sa.Column("checked_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+            sa.Column(
+                "checked_at",
+                sa.DateTime(timezone=True),
+                nullable=False,
+                server_default=sa.func.now(),
+            ),
         )
         op.create_index(
             "ix_cloud_conn_cap_tenant_conn",
@@ -91,7 +96,12 @@ def upgrade() -> None:
             sa.Column("event_type", sa.String(64), nullable=False),
             sa.Column("outcome", sa.String(32), nullable=False),
             sa.Column("metadata_json", json_type, nullable=True),
-            sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+            sa.Column(
+                "created_at",
+                sa.DateTime(timezone=True),
+                nullable=False,
+                server_default=sa.func.now(),
+            ),
         )
         op.create_index(
             "ix_cloud_conn_audit_tenant_conn",

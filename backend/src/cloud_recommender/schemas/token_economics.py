@@ -117,12 +117,12 @@ class ModelTokenBreakdown(BaseModel):
     prompt_tokens: int = Field(default=0, description="Total prompt tokens consumed.")
     completion_tokens: int = Field(default=0, description="Total completion tokens generated.")
     total_tokens: int = Field(default=0, description="Total tokens for this model.")
-    prompt_rate_per_million: Annotated[Decimal, Field(max_digits=8, decimal_places=4)] | None = Field(
-        default=None, description="Official price per 1,000,000 prompt tokens (USD)."
+    prompt_rate_per_million: Annotated[Decimal, Field(max_digits=8, decimal_places=4)] | None = (
+        Field(default=None, description="Official price per 1,000,000 prompt tokens (USD).")
     )
-    completion_rate_per_million: Annotated[Decimal, Field(max_digits=8, decimal_places=4)] | None = Field(
-        default=None, description="Official price per 1,000,000 completion tokens (USD)."
-    )
+    completion_rate_per_million: (
+        Annotated[Decimal, Field(max_digits=8, decimal_places=4)] | None
+    ) = Field(default=None, description="Official price per 1,000,000 completion tokens (USD).")
     total_cost_usd: Annotated[Decimal, Field(max_digits=12, decimal_places=4)] | None = Field(
         default=None, description="Total estimated cost for this model."
     )

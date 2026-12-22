@@ -301,8 +301,14 @@ def evaluate_compute_rules(
             )
 
         # 7. Unnecessary resource uptime (compute)
-        auto_term_missing = r.auto_terminate_minutes is None or r.auto_terminate_minutes == 0 or r.auto_terminate_minutes > 60
-        always_on = (r.total_uptime_hours_per_month or 0.0) >= 500.0 and not r.scheduled_business_hours_only
+        auto_term_missing = (
+            r.auto_terminate_minutes is None
+            or r.auto_terminate_minutes == 0
+            or r.auto_terminate_minutes > 60
+        )
+        always_on = (
+            r.total_uptime_hours_per_month or 0.0
+        ) >= 500.0 and not r.scheduled_business_hours_only
         if (r.resource_type.upper() == "ALL_PURPOSE_CLUSTER" and auto_term_missing) or always_on:
             savings = (
                 _round_savings(r.monthly_cost_usd * 0.40)
@@ -523,7 +529,9 @@ def evaluate_ai_model_rules(
         sufficiency = _sufficiency_for_cost_and_days(m.monthly_cost_usd, m.sample_days)
 
         # 8. High-cost AI models
-        high_spend_frontier = m.model_tier.upper() == "FRONTIER" and (m.monthly_cost_usd or 0.0) >= 500.0
+        high_spend_frontier = (
+            m.model_tier.upper() == "FRONTIER" and (m.monthly_cost_usd or 0.0) >= 500.0
+        )
         expensive_rate = m.cost_per_1m_output_usd is not None and m.cost_per_1m_output_usd >= 15.0
         if high_spend_frontier or expensive_rate:
             savings = (
@@ -597,7 +605,12 @@ def evaluate_ai_model_rules(
         if cache_rate is None and m.total_input_tokens > 0:
             cache_rate = (m.cached_input_tokens / m.total_input_tokens) * 100.0
         repetitive_ok = m.repetitive_prompt_ratio is None or m.repetitive_prompt_ratio >= 0.30
-        if m.total_requests >= 100 and cache_rate is not None and cache_rate < 20.0 and repetitive_ok:
+        if (
+            m.total_requests >= 100
+            and cache_rate is not None
+            and cache_rate < 20.0
+            and repetitive_ok
+        ):
             savings = (
                 _round_savings(m.monthly_cost_usd * 0.20)
                 if m.monthly_cost_usd is not None
@@ -746,9 +759,7 @@ def _build_deterministic_summary(rec: RecommendationEvidenceContract) -> str:
     )
 
 
-def _contains_ungrounded_dollar_numbers(
-    text: str, rec: RecommendationEvidenceContract
-) -> bool:
+def _contains_ungrounded_dollar_numbers(text: str, rec: RecommendationEvidenceContract) -> bool:
     """Return True if narrative introduces dollar amounts not present in the contract."""
     allowed_numbers: set[float] = set()
     if rec.estimated_monthly_savings_usd is not None:

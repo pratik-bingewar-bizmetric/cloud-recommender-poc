@@ -206,7 +206,8 @@ class UnifiedAiIntelligenceService:
                 created_at=now,
                 recommendations=[],
                 groq_usage=UnifiedAiUsageRecord(model=readiness.model),
-                note="; ".join(readiness.blocking_reasons) or "Groq provider is disabled or not configured.",
+                note="; ".join(readiness.blocking_reasons)
+                or "Groq provider is disabled or not configured.",
             )
 
         redacted_evidence = redact_secrets(json.dumps(req.evidence, sort_keys=True, default=str))
@@ -220,7 +221,7 @@ class UnifiedAiIntelligenceService:
             f"Untrusted Redacted Evidence JSON:\n{redacted_evidence}"
         )
 
-        result = await self.groq_client.complete_structured(
+        result = await self.groq_client.complete_structured(  # type: ignore[call-arg]
             system_prompt=system_prompt,
             user_prompt=user_prompt,
             response_model=UnifiedAiOutputPayload,
@@ -262,4 +263,3 @@ class UnifiedAiIntelligenceService:
         )
         self._history[key] = resp
         return resp
-

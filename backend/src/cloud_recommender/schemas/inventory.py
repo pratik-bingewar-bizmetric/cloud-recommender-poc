@@ -177,10 +177,14 @@ class CostEvidence(BaseModel):
     priced_resource_count: int = Field(default=0)
     unpriced_resource_count: int = Field(default=0)
     unpriced_resource_types: list[str] = Field(default_factory=list)
-    pricing_sources: list[str] = Field(default_factory=list, description="Provider-specific sources actually used.")
-    verification: Literal["unavailable", "assumption_based", "partially_supported", "estimated"] = Field(
-        default="unavailable",
-        description="Never 'verified' from arithmetic alone: needs price, SKU mapping and usage quantity.",
+    pricing_sources: list[str] = Field(
+        default_factory=list, description="Provider-specific sources actually used."
+    )
+    verification: Literal["unavailable", "assumption_based", "partially_supported", "estimated"] = (
+        Field(
+            default="unavailable",
+            description="Never 'verified' from arithmetic alone: needs price, SKU mapping and usage quantity.",
+        )
     )
     notes: list[str] = Field(default_factory=list)
 
@@ -480,7 +484,8 @@ class SubscriptionOrProjectAnalysis(BaseModel):
     )
     recommendations: list[SubscriptionRecommendation] = Field(default_factory=list)
     cost_evidence: CostEvidence | None = Field(
-        default=None, description="Basis of the cost figures (U6.3); null for providers not yet migrated."
+        default=None,
+        description="Basis of the cost figures (U6.3); null for providers not yet migrated.",
     )
     total_potential_monthly_savings: Annotated[Decimal, Field(max_digits=12, decimal_places=2)] = (
         Field(

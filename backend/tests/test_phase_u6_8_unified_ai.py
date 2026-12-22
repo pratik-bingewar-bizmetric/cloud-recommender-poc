@@ -158,4 +158,3 @@ async def test_unified_ai_api_requires_explicit_approval() -> None:
         )
         assert res.status_code == 200
         assert res.json()["status"] == "APPROVAL_REQUIRED"
-

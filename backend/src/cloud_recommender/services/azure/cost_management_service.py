@@ -136,7 +136,7 @@ class AzureCostManagementService:
         if access_token:
             token, auth_method = access_token, "connection_token"
         else:
-            token, auth_method = self.get_access_token(
+            token, auth_method = self.get_access_token(  # type: ignore[assignment]
                 tenant_id=tenant_id,
                 client_id=client_id,
                 client_secret=client_secret,
@@ -219,9 +219,13 @@ class AzureCostManagementService:
                         )
                         if page_count == 1:
                             retry = (
-                                response.headers.get("x-ms-ratelimit-microsoft.consumption-retry-after")
+                                response.headers.get(
+                                    "x-ms-ratelimit-microsoft.consumption-retry-after"
+                                )
                                 or response.headers.get("Retry-After")
-                                or response.headers.get("x-ms-ratelimit-microsoft.costmanagement-qpu-retry-after")
+                                or response.headers.get(
+                                    "x-ms-ratelimit-microsoft.costmanagement-qpu-retry-after"
+                                )
                             )
                             if response.status_code == 429:
                                 return AzureCostManagementQueryResult(
@@ -231,7 +235,11 @@ class AzureCostManagementService:
                                     total_cost=None,
                                     error_message=(
                                         "Azure Cost Management is throttling this scope (HTTP 429). Spend is unknown, not zero."
-                                        + (f" Retry after {retry} seconds." if retry else " Retry later.")
+                                        + (
+                                            f" Retry after {retry} seconds."
+                                            if retry
+                                            else " Retry later."
+                                        )
                                     ),
                                 )
                             if response.status_code in (401, 403):
@@ -280,8 +288,14 @@ class AzureCostManagementService:
                         cost_val = Decimal(str(raw_cost))
                         res_id = str(row_dict.get("ResourceId", ""))
                         res_group = str(row_dict.get("ResourceGroup", ""))
-                        meter_cat = str(row_dict.get("ServiceName") or row_dict.get("MeterCategory") or "Subscription")
-                        raw_date = str(row_dict.get("UsageDate") or row_dict.get("BillingMonth") or start_date)
+                        meter_cat = str(
+                            row_dict.get("ServiceName")
+                            or row_dict.get("MeterCategory")
+                            or "Subscription"
+                        )
+                        raw_date = str(
+                            row_dict.get("UsageDate") or row_dict.get("BillingMonth") or start_date
+                        )
                         if len(raw_date) == 8 and raw_date.isdigit():
                             u_date = f"{raw_date[:4]}-{raw_date[4:6]}-{raw_date[6:8]}"
                         else:

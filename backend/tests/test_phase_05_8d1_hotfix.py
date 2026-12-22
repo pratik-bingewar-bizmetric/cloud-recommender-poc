@@ -40,7 +40,9 @@ async def test_shared_groq_client_complete_structured_compatibility() -> None:
         return httpx.Response(
             200,
             json={
-                "choices": [{"message": {"content": json.dumps({"executive_summary": "Verified OK"})}}],
+                "choices": [
+                    {"message": {"content": json.dumps({"executive_summary": "Verified OK"})}}
+                ],
                 "usage": {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15},
             },
         )
@@ -136,9 +138,15 @@ def test_aws_default_region_and_bootstrap_identity_resolution() -> None:
 async def test_authoritative_external_id_persists_across_refresh_and_restart() -> None:
     """Verify ExternalId stays identical across draft refresh/restart and saved connection lifecycle."""
     secret = b"0123456789abcdef0123456789abcdef"
-    draft_1 = generate_unique_external_id("tenant-a:u1", "default", hmac_secret=secret, generation=1)
-    draft_2 = generate_unique_external_id("tenant-a:u1", "default", hmac_secret=secret, generation=1)
-    other_tenant = generate_unique_external_id("tenant-b:u2", "default", hmac_secret=secret, generation=1)
+    draft_1 = generate_unique_external_id(
+        "tenant-a:u1", "default", hmac_secret=secret, generation=1
+    )
+    draft_2 = generate_unique_external_id(
+        "tenant-a:u1", "default", hmac_secret=secret, generation=1
+    )
+    other_tenant = generate_unique_external_id(
+        "tenant-b:u2", "default", hmac_secret=secret, generation=1
+    )
     assert draft_1 == draft_2
     assert draft_1 != other_tenant
 

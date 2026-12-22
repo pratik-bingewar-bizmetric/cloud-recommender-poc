@@ -131,7 +131,14 @@ def test_role_governance_workflow_broken_deps_and_python_shell_capabilities() ->
                     reference_status="MISSING_JOB_REFERENCE",
                 )
             ],
-            broken_dependencies=[{"workflow": "tpch", "node_type": "JOB", "missing_job": "first_run", "region": "eu-north-1"}],
+            broken_dependencies=[
+                {
+                    "workflow": "tpch",
+                    "node_type": "JOB",
+                    "missing_job": "first_run",
+                    "region": "eu-north-1",
+                }
+            ],
         )
     ]
 
@@ -145,7 +152,9 @@ def test_role_governance_workflow_broken_deps_and_python_shell_capabilities() ->
     recs = svc._build_optimization_recommendations(jobs=jobs)
     pyshell_recs = [r for r in recs if r.job_category == "python_shell"]
     assert pyshell_recs
-    assert all("Spark UI" not in r.title and "Spark UI" not in r.advisory_guidance for r in pyshell_recs)
+    assert all(
+        "Spark UI" not in r.title and "Spark UI" not in r.advisory_guidance for r in pyshell_recs
+    )
     assert all(r.estimated_savings_usd is None for r in recs)
 
     cost = svc._build_cost_summary("435305479688")
@@ -187,7 +196,14 @@ async def test_glue_persistence_dedup_regional_and_tenant_isolation(
                 reference_status="MISSING_JOB_REFERENCE",
             )
         ],
-        broken_dependencies=[{"workflow": "tpch", "node_type": "JOB", "missing_job": "first_run", "region": "eu-north-1"}],
+        broken_dependencies=[
+            {
+                "workflow": "tpch",
+                "node_type": "JOB",
+                "missing_job": "first_run",
+                "region": "eu-north-1",
+            }
+        ],
     )
 
     try:
@@ -204,10 +220,14 @@ async def test_glue_persistence_dedup_regional_and_tenant_isolation(
             )
 
         job_cnt = await db_session.scalar(
-            select(func.count()).select_from(AwsGlueJobModel).where(AwsGlueJobModel.connection_id == conn_a)
+            select(func.count())
+            .select_from(AwsGlueJobModel)
+            .where(AwsGlueJobModel.connection_id == conn_a)
         )
         wf_cnt = await db_session.scalar(
-            select(func.count()).select_from(AwsGlueWorkflowModel).where(AwsGlueWorkflowModel.connection_id == conn_a)
+            select(func.count())
+            .select_from(AwsGlueWorkflowModel)
+            .where(AwsGlueWorkflowModel.connection_id == conn_a)
         )
         assert job_cnt == 1
         assert wf_cnt == 1
@@ -234,7 +254,10 @@ async def test_glue_persistence_dedup_regional_and_tenant_isolation(
         )
         assert tenant_b is None
     finally:
-        await db_session.execute(delete(AwsGlueWorkflowModel).where(AwsGlueWorkflowModel.connection_id == conn_a))
-        await db_session.execute(delete(AwsGlueJobModel).where(AwsGlueJobModel.connection_id == conn_a))
+        await db_session.execute(
+            delete(AwsGlueWorkflowModel).where(AwsGlueWorkflowModel.connection_id == conn_a)
+        )
+        await db_session.execute(
+            delete(AwsGlueJobModel).where(AwsGlueJobModel.connection_id == conn_a)
+        )
         await db_session.commit()
-

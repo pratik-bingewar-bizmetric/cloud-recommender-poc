@@ -240,4 +240,3 @@ class CostAnalysisResponse(BaseModel):
     reconciliation: CostReconciliationSummary | None = None
     attributions: list[CostAttributionRecord] = Field(default_factory=list)
     limitations: list[str] = Field(default_factory=list)
-

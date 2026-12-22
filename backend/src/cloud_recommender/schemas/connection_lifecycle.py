@@ -93,7 +93,9 @@ class ExternalIdResponse(BaseModel):
 
     external_id: str
     platform_principal_arn: str | None = None
-    tenant_id: str | None = None  # None for identities without an Entra tenant claim (dev/local app auth)
+    tenant_id: str | None = (
+        None  # None for identities without an Entra tenant claim (dev/local app auth)
+    )
     generated_at: datetime
 
 

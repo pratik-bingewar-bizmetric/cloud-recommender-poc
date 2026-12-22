@@ -31,20 +31,37 @@ def classify_subscription_state(state: str | None) -> SubscriptionLifecycle:
     """Pure classification of an ARM subscription state. Unknown or missing state is not assumed Enabled."""
     if state is None or not state.strip():
         return SubscriptionLifecycle(
-            None, "Unknown", False, False, False, True,
+            None,
+            "Unknown",
+            False,
+            False,
+            False,
+            True,
             "Subscription state was not reported; live operations are not assumed to be supported.",
         )
     key = state.strip().lower()
     label = state.strip()
     if key in _ACTIVE:
-        return SubscriptionLifecycle(label, "Enabled", True, True, True, True, "Subscription is enabled.")
+        return SubscriptionLifecycle(
+            label, "Enabled", True, True, True, True, "Subscription is enabled."
+        )
     if key in _LIMITED:
         return SubscriptionLifecycle(
-            label, label, False, True, False, True,
+            label,
+            label,
+            False,
+            True,
+            False,
+            True,
             f"Subscription is {label}: read access may work but financial synchronization is not supported.",
         )
     return SubscriptionLifecycle(
-        label, label, False, False, False, True,
+        label,
+        label,
+        False,
+        False,
+        False,
+        True,
         f"Subscription is {label}: live discovery and financial synchronization are not supported. "
         "Historical billing and inventory evidence remain available where authorized.",
     )

@@ -66,7 +66,9 @@ class AwsBedrockModelPricingRate(BaseModel):
     model_name: str
     provider_vendor: str
     region: str
-    pricing_unit: Literal["per_1m_tokens", "per_1k_tokens", "per_image", "provisioned_hourly"] = "per_1m_tokens"
+    pricing_unit: Literal["per_1m_tokens", "per_1k_tokens", "per_image", "provisioned_hourly"] = (
+        "per_1m_tokens"
+    )
     input_rate_per_1m_usd: Decimal | None = None
     output_rate_per_1m_usd: Decimal | None = None
     cache_read_rate_per_1m_usd: Decimal | None = None
@@ -215,7 +217,13 @@ class AwsMonthlyTrendPoint(BaseModel):
     month_end: datetime
     spend_usd: Decimal
     verified_tokens: int | None = None
-    source: Literal["MONTHLY_AGGREGATE", "DAILY_SUM", "CLIPPED_AGGREGATE", "PARTIAL_DAILY", "QUERIED_NO_AI_BILLING"]
+    source: Literal[
+        "MONTHLY_AGGREGATE",
+        "DAILY_SUM",
+        "CLIPPED_AGGREGATE",
+        "PARTIAL_DAILY",
+        "QUERIED_NO_AI_BILLING",
+    ]
     coverage: Literal["complete", "partial"]
     covered_days: int
     days_in_month: int
@@ -332,12 +340,12 @@ class AwsAiHistoricalBillingSummary(BaseModel):
     last_sync_at: datetime | None = None
     source_granularities: list[str] = Field(default_factory=list)
     items: list[AwsAiBillingItem] = Field(default_factory=list)
-    reconciliation_note: str = (
-        "Aggregated billing records from Cost Explorer are never fabricated into request-level invoiced costs."
-    )
+    reconciliation_note: str = "Aggregated billing records from Cost Explorer are never fabricated into request-level invoiced costs."
 
 
-PricingSource = Literal["official_catalog", "historical_effective_rate", "user_defined", "unavailable"]
+PricingSource = Literal[
+    "official_catalog", "historical_effective_rate", "user_defined", "unavailable"
+]
 
 
 class AwsEffectivePriceRow(BaseModel):
@@ -408,9 +416,7 @@ class AwsControlledInferenceAcceptancePlan(BaseModel):
     region: str = "eu-north-1"
     model_id: str = "eu.amazon.nova-micro-v1:0"
     api_operation: str = "bedrock-runtime:Converse"
-    required_workload_permission: str = (
-        "bedrock:InvokeModel on eu.amazon.nova-micro-v1:0 inference profile and regional Nova Micro foundation model"
-    )
+    required_workload_permission: str = "bedrock:InvokeModel on eu.amazon.nova-micro-v1:0 inference profile and regional Nova Micro foundation model"
     finops_identity_remains_read_only: bool = True
     synthetic_prompt: str = "Reply with OK"
     max_output_tokens: int = 8
@@ -421,9 +427,16 @@ class AwsControlledInferenceAcceptancePlan(BaseModel):
         default_factory=lambda: ["inputTokens", "outputTokens", "totalTokens"]
     )
     expected_cloudwatch_metrics: list[str] = Field(
-        default_factory=lambda: ["InputTokenCount", "OutputTokenCount", "Invocations", "InvocationLatency"]
+        default_factory=lambda: [
+            "InputTokenCount",
+            "OutputTokenCount",
+            "Invocations",
+            "InvocationLatency",
+        ]
     )
-    expected_log_group: str = "/aws/bedrock/finops-telemetry (already configured in eu-north-1, 7-day retention)"
+    expected_log_group: str = (
+        "/aws/bedrock/finops-telemetry (already configured in eu-north-1, 7-day retention)"
+    )
     acceptance_criteria: list[str] = Field(
         default_factory=lambda: [
             "1 Converse invocation executed by a separate approved workload identity",
@@ -584,9 +597,7 @@ class AwsOperationalDailyPoint(BaseModel):
 class AwsOperationalMetricsSummary(BaseModel):
     sources: list[AwsOperationalSourceSummary] = Field(default_factory=list)
     daily: list[AwsOperationalDailyPoint] = Field(default_factory=list)
-    note: str = (
-        "Operational CloudWatch metrics are separate from billed tokens. Absence of datapoints is not proof of zero use."
-    )
+    note: str = "Operational CloudWatch metrics are separate from billed tokens. Absence of datapoints is not proof of zero use."
 
 
 class AwsAiTokenEconomicsResponse(BaseModel):
@@ -599,7 +610,9 @@ class AwsAiTokenEconomicsResponse(BaseModel):
     source_states: dict[str, str] = Field(default_factory=dict)
     billing_telemetry_banner: str = "Operational token telemetry unavailable"
     status_message: str
-    billing_summary: AwsAiHistoricalBillingSummary = Field(default_factory=AwsAiHistoricalBillingSummary)
+    billing_summary: AwsAiHistoricalBillingSummary = Field(
+        default_factory=AwsAiHistoricalBillingSummary
+    )
     billing_coverage: AwsBillingCoverage | None = None
     operational_metrics: AwsOperationalMetricsSummary | None = None
     effective_pricing: AwsEffectivePricingSummary | None = None
@@ -621,8 +634,9 @@ class AwsAiTokenEconomicsResponse(BaseModel):
     total_requests: int = 0
     observed_billed_spend_usd: Decimal | None = None
     catalog_estimated_cost_usd: Decimal | None = None
-    optimization_recommendations: list[AwsTokenOptimizationRecommendation] = Field(default_factory=list)
+    optimization_recommendations: list[AwsTokenOptimizationRecommendation] = Field(
+        default_factory=list
+    )
     controlled_inference_plan: AwsControlledInferenceAcceptancePlan | None = None
     access_restrictions: list[str] = Field(default_factory=list)
     last_synced_at: datetime | None = None
-

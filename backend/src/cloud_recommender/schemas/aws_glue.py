@@ -46,10 +46,10 @@ class AwsGlueJobItem(BaseModel):
     sensitive_argument_keys: list[str] = Field(default_factory=list)
     tags: dict[str, str] = Field(default_factory=dict)
     recent_runs: list[AwsGlueJobRunItem] = Field(default_factory=list)
-    run_history_status: Literal["AVAILABLE", "EMPTY_RETAINED_HISTORY", "ACCESS_RESTRICTED"] = "EMPTY_RETAINED_HISTORY"
-    run_history_note: str = (
-        "Empty retained run history does not prove the job has never executed; AWS Glue retains job runs for a limited window."
+    run_history_status: Literal["AVAILABLE", "EMPTY_RETAINED_HISTORY", "ACCESS_RESTRICTED"] = (
+        "EMPTY_RETAINED_HISTORY"
     )
+    run_history_note: str = "Empty retained run history does not prove the job has never executed; AWS Glue retains job runs for a limited window."
     monitoring_capabilities: list[str] = Field(default_factory=list)
     spark_ui_applicable: bool = False
     is_continuously_active: bool = False
@@ -59,7 +59,9 @@ class AwsGlueWorkflowNode(BaseModel):
     node_type: str
     name: str
     region: str
-    reference_status: Literal["RESOLVED", "MISSING_JOB_REFERENCE", "INACCESSIBLE", "NOT_APPLICABLE"] = "NOT_APPLICABLE"
+    reference_status: Literal[
+        "RESOLVED", "MISSING_JOB_REFERENCE", "INACCESSIBLE", "NOT_APPLICABLE"
+    ] = "NOT_APPLICABLE"
 
 
 class AwsGlueWorkflowEdge(BaseModel):
@@ -149,7 +151,9 @@ class AwsGlueIntelligenceResponse(BaseModel):
     sessions_count: int = 0
     catalog_databases_count: int = 0
     governance_findings: list[AwsGlueGovernanceFinding] = Field(default_factory=list)
-    optimization_recommendations: list[AwsGlueOptimizationRecommendation] = Field(default_factory=list)
+    optimization_recommendations: list[AwsGlueOptimizationRecommendation] = Field(
+        default_factory=list
+    )
     normalized_workloads: list[AwsGlueNormalizedWorkload] = Field(default_factory=list)
     cost_summary: AwsGlueCostSummary
     access_restrictions: list[str] = Field(default_factory=list)

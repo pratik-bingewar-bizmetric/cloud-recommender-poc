@@ -119,8 +119,13 @@ class FinopsWorkerService:
         path = self.ws.event_log_file
         if not path:
             return
-        rec = {"ts": datetime.now(UTC).isoformat(), "event": event, "worker_id": self.worker_id,
-               "pid": os.getpid(), **fields}
+        rec = {
+            "ts": datetime.now(UTC).isoformat(),
+            "event": event,
+            "worker_id": self.worker_id,
+            "pid": os.getpid(),
+            **fields,
+        }
         try:
             with Path(path).open("a", encoding="utf-8") as fh:
                 fh.write(json.dumps(rec, default=str) + "\n")
@@ -169,7 +174,14 @@ class FinopsWorkerService:
             raise StartupValidationError(sanitize(exc, 600)) from exc
         self.health.db_identity = {
             k: info.get(k)
-            for k in ("session_user", "current_user", "enforced", "validated", "app_env")
+            for k in (
+                "session_user",
+                "current_user",
+                "enforced",
+                "validated",
+                "app_env",
+                "identity_mode",
+            )
         }
         if self._job_handler is None:
             self._job_handler = build_job_handler(self.provider_mode, self.queue)
@@ -189,7 +201,9 @@ class FinopsWorkerService:
         if self.ws.recover_leases_on_start:
             self.health.recovered_leases = await self.recover_expired_leases()
         if self.ws.health_port:
-            self._health_server = HealthServer(self.health, self.ws.health_host, self.ws.health_port)
+            self._health_server = HealthServer(
+                self.health, self.ws.health_host, self.ws.health_port
+            )
             await self._health_server.start()
         self.health.status = "running"
         self.health.beat()
@@ -233,12 +247,17 @@ class FinopsWorkerService:
                         FinopsIngestionJobModel.status == "RUNNING",
                         FinopsIngestionJobModel.lease_expires_at < ref_now,
                     )
-                    .values(status="QUEUED", lease_owner=None, lease_expires_at=None,
-                            next_run_at=ref_now, updated_at=ref_now)
+                    .values(
+                        status="QUEUED",
+                        lease_owner=None,
+                        lease_expires_at=None,
+                        next_run_at=ref_now,
+                        updated_at=ref_now,
+                    )
                     .execution_options(synchronize_session=False)
                 )
                 await s.commit()
-                n = int(res.rowcount or 0)
+                n = int(res.rowcount or 0)  # type: ignore[attr-defined]
                 if n:
                     logger.info("worker_recovered_expired_leases", tenant_id=tid, count=n)
                     self._event("leases_recovered", tenant_id=tid, count=n)
@@ -260,12 +279,17 @@ class FinopsWorkerService:
                             FinopsIngestionJobModel.status == "RUNNING",
                             FinopsIngestionJobModel.lease_owner == self.worker_id,
                         )
-                        .values(status="QUEUED", lease_owner=None, lease_expires_at=None,
-                                next_run_at=now, updated_at=now)
+                        .values(
+                            status="QUEUED",
+                            lease_owner=None,
+                            lease_expires_at=None,
+                            next_run_at=now,
+                            updated_at=now,
+                        )
                         .execution_options(synchronize_session=False)
                     )
                     await s.commit()
-                    total += int(res.rowcount or 0)
+                    total += int(res.rowcount or 0)  # type: ignore[attr-defined]
             except Exception as exc:
                 logger.warning("worker_lease_release_failed", tenant_id=tid, error=sanitize(exc))
         return total
@@ -334,8 +358,12 @@ class FinopsWorkerService:
         self.health.last_error = None
         if scheduled or executed:
             self._event("tick", scheduled=scheduled, outcomes=executed, is_leader=is_leader)
-        return {"tenants": tenants, "scheduled": scheduled, "outcomes": executed,
-                "is_leader": is_leader}
+        return {
+            "tenants": tenants,
+            "scheduled": scheduled,
+            "outcomes": executed,
+            "is_leader": is_leader,
+        }
 
     async def _sleep_until_next_tick(self) -> None:
         deadline = asyncio.get_running_loop().time() + self.ws.tick_interval_seconds
@@ -388,11 +416,12 @@ class FinopsWorkerService:
                 stop_wait.cancel()
                 await asyncio.gather(stop_wait, return_exceptions=True)
                 if tick_task.done() and not tick_task.cancelled():
-                    exc = tick_task.exception()
+                    exc: BaseException | None = tick_task.exception()  # type: ignore[no-redef]
                     if exc is not None:
                         self.health.last_error = sanitize(exc)
-                        logger.error("worker_tick_failed", error=sanitize(exc),
-                                     error_type=type(exc).__name__)
+                        logger.error(
+                            "worker_tick_failed", error=sanitize(exc), error_type=type(exc).__name__
+                        )
                         self._event("tick_failed", error=sanitize(exc))
                 ticks += 1
                 write_health_file(self.ws.health_file, self.health)
@@ -402,7 +431,9 @@ class FinopsWorkerService:
         except Exception as exc:  # pragma: no cover - defensive
             exit_code = EXIT_FAILURE
             self.health.last_error = sanitize(exc)
-            logger.error("finops_worker_crashed", error=sanitize(exc), error_type=type(exc).__name__)
+            logger.error(
+                "finops_worker_crashed", error=sanitize(exc), error_type=type(exc).__name__
+            )
         finally:
             await self.shutdown()
         return exit_code
@@ -421,10 +452,18 @@ class FinopsWorkerService:
         write_health_file(self.ws.health_file, self.health)
         if self._health_server is not None:
             await self._health_server.stop()
-        logger.info("finops_worker_shutdown_complete", worker_id=self.worker_id,
-                    ticks=self.health.ticks, released_leases=released)
-        self._event("worker_stopped", ticks=self.health.ticks, released_leases=released,
-                    jobs_executed_total=self.health.jobs_executed_total)
+        logger.info(
+            "finops_worker_shutdown_complete",
+            worker_id=self.worker_id,
+            ticks=self.health.ticks,
+            released_leases=released,
+        )
+        self._event(
+            "worker_stopped",
+            ticks=self.health.ticks,
+            released_leases=released,
+            jobs_executed_total=self.health.jobs_executed_total,
+        )
         await self._dispose()
 
     async def _dispose(self) -> None:
@@ -444,8 +483,10 @@ async def _amain(argv: list[str] | None = None) -> int:
     try:
         ws = FinopsWorkerSettings()
     except Exception as exc:
-        print(f"finops_worker: invalid FINOPS_WORKER_* configuration: {sanitize(exc, 600)}",
-              file=sys.stderr)
+        print(
+            f"finops_worker: invalid FINOPS_WORKER_* configuration: {sanitize(exc, 600)}",
+            file=sys.stderr,
+        )
         return EXIT_STARTUP_INVALID
     try:
         setup_logging(get_settings())

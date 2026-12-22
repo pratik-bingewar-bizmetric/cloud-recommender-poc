@@ -201,14 +201,18 @@ class DatabricksSqlService:
         self.warehouse_id = (
             warehouse_id
             if warehouse_id is not None
-            else (self.settings.databricks_warehouse_id if self.workspace_id == default_ws_id else "")
+            else (
+                self.settings.databricks_warehouse_id if self.workspace_id == default_ws_id else ""
+            )
         )
         self.auth_type = auth_type or self.settings.databricks_auth_type
         self.profile = profile or self.settings.databricks_profile
         # Ambient (settings/.env) SP credentials are a fallback for Azure only. AWS workspaces use
         # explicitly supplied credentials (stored connection) or CLI isolation, never ambient ones.
         use_ambient_sp = self.cloud != "aws"
-        self.client_id = client_id or (self.settings.databricks_client_id if use_ambient_sp else None)
+        self.client_id = client_id or (
+            self.settings.databricks_client_id if use_ambient_sp else None
+        )
         self.client_secret = client_secret or (
             self.settings.databricks_client_secret if use_ambient_sp else None
         )

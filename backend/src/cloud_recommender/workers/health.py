@@ -111,9 +111,9 @@ class HealthServer:
 
     @property
     def bound_port(self) -> int | None:
-        if self._server is None or not self._server.sockets:
+        if self._server is None or not self._server.sockets:  # type: ignore[attr-defined]
             return None
-        return int(self._server.sockets[0].getsockname()[1])
+        return int(self._server.sockets[0].getsockname()[1])  # type: ignore[attr-defined]
 
     async def start(self) -> None:
         if self._host not in ("127.0.0.1", "localhost", "::1"):
@@ -148,7 +148,11 @@ class HealthServer:
             else:
                 ok = False
                 snap = {"error": "not_found"}
-            code = "200 OK" if ok else ("404 Not Found" if "error" in snap else "503 Service Unavailable")
+            code = (
+                "200 OK"
+                if ok
+                else ("404 Not Found" if "error" in snap else "503 Service Unavailable")
+            )
             body = json.dumps(snap, default=str).encode("utf-8")
             writer.write(
                 f"HTTP/1.0 {code}\r\nContent-Type: application/json\r\n"

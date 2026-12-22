@@ -443,7 +443,11 @@ class AzureLiveDataService:
             return self._throttled_cost(key, subscription_id, value.retry_after_seconds)
         result: DataDomain = value
         if result.http_status == 429:
-            cooldown = result.retry_after_seconds if outcome == "shared" else guard.record_throttled(key, result.retry_after_seconds)
+            cooldown = (
+                result.retry_after_seconds
+                if outcome == "shared"
+                else guard.record_throttled(key, result.retry_after_seconds)
+            )
             return self._throttled_cost(key, subscription_id, float(cooldown or 0))
         if outcome == "ok" and result.state in (DataAccessState.ACCESSIBLE, DataAccessState.EMPTY):
             guard.record_success(key, result.model_copy(deep=True))
@@ -475,7 +479,9 @@ class AzureLiveDataService:
             retry_after_seconds=retry,
             stale=last is not None,
             last_success_at=last_at,
-            source=self._source("POST /subscriptions/{id}/providers/Microsoft.CostManagement/query", subscription_id),
+            source=self._source(
+                "POST /subscriptions/{id}/providers/Microsoft.CostManagement/query", subscription_id
+            ),
         )
 
     async def cost_query(
@@ -495,7 +501,9 @@ class AzureLiveDataService:
             "aggregation": {"totalCost": {"name": "PreTaxCost", "function": "Sum"}},
         }
         if grouping_dimensions:
-            dataset["grouping"] = [{"type": "Dimension", "name": dim} for dim in grouping_dimensions]
+            dataset["grouping"] = [
+                {"type": "Dimension", "name": dim} for dim in grouping_dimensions
+            ]
 
         body: dict[str, Any] = {
             "type": "ActualCost",

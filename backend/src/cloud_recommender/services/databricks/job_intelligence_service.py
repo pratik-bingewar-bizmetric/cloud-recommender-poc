@@ -142,7 +142,7 @@ def _spot_policy_from_cluster(cluster_obj: Any) -> SpotPolicy:
     aws_attr = getattr(cluster_obj, "aws_attributes", None)
     if aws_attr:
         avail = getattr(aws_attr, "availability", None)
-        avail_str = avail.value if hasattr(avail, "value") else str(avail or "")
+        avail_str = avail.value if hasattr(avail, "value") else str(avail or "")  # type: ignore[union-attr]
         if "SPOT_WITH_FALLBACK" in avail_str:
             return SpotPolicy.SPOT_WITH_FALLBACK
         if "SPOT" in avail_str:
@@ -202,7 +202,7 @@ class DatabricksJobIntelligenceService:
                 target_ref = getattr(nb, "notebook_path", None)
                 src = getattr(nb, "source", None)
                 source_type = (
-                    src.value if hasattr(src, "value") else (str(src) if src else "WORKSPACE")
+                    src.value if hasattr(src, "value") else (str(src) if src else "WORKSPACE")  # type: ignore[union-attr]
                 )
             elif getattr(inner_task, "spark_python_task", None):
                 task_type = (
@@ -212,7 +212,7 @@ class DatabricksJobIntelligenceService:
                 target_ref = getattr(spt, "python_file", None)
                 src = getattr(spt, "source", None)
                 source_type = (
-                    src.value if hasattr(src, "value") else (str(src) if src else "WORKSPACE")
+                    src.value if hasattr(src, "value") else (str(src) if src else "WORKSPACE")  # type: ignore[union-attr]
                 )
             elif getattr(inner_task, "python_wheel_task", None):
                 task_type = "python_wheel_task"
@@ -384,12 +384,10 @@ class DatabricksJobIntelligenceService:
         res_state = getattr(state_obj, "result_state", None)
 
         lc_str = (
-            life_cycle.value
-            if hasattr(life_cycle, "value")
-            else str(life_cycle or "TERMINATED")
+            life_cycle.value if hasattr(life_cycle, "value") else str(life_cycle or "TERMINATED")  # type: ignore[union-attr]
         )
         rs_str = (
-            res_state.value
+            res_state.value  # type: ignore[union-attr]
             if hasattr(res_state, "value")
             else (str(res_state) if res_state else None)
         )
@@ -412,10 +410,8 @@ class DatabricksJobIntelligenceService:
             tr_lc = getattr(tr_state, "life_cycle_state", None)
             tr_rs = getattr(tr_state, "result_state", None)
 
-            tr_lc_str = tr_lc.value if hasattr(tr_lc, "value") else str(tr_lc or "TERMINATED")
-            tr_rs_str = (
-                tr_rs.value if hasattr(tr_rs, "value") else (str(tr_rs) if tr_rs else None)
-            )
+            tr_lc_str = tr_lc.value if hasattr(tr_lc, "value") else str(tr_lc or "TERMINATED")  # type: ignore[union-attr]
+            tr_rs_str = tr_rs.value if hasattr(tr_rs, "value") else (str(tr_rs) if tr_rs else None)  # type: ignore[union-attr]
 
             if tr_rs_str == "SUCCESS":
                 succeeded_tasks += 1
@@ -442,7 +438,7 @@ class DatabricksJobIntelligenceService:
                     state=RunLifeCycleState(tr_lc_str)
                     if tr_lc_str in RunLifeCycleState._value2member_map_
                     else RunLifeCycleState.TERMINATED,
-                    result_state=RunResultState(tr_rs_str)
+                    result_state=RunResultState(tr_rs_str)  # type: ignore[arg-type]
                     if tr_rs_str in RunResultState._value2member_map_
                     else None,
                     start_time=_to_dt(getattr(tr, "start_time", None)),
@@ -462,7 +458,7 @@ class DatabricksJobIntelligenceService:
             state=RunLifeCycleState(lc_str)
             if lc_str in RunLifeCycleState._value2member_map_
             else RunLifeCycleState.TERMINATED,
-            result_state=RunResultState(rs_str)
+            result_state=RunResultState(rs_str)  # type: ignore[arg-type]
             if rs_str in RunResultState._value2member_map_
             else None,
             start_time=_to_dt(st_ms),
@@ -683,7 +679,8 @@ class DatabricksJobIntelligenceService:
             dag_depth = _compute_dag_depth(tasks)
 
             runs, hist_status, has_more, cov_note = await loop.run_in_executor(
-                None, lambda j=jid: self._ingest_job_runs(client, j, limit=runs_limit_per_job)
+                None,
+                lambda j=jid: self._ingest_job_runs(client, j, limit=runs_limit_per_job),  # type: ignore[misc]
             )
             ws_runs = workspace_runs_by_job.get(jid_str, [])
             if ws_runs:

@@ -60,7 +60,9 @@ def test_cross_month_selection_counts_only_contained_periods() -> None:
 
 
 def test_monthly_and_daily_overlap_never_double_counts() -> None:
-    days = [Row(d(2026, 9, 1) + timedelta(days=i), d(2026, 9, 2) + timedelta(days=i)) for i in range(30)]
+    days = [
+        Row(d(2026, 9, 1) + timedelta(days=i), d(2026, 9, 2) + timedelta(days=i)) for i in range(30)
+    ]
     iv = resolve_interval("custom", "2026-09-01", "2026-10-01", now=NOW)
     # A wholly-contained complete monthly aggregate is authoritative even if dailies cover the month.
     sel = select_snapshots([SEPT, *days], iv)
@@ -72,11 +74,19 @@ def test_monthly_and_daily_overlap_never_double_counts() -> None:
 
 def test_clipped_current_month_aggregate_vs_dailies_and_uncovered_days_use_dailies() -> None:
     clipped = Row(d(2026, 12, 1), d(2026, 12, 3))  # "OTHER" grain: monthly query clipped at today
-    dec_days = [Row(d(2026, 12, 1) + timedelta(days=i), d(2026, 12, 2) + timedelta(days=i)) for i in range(2)]
-    nov_days = [Row(d(2026, 11, 29) + timedelta(days=i), d(2026, 11, 30) + timedelta(days=i)) for i in range(2)]
+    dec_days = [
+        Row(d(2026, 12, 1) + timedelta(days=i), d(2026, 12, 2) + timedelta(days=i))
+        for i in range(2)
+    ]
+    nov_days = [
+        Row(d(2026, 11, 29) + timedelta(days=i), d(2026, 11, 30) + timedelta(days=i))
+        for i in range(2)
+    ]
     iv = resolve_interval("custom", "2026-11-29", "2026-12-03", now=NOW)
     sel = select_snapshots([clipped, *dec_days, *nov_days], iv)
-    assert set(map(id, sel.selected)) == set(map(id, [clipped, *nov_days]))  # no double counting of Dec 1-2
+    assert set(map(id, sel.selected)) == set(
+        map(id, [clipped, *nov_days])
+    )  # no double counting of Dec 1-2
     assert sel.coverage_status == "complete"
 
 

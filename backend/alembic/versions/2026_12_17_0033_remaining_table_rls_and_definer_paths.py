@@ -236,14 +236,18 @@ def upgrade() -> None:
     for signature, ddl in FUNCTIONS.items():
         op.execute(ddl)
         op.execute(f"REVOKE ALL ON FUNCTION public.{signature} FROM PUBLIC")
-        op.execute(_if_runtime(f"GRANT EXECUTE ON FUNCTION public.{signature} TO finops_app_runtime;"))
+        op.execute(
+            _if_runtime(f"GRANT EXECUTE ON FUNCTION public.{signature} TO finops_app_runtime;")
+        )
 
     # Re-assert the 0032 directory function's grants (reviewed: definer, fixed search_path,
     # identifiers only). Its RLS visibility under a non-superuser owner is fixed by the
     # definer_owner_access policies on customer_refresh_settings and finops_ingestion_jobs above.
     op.execute("REVOKE ALL ON FUNCTION public.finops_schedulable_tenants() FROM PUBLIC")
     op.execute(
-        _if_runtime("GRANT EXECUTE ON FUNCTION public.finops_schedulable_tenants() TO finops_app_runtime;")
+        _if_runtime(
+            "GRANT EXECUTE ON FUNCTION public.finops_schedulable_tenants() TO finops_app_runtime;"
+        )
     )
 
 

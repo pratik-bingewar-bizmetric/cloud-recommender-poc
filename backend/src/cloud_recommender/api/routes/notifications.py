@@ -87,7 +87,7 @@ Service = Annotated[WebPushNotificationService, Depends(get_push_service)]
 
 @router.get("/push/config", response_model=PushConfigResponse)
 async def get_push_config(
-    user: CurrentUser,
+    _user: CurrentUser,
     service: Service,
 ) -> PushConfigResponse:
     """Return the VAPID public key and push capability for the authenticated user's client."""

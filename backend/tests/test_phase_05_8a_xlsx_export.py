@@ -108,10 +108,7 @@ def test_xlsx_magic_bytes_and_ooxml_structure() -> None:
     )
 
     assert bundle.format == ExportFormat.EXCEL
-    assert (
-        bundle.media_type
-        == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-    )
+    assert bundle.media_type == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
     assert bundle.filename == "finops-reconciled-workbook.xlsx"
     assert bundle.content_bytes is not None
     assert bundle.content_bytes[:4] == b"PK\x03\x04"
@@ -138,8 +135,7 @@ def test_xlsx_magic_bytes_and_ooxml_structure() -> None:
 
         wb_root = ET.fromstring(zf.read("xl/workbook.xml"))
         sheet_names = [
-            el.attrib.get("name")
-            for el in wb_root.findall("main:sheets/main:sheet", MAIN_NS)
+            el.attrib.get("name") for el in wb_root.findall("main:sheets/main:sheet", MAIN_NS)
         ]
         assert sheet_names == ["Metadata", "Summary", "Ledger"]
 

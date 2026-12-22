@@ -29,8 +29,8 @@ async def ensure_auth_tables(db: AsyncSession) -> None:
     if _AUTH_TABLES_ENSURED:
         return
     conn = await db.connection()
-    await conn.run_sync(lambda sc: AppUserModel.__table__.create(sc, checkfirst=True))
-    await conn.run_sync(lambda sc: AppUserSessionModel.__table__.create(sc, checkfirst=True))
+    await conn.run_sync(lambda sc: AppUserModel.__table__.create(sc, checkfirst=True))  # type: ignore[attr-defined]
+    await conn.run_sync(lambda sc: AppUserSessionModel.__table__.create(sc, checkfirst=True))  # type: ignore[attr-defined]
     _AUTH_TABLES_ENSURED = True
 
 

@@ -348,4 +348,3 @@ class OptimizationRoadmapResponse(BaseModel):
     total_items: int
     generated_at: datetime | None = None
     data_source: Literal["persisted", "computed_from_persisted"] = "computed_from_persisted"
-

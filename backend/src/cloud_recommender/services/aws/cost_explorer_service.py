@@ -116,7 +116,7 @@ class AwsCostExplorerService:
         )
 
         if resp.status_code == 200:
-            return resp.json()
+            return resp.json()  # type: ignore[no-any-return]
 
         error_body = resp.text
         if resp.status_code in (401, 403) or "AccessDenied" in error_body:
@@ -364,7 +364,7 @@ class AwsCostExplorerService:
 
         try:
             data = await self._post_ce(client, creds, "GetTags", payload)
-            return data.get("Tags", [])
+            return data.get("Tags", [])  # type: ignore[no-any-return]
         except Exception:
             return []
 

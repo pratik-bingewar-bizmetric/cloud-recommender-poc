@@ -16,7 +16,11 @@ from cloud_recommender.services.testing.fake_provider import (
 def _app_session_user(oid: str, session_id: str) -> AuthenticatedUser:
     # Cookie / finops_sess_ users carry no sid/uti claim, only session_id.
     return AuthenticatedUser(
-        sub=oid, oid=oid, tid="t1", raw_claims={"username": oid}, is_session_token=True,
+        sub=oid,
+        oid=oid,
+        tid="t1",
+        raw_claims={"username": oid},
+        is_session_token=True,
         session_id=session_id,
     )
 
@@ -31,8 +35,13 @@ def test_presence_key_is_bound_to_app_session_id() -> None:
 def test_fake_provider_is_off_by_default_and_never_in_production() -> None:
     assert fake_provider_enabled({}) is False
     assert fake_provider_enabled({"APP_ENV": "testing"}) is False
-    assert fake_provider_enabled({"APP_ENV": "production", "FINOPS_FAKE_PROVIDER_ENABLED": "1"}) is False
-    assert fake_provider_enabled({"APP_ENV": "testing", "FINOPS_FAKE_PROVIDER_ENABLED": "1"}) is True
+    assert (
+        fake_provider_enabled({"APP_ENV": "production", "FINOPS_FAKE_PROVIDER_ENABLED": "1"})
+        is False
+    )
+    assert (
+        fake_provider_enabled({"APP_ENV": "testing", "FINOPS_FAKE_PROVIDER_ENABLED": "1"}) is True
+    )
     with pytest.raises(FakeProviderDisabledError):
         build_fake_provider_handler(object(), environ={"APP_ENV": "testing"})  # type: ignore[arg-type]
     with pytest.raises(FakeProviderDisabledError):

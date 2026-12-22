@@ -92,8 +92,18 @@ def test_disabled_subscription_and_no_synthetic_waveforms() -> None:
         region="centralindia",
     )
     now = datetime.now(UTC)
-    assert svc._generate_metric_timeseries([res], now - timedelta(hours=24), now, "1h", "cpu", CloudProvider.AZURE) == []
-    assert svc._generate_resource_deep_dive_metrics(res, now - timedelta(hours=24), now, "1h", CloudProvider.AZURE) == []
+    assert (
+        svc._generate_metric_timeseries(
+            [res], now - timedelta(hours=24), now, "1h", "cpu", CloudProvider.AZURE
+        )
+        == []
+    )
+    assert (
+        svc._generate_resource_deep_dive_metrics(
+            res, now - timedelta(hours=24), now, "1h", CloudProvider.AZURE
+        )
+        == []
+    )
 
     # Config has databricks_aws_cli_profile defined cleanly
     assert hasattr(get_settings(), "databricks_aws_cli_profile")
@@ -130,7 +140,9 @@ async def test_aws_pricing_rejects_ambiguous_multi_product_response() -> None:
 
 
 @pytest.mark.asyncio
-async def test_aws_offline_historical_billing_and_tenant_isolation(db_session: AsyncSession) -> None:
+async def test_aws_offline_historical_billing_and_tenant_isolation(
+    db_session: AsyncSession,
+) -> None:
     from cloud_recommender.services.aws.token_finops_service import AwsAiTokenFinOpsService
 
     conn_id = f"conn-u63f-{uuid.uuid4().hex[:8]}"
@@ -194,6 +206,8 @@ async def test_aws_offline_historical_billing_and_tenant_isolation(db_session: A
         assert res_b.billing_summary.has_billing_data is False
     finally:
         await db_session.execute(
-            delete(AwsAiBillingSnapshotModel).where(AwsAiBillingSnapshotModel.connection_id == conn_id)
+            delete(AwsAiBillingSnapshotModel).where(
+                AwsAiBillingSnapshotModel.connection_id == conn_id
+            )
         )
         await db_session.commit()

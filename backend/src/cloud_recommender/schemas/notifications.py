@@ -174,4 +174,3 @@ class UpdateNotificationPreferencesRequest(BaseModel):
     quiet_hours_start: str | None = None
     quiet_hours_end: str | None = None
     timezone: str | None = None
-

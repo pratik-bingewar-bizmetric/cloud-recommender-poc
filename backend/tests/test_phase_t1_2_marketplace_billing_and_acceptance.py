@@ -57,8 +57,14 @@ def test_dynamic_marketplace_ai_service_discovery_and_exclusion() -> None:
     for svc in bedrock_editions:
         assert classify_ai_billing_service(svc) is True
 
-    assert extract_model_alias_from_service_name("Claude Opus 5 (Amazon Bedrock Edition)") == "Claude Opus 5"
-    assert extract_model_alias_from_service_name("OpenAI GPT-6 Astra (Amazon Bedrock Edition)") == "OpenAI GPT-6 Astra"
+    assert (
+        extract_model_alias_from_service_name("Claude Opus 5 (Amazon Bedrock Edition)")
+        == "Claude Opus 5"
+    )
+    assert (
+        extract_model_alias_from_service_name("OpenAI GPT-6 Astra (Amazon Bedrock Edition)")
+        == "OpenAI GPT-6 Astra"
+    )
 
     unrelated = [
         "Snowflake (AWS Marketplace)",
@@ -220,7 +226,9 @@ async def test_september_reference_reconciliation_and_unpriced_newer_models(
         assert "kept unpriced" in summary.pricing_coverage_status
     finally:
         await db_session.execute(
-            delete(AwsAiBillingSnapshotModel).where(AwsAiBillingSnapshotModel.connection_id == conn_id)
+            delete(AwsAiBillingSnapshotModel).where(
+                AwsAiBillingSnapshotModel.connection_id == conn_id
+            )
         )
         await db_session.commit()
 

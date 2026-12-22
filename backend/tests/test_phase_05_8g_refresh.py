@@ -67,7 +67,12 @@ async def test_per_customer_refresh_precedence_and_isolation() -> None:
 
         # Precedence check for Customer A:
         # connection/source (900) > provider/source (600) > customer source (300)
-        assert orch.resolve_effective_interval(row_a, "cost_billing", provider="aws", connection_id="conn-1") == 900
+        assert (
+            orch.resolve_effective_interval(
+                row_a, "cost_billing", provider="aws", connection_id="conn-1"
+            )
+            == 900
+        )
         assert orch.resolve_effective_interval(row_a, "cost_billing", provider="aws") == 600
         assert orch.resolve_effective_interval(row_a, "cost_billing") == 300
 

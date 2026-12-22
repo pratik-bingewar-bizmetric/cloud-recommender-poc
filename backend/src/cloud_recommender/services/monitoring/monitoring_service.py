@@ -406,7 +406,9 @@ class CentralizedMonitoringService:
             error_rate_percentage=error_rate_pct,
             telemetry_coverage_percentage=coverage_pct,
             # Keep catalog estimates separate from observed billed spend (Section 9).
-            observed_monthly_spend=total_cost if (is_live and total_res > 0 and request.provider != CloudProvider.AWS) else None,
+            observed_monthly_spend=total_cost
+            if (is_live and total_res > 0 and request.provider != CloudProvider.AWS)
+            else None,
             estimated_monthly_cost=total_cost,
             priced_subtotal=priced_subtotal,
             priced_resource_count=n_priced,
@@ -741,7 +743,12 @@ class CentralizedMonitoringService:
         grp = r.resource_group or r.project_id
         if grp:
             return grp, grp, r.region or None, r.service_category.value
-        return "unassigned", "Unassigned (no resource group or project)", r.region or None, r.service_category.value
+        return (
+            "unassigned",
+            "Unassigned (no resource group or project)",
+            r.region or None,
+            r.service_category.value,
+        )
 
     @staticmethod
     def _aws_health(res: DiscoveredResource) -> tuple[ResourceHealthState, str, str | None, str]:
@@ -749,14 +756,38 @@ class CentralizedMonitoringService:
         t = res.native_resource_type.lower()
         pure_config = ("::iam::", "::kms::")
         if any(token in t for token in pure_config):
-            return "not_applicable", "IAM/KMS configuration resource; compute health not applicable.", None, "not_applicable"
-        status = str(res.configuration.get("status") or res.configuration.get("state") or "").lower()
-        if "::s3::" in t or "::ec2::vpc" in t or "::ec2::subnet" in t or "::ec2::routetable" in t or "::ec2::securitygroup" in t or "::ec2::internetgateway" in t:
-            return "not_applicable", "AWS networking/storage config resource; runtime health not applicable.", None, "not_applicable"
+            return (
+                "not_applicable",
+                "IAM/KMS configuration resource; compute health not applicable.",
+                None,
+                "not_applicable",
+            )
+        status = str(
+            res.configuration.get("status") or res.configuration.get("state") or ""
+        ).lower()
+        if (
+            "::s3::" in t
+            or "::ec2::vpc" in t
+            or "::ec2::subnet" in t
+            or "::ec2::routetable" in t
+            or "::ec2::securitygroup" in t
+            or "::ec2::internetgateway" in t
+        ):
+            return (
+                "not_applicable",
+                "AWS networking/storage config resource; runtime health not applicable.",
+                None,
+                "not_applicable",
+            )
         if status in ("stopped", "stopping", "terminated", "shutting-down"):
             return "stopped", f"Provider lifecycle state: {status}.", None, "observed"
         if status in ("running", "available", "active", "in-use"):
-            return "unknown", f"Lifecycle state is {status}; operational health not observed.", None, "none"
+            return (
+                "unknown",
+                f"Lifecycle state is {status}; operational health not observed.",
+                None,
+                "none",
+            )
         return "unknown", "No health or telemetry observation was made.", None, "none"
 
     def _generate_health_records(
@@ -804,7 +835,7 @@ class CentralizedMonitoringService:
             health_state: ResourceHealthState
             evidence: Literal["observed", "inferred", "none", "not_applicable"] = "inferred"
             if provider == CloudProvider.AWS and is_live:
-                health_state, summary, reason, evidence = self._aws_health(res)
+                health_state, summary, reason, evidence = self._aws_health(res)  # type: ignore[assignment]
             elif res_kind == "api_service":
                 health_state = "healthy"
                 summary = "Enabled Cloud API service (Service Usage plane active)."
@@ -836,7 +867,14 @@ class CentralizedMonitoringService:
                     summary = f"Provider reported state: {prov_state}."
                     reason = f"Provisioning/operational state is {prov_state}."
                     evidence = "observed"
-                elif prov_state in ("succeeded", "running", "active", "available", "ready", "online"):
+                elif prov_state in (
+                    "succeeded",
+                    "running",
+                    "active",
+                    "available",
+                    "ready",
+                    "online",
+                ):
                     health_state = "unknown"
                     summary = f"Lifecycle/provisioning state is {prov_state}; operational health not observed."
                     reason = "Discovery/provisioning success does not prove operational health."
@@ -868,7 +906,10 @@ class CentralizedMonitoringService:
                     region=g_region,
                     resource_category=g_category,
                     parent_scope_id=res.parent_scope_id,
-                    lifecycle_state=str(res.configuration.get("status") or res.configuration.get("state") or "") or None,
+                    lifecycle_state=str(
+                        res.configuration.get("status") or res.configuration.get("state") or ""
+                    )
+                    or None,
                     health_evidence=evidence,
                     tags=dict(res.tags_or_labels),
                     pricing_status=res.pricing_status,
@@ -1357,7 +1398,11 @@ class CentralizedMonitoringService:
             failing = sum(1 for h in recs if h.health_state in ("degraded", "failing"))
             active_al = sum(1 for a in alerts if a.affected_resource_id in res_ids)
             total_cost, _subtotal, _n_priced, n_unpriced = sum_costs(group_res)
-            if not (group_res and group_res[0].provider == CloudProvider.AWS and group_res[0].origin != "mock_fixture"):
+            if not (
+                group_res
+                and group_res[0].provider == CloudProvider.AWS
+                and group_res[0].origin != "mock_fixture"
+            ):
                 total_cost = _subtotal if _subtotal is not None else Decimal("0.00")
             grp_waste = sum(
                 (
@@ -1393,7 +1438,9 @@ class CentralizedMonitoringService:
                 )
             )
 
-        summaries.sort(key=lambda s: (s.total_monthly_cost is None, -(s.total_monthly_cost or Decimal('0'))))
+        summaries.sort(
+            key=lambda s: (s.total_monthly_cost is None, -(s.total_monthly_cost or Decimal("0")))
+        )
         return summaries
 
     async def _azure_supported_token_metrics(
@@ -1419,7 +1466,9 @@ class CentralizedMonitoringService:
         )
         try:
             resp = await client.get(
-                f"{insights_base}/metricDefinitions", headers=headers, params={"api-version": "2018-01-01"}
+                f"{insights_base}/metricDefinitions",
+                headers=headers,
+                params={"api-version": "2018-01-01"},
             )
         except Exception as exc:  # transport failure: never reported as "no data"
             logger.warning("token_metric_definitions_error", resource=resource_name, error=str(exc))
@@ -1632,11 +1681,14 @@ class CentralizedMonitoringService:
 
             async with httpx.AsyncClient(timeout=15.0) as client:
                 for ai_res in ai_resources:
-                    insights_base = (
-                        f"{self.settings.azure_arm_base_url}{ai_res.resource_id}/providers/microsoft.insights"
-                    )
+                    insights_base = f"{self.settings.azure_arm_base_url}{ai_res.resource_id}/providers/microsoft.insights"
                     supported_names = await self._azure_supported_token_metrics(
-                        client, headers, insights_base, ai_res.resource_name, probe_status_codes, probe_failures
+                        client,
+                        headers,
+                        insights_base,
+                        ai_res.resource_name,
+                        probe_status_codes,
+                        probe_failures,
                     )
                     if not supported_names:
                         continue
@@ -1649,7 +1701,9 @@ class CentralizedMonitoringService:
                         )
                         probe_status_codes.append(resp.status_code)
                         if resp.status_code != 200:
-                            probe_failures.append((ai_res.resource_name, resp.status_code, "metrics"))
+                            probe_failures.append(
+                                (ai_res.resource_name, resp.status_code, "metrics")
+                            )
                         if resp.status_code == 200:
                             data = resp.json()
                             metric_list = data.get("value", [])
@@ -1808,8 +1862,13 @@ class CentralizedMonitoringService:
             # A probe that failed for any reason other than 403 is a provider/permission/metric problem and must
             # never be reported as "HTTP 200 with no datapoints".
             if total_datapoints == 0 and probe_failures:
-                unsupported_only = all(step == "no_supported_token_metrics" for _n, _c, step in probe_failures)
-                detail = "; ".join(f"{n}: {step} (HTTP {code})" if code else f"{n}: {step}" for n, code, step in probe_failures[:5])
+                unsupported_only = all(
+                    step == "no_supported_token_metrics" for _n, _c, step in probe_failures
+                )
+                detail = "; ".join(
+                    f"{n}: {step} (HTTP {code})" if code else f"{n}: {step}"
+                    for n, code, step in probe_failures[:5]
+                )
                 return TokenEconomicsSummary(
                     provider=CloudProvider.AZURE,
                     scope_id=request.scope_id,
@@ -1952,7 +2011,9 @@ class CentralizedMonitoringService:
             priced_lines = {pl.key: pl for pl in coverage.lines}
             # The summary fields are USD-denominated: any other currency is withheld from them.
             usd_complete = coverage.currency == "USD"
-            prompt_cost_usd: Decimal | None = present(coverage.total("prompt")) if usd_complete else None
+            prompt_cost_usd: Decimal | None = (
+                present(coverage.total("prompt")) if usd_complete else None
+            )
             completion_cost_usd: Decimal | None = (
                 present(coverage.total("completion")) if usd_complete else None
             )
@@ -2046,7 +2107,9 @@ class CentralizedMonitoringService:
                 rg_cost: Decimal | None = (
                     present(sum((pl.cost for pl in rg_lines if pl.cost is not None), Decimal("0")))
                     if rg_lines
-                    and all(pl.status in ("priced", "free") and pl.currency == "USD" for pl in rg_lines)
+                    and all(
+                        pl.status in ("priced", "free") and pl.currency == "USD" for pl in rg_lines
+                    )
                     else None
                 )
                 rg_pct = (
@@ -2141,13 +2204,17 @@ class CentralizedMonitoringService:
                             prompt_rate_per_million=(
                                 None
                                 if r_rate is None
-                                else (Decimal("0") if r_rate.free else r_rate.prompt_rate_per_million)
+                                else (
+                                    Decimal("0") if r_rate.free else r_rate.prompt_rate_per_million
+                                )
                             ),
                             completion_rate_per_million=(
                                 None
                                 if r_rate is None
                                 else (
-                                    Decimal("0") if r_rate.free else r_rate.completion_rate_per_million
+                                    Decimal("0")
+                                    if r_rate.free
+                                    else r_rate.completion_rate_per_million
                                 )
                             ),
                             estimated_cost_usd=r_cost,
@@ -2159,7 +2226,9 @@ class CentralizedMonitoringService:
                                 if r_rate is not None and r_rate.source
                                 else "Pricing unavailable (unattributed model/deployment)"
                             ),
-                            pricing_source=r_status_label if pricing.version_id else "Pricing unavailable",
+                            pricing_source=r_status_label
+                            if pricing.version_id
+                            else "Pricing unavailable",
                             attribution_status="attributed_to_resource",
                         )
                     )

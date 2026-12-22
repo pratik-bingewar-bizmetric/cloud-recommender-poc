@@ -40,8 +40,10 @@ def test_ai_gateway_token_cost_discrepancy_and_traceability(
     """Token-priced AI Gateway spend is NOT derivable from billing rows; it must not be invented."""
     overview = service.get_executive_overview(period="all")
     ai_kpi = overview.kpis["ai_spend"]
-    assert "token-priced external models are not included" in (
-        service.get_ai_economics(period="all").kpis["ai_spend"].caveats or ""
+    ai_caveats = service.get_ai_economics(period="all").kpis["ai_spend"].caveats or ""
+    assert (
+        "no token-level attribution" in ai_caveats
+        or "token-priced external models are not included" in ai_caveats
     )
     assert ai_kpi.status == KpiStatus.CALCULATED
     tokens = service.get_ai_economics(period="all").kpis

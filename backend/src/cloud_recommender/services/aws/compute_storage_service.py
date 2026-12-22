@@ -100,7 +100,9 @@ def sanitize_lambda_metadata(raw_fn: dict[str, Any], region: str) -> AwsLambdaFu
     runtime = raw_fn.get("Runtime")
     st, note = evaluate_runtime_lifecycle(runtime)
     role_arn = raw_fn.get("Role")
-    role_name = role_arn.rsplit("/", 1)[-1] if isinstance(role_arn, str) and "/" in role_arn else role_arn
+    role_name = (
+        role_arn.rsplit("/", 1)[-1] if isinstance(role_arn, str) and "/" in role_arn else role_arn
+    )
     cfn_match = _CFN_NAME_PATTERN.match(fname)
     cfn_stack = cfn_match.group(1) if cfn_match else None
     logging_cfg = raw_fn.get("LoggingConfig")
@@ -172,7 +174,9 @@ class AwsComputeStorageLambdaService:
         )
         resp = await client.post(endpoint, headers=signed, content=body)
         if resp.status_code != 200:
-            raise RuntimeError(f"{service} HTTP {resp.status_code}: {_sanitize_aws_error(resp.text[:240])}")
+            raise RuntimeError(
+                f"{service} HTTP {resp.status_code}: {_sanitize_aws_error(resp.text[:240])}"
+            )
         return resp.text
 
     async def _get_rest(
@@ -208,7 +212,10 @@ class AwsComputeStorageLambdaService:
     ) -> dict[str, Any]:
         endpoint = f"https://logs.{region}.amazonaws.com/"
         body = json.dumps(payload)
-        headers = {"Content-Type": "application/x-amz-json-1.1", "X-Amz-Target": f"Logs_20140328.{action}"}
+        headers = {
+            "Content-Type": "application/x-amz-json-1.1",
+            "X-Amz-Target": f"Logs_20140328.{action}",
+        }
         signed = sign_aws_request(
             method="POST",
             url=endpoint,
@@ -260,7 +267,9 @@ class AwsComputeStorageLambdaService:
                 scanned_regions=target_regions,
                 data_source="persisted_cache",
                 ec2_ebs=AwsEc2EbsSummary(scanned_regions=target_regions),
-                access_restrictions=["AWS credentials are unavailable; refresh requires active read-only credentials."],
+                access_restrictions=[
+                    "AWS credentials are unavailable; refresh requires active read-only credentials."
+                ],
             )
 
         ec2_count = 0
@@ -285,7 +294,11 @@ class AwsComputeStorageLambdaService:
                 current_volume_ids: set[str] = set()
                 try:
                     xml_i = await self._post_query(
-                        client, creds, service="ec2", region=reg, params={"Action": "DescribeInstances", "Version": "2016-11-15"}
+                        client,
+                        creds,
+                        service="ec2",
+                        region=reg,
+                        params={"Action": "DescribeInstances", "Version": "2016-11-15"},
                     )
                     for el in ET.fromstring(xml_i).iter():
                         if _strip_ns(el.tag) == "instanceId" and el.text:
@@ -296,7 +309,11 @@ class AwsComputeStorageLambdaService:
 
                 try:
                     xml_v = await self._post_query(
-                        client, creds, service="ec2", region=reg, params={"Action": "DescribeVolumes", "Version": "2016-11-15"}
+                        client,
+                        creds,
+                        service="ec2",
+                        region=reg,
+                        params={"Action": "DescribeVolumes", "Version": "2016-11-15"},
                     )
                     for el in ET.fromstring(xml_v).iter():
                         if _strip_ns(el.tag) == "volumeId" and el.text:
@@ -311,7 +328,11 @@ class AwsComputeStorageLambdaService:
                         creds,
                         service="ec2",
                         region=reg,
-                        params={"Action": "DescribeSnapshots", "Owner.1": "self", "Version": "2016-11-15"},
+                        params={
+                            "Action": "DescribeSnapshots",
+                            "Owner.1": "self",
+                            "Version": "2016-11-15",
+                        },
                     )
                     for el in ET.fromstring(xml_s).iter():
                         if _strip_ns(el.tag) == "snapshotId" and el.text:
@@ -320,10 +341,18 @@ class AwsComputeStorageLambdaService:
                     restrictions.append(f"ec2.DescribeSnapshots in {reg}: {exc}")
 
                 # 2. CloudWatch Metric Descriptors (AWS/EC2, AWS/EBS, CWAgent, AWS/Lambda)
-                ec2_desc_cnt, ec2_dim_ids = await self._list_cw_descriptors(client, creds, reg, "AWS/EC2", "InstanceId")
-                ebs_desc_cnt, ebs_dim_ids = await self._list_cw_descriptors(client, creds, reg, "AWS/EBS", "VolumeId")
-                cwa_desc_cnt, _ = await self._list_cw_descriptors(client, creds, reg, "CWAgent", None)
-                lam_desc_cnt, lam_dim_names = await self._list_cw_descriptors(client, creds, reg, "AWS/Lambda", "FunctionName")
+                ec2_desc_cnt, ec2_dim_ids = await self._list_cw_descriptors(
+                    client, creds, reg, "AWS/EC2", "InstanceId"
+                )
+                ebs_desc_cnt, ebs_dim_ids = await self._list_cw_descriptors(
+                    client, creds, reg, "AWS/EBS", "VolumeId"
+                )
+                cwa_desc_cnt, _ = await self._list_cw_descriptors(
+                    client, creds, reg, "CWAgent", None
+                )
+                lam_desc_cnt, lam_dim_names = await self._list_cw_descriptors(
+                    client, creds, reg, "AWS/Lambda", "FunctionName"
+                )
                 ec2_desc_by_reg[reg] = ec2_desc_cnt
                 ebs_desc_by_reg[reg] = ebs_desc_cnt
                 cwa_desc_by_reg[reg] = cwa_desc_cnt
@@ -366,17 +395,23 @@ class AwsComputeStorageLambdaService:
                         url=f"https://lambda.{reg}.amazonaws.com/2015-03-31/functions?MaxItems=50",
                     )
                     if l_resp.status_code == 200:
-                        for raw_fn in (l_resp.json().get("Functions") or []):
+                        for raw_fn in l_resp.json().get("Functions") or []:
                             item = sanitize_lambda_metadata(raw_fn, reg)
-                            item.metric_availability = "LIVE" if item.function_name in lam_dim_names else "NO_DESCRIPTORS"
+                            item.metric_availability = (
+                                "LIVE" if item.function_name in lam_dim_names else "NO_DESCRIPTORS"
+                            )
                             if item.role_name:
                                 if item.role_name not in role_cache:
-                                    role_cache[item.role_name] = await self._check_iam_role(client, creds, item.role_name)
+                                    role_cache[item.role_name] = await self._check_iam_role(
+                                        client, creds, item.role_name
+                                    )
                                 item.role_status = role_cache[item.role_name]
                             reg_fn_names.add(item.function_name)
                             lambda_fns.append(item)
                     else:
-                        restrictions.append(f"lambda.ListFunctions in {reg}: HTTP {l_resp.status_code}")
+                        restrictions.append(
+                            f"lambda.ListFunctions in {reg}: HTTP {l_resp.status_code}"
+                        )
                 except Exception as exc:
                     restrictions.append(f"lambda.ListFunctions in {reg}: {exc}")
 
@@ -400,7 +435,9 @@ class AwsComputeStorageLambdaService:
                                 region=reg,
                                 retention_days=ret_days,
                                 has_current_function=matched,
-                                classification="MATCHED_CURRENT_FUNCTION" if matched else "HISTORICAL_OR_POSSIBLE_ORPHAN",
+                                classification="MATCHED_CURRENT_FUNCTION"
+                                if matched
+                                else "HISTORICAL_OR_POSSIBLE_ORPHAN",
                             )
                         )
                         if not matched:
@@ -443,7 +480,9 @@ class AwsComputeStorageLambdaService:
                                 AwsS3BucketItem(
                                     bucket_name=bname,
                                     region=b_reg,
-                                    creation_date=datetime.fromisoformat(cdate_str.replace("Z", "+00:00"))
+                                    creation_date=datetime.fromisoformat(
+                                        cdate_str.replace("Z", "+00:00")
+                                    )
                                     if cdate_str
                                     else None,
                                 )
@@ -455,7 +494,9 @@ class AwsComputeStorageLambdaService:
 
             # 6. CloudFormation Stack Governance (us-east-1)
             for reg in target_regions:
-                cfn_stacks.extend(await self._inspect_cloudformation_stacks(client, creds, reg, restrictions))
+                cfn_stacks.extend(
+                    await self._inspect_cloudformation_stacks(client, creds, reg, restrictions)
+                )
 
         ec2_ebs = AwsEc2EbsSummary(
             scanned_regions=target_regions,
@@ -533,7 +574,10 @@ class AwsComputeStorageLambdaService:
                     total += 1
                     if dim_key:
                         for dm in m.iter():
-                            if _strip_ns(dm.tag) == "member" and self._xml_child(dm, "Name") == dim_key:
+                            if (
+                                _strip_ns(dm.tag) == "member"
+                                and self._xml_child(dm, "Name") == dim_key
+                            ):
                                 dv = self._xml_child(dm, "Value")
                                 if dv:
                                     dim_counts[dv] = dim_counts.get(dv, 0) + 1
@@ -570,7 +614,9 @@ class AwsComputeStorageLambdaService:
         role_name: str,
     ) -> str:
         endpoint = "https://iam.amazonaws.com/"
-        body = urllib.parse.urlencode({"Action": "GetRole", "RoleName": role_name, "Version": "2010-05-08"})
+        body = urllib.parse.urlencode(
+            {"Action": "GetRole", "RoleName": role_name, "Version": "2010-05-08"}
+        )
         headers = {"Content-Type": "application/x-www-form-urlencoded; charset=utf-8"}
         signed = sign_aws_request(
             method="POST",
@@ -608,11 +654,20 @@ class AwsComputeStorageLambdaService:
         pab: dict[str, Any] = {}
         try:
             r_pab = await self._get_rest(
-                client, creds, service="s3", region=reg, url=f"https://s3.{reg}.amazonaws.com/{bucket_name}?publicAccessBlock"
+                client,
+                creds,
+                service="s3",
+                region=reg,
+                url=f"https://s3.{reg}.amazonaws.com/{bucket_name}?publicAccessBlock",
             )
             if r_pab.status_code == 200:
                 root = ET.fromstring(r_pab.text)
-                for tag in ("BlockPublicAcls", "IgnorePublicAcls", "BlockPublicPolicy", "RestrictPublicBuckets"):
+                for tag in (
+                    "BlockPublicAcls",
+                    "IgnorePublicAcls",
+                    "BlockPublicPolicy",
+                    "RestrictPublicBuckets",
+                ):
                     val = self._xml_child(root, tag)
                     if val is not None:
                         pab[tag] = val.lower() == "true"
@@ -622,7 +677,11 @@ class AwsComputeStorageLambdaService:
         ownership: str | None = None
         try:
             r_own = await self._get_rest(
-                client, creds, service="s3", region=reg, url=f"https://s3.{reg}.amazonaws.com/{bucket_name}?ownershipControls"
+                client,
+                creds,
+                service="s3",
+                region=reg,
+                url=f"https://s3.{reg}.amazonaws.com/{bucket_name}?ownershipControls",
             )
             if r_own.status_code == 200:
                 for el in ET.fromstring(r_own.text).iter():
@@ -634,9 +693,15 @@ class AwsComputeStorageLambdaService:
         has_public_acl = False
         try:
             r_acl = await self._get_rest(
-                client, creds, service="s3", region=reg, url=f"https://s3.{reg}.amazonaws.com/{bucket_name}?acl"
+                client,
+                creds,
+                service="s3",
+                region=reg,
+                url=f"https://s3.{reg}.amazonaws.com/{bucket_name}?acl",
             )
-            if r_acl.status_code == 200 and ("AllUsers" in r_acl.text or "AuthenticatedUsers" in r_acl.text):
+            if r_acl.status_code == 200 and (
+                "AllUsers" in r_acl.text or "AuthenticatedUsers" in r_acl.text
+            ):
                 has_public_acl = True
         except Exception:
             pass
@@ -644,7 +709,11 @@ class AwsComputeStorageLambdaService:
         policy_public = False
         try:
             r_pol = await self._get_rest(
-                client, creds, service="s3", region=reg, url=f"https://s3.{reg}.amazonaws.com/{bucket_name}?policyStatus"
+                client,
+                creds,
+                service="s3",
+                region=reg,
+                url=f"https://s3.{reg}.amazonaws.com/{bucket_name}?policyStatus",
             )
             if r_pol.status_code == 200:
                 is_pub = self._xml_child(ET.fromstring(r_pol.text), "IsPublic")
@@ -670,7 +739,9 @@ class AwsComputeStorageLambdaService:
         return AwsS3BucketItem(
             bucket_name=bucket_name,
             region=bucket_region,
-            creation_date=datetime.fromisoformat(cdate_str.replace("Z", "+00:00")) if cdate_str else None,
+            creation_date=datetime.fromisoformat(cdate_str.replace("Z", "+00:00"))
+            if cdate_str
+            else None,
             public_access_block=pab,
             ownership_controls=ownership,
             has_public_acl=has_public_acl,
@@ -716,10 +787,17 @@ class AwsComputeStorageLambdaService:
                             creds,
                             service="cloudformation",
                             region=region,
-                            params={"Action": "DescribeStackEvents", "StackName": sname, "Version": "2010-05-15"},
+                            params={
+                                "Action": "DescribeStackEvents",
+                                "StackName": sname,
+                                "Version": "2010-05-15",
+                            },
                         )
                         for ev in ET.fromstring(ev_xml).iter():
-                            if _strip_ns(ev.tag) == "member" and self._xml_child(ev, "ResourceStatus") == "DELETE_FAILED":
+                            if (
+                                _strip_ns(ev.tag) == "member"
+                                and self._xml_child(ev, "ResourceStatus") == "DELETE_FAILED"
+                            ):
                                 failed_lid = self._xml_child(ev, "LogicalResourceId")
                                 failed_pid = self._xml_child(ev, "PhysicalResourceId")
                                 fail_reason = self._xml_child(ev, "ResourceStatusReason")
@@ -772,7 +850,8 @@ class AwsComputeStorageLambdaService:
                     category_type="technical_risk",
                     severity="high",
                     service="lambda",
-                    resource_id=", ".join(f.function_name for f in deprecated[:3]) + (f" (+{len(deprecated)-3} more)" if len(deprecated) > 3 else ""),
+                    resource_id=", ".join(f.function_name for f in deprecated[:3])
+                    + (f" (+{len(deprecated) - 3} more)" if len(deprecated) > 3 else ""),
                     scope=f"{len(deprecated)} Lambda function(s) in {deprecated[0].region}",
                     evidence=f"{len(deprecated)} Lambda function(s) use deprecated runtime {deprecated[0].runtime}.",
                     recommendation="Plan runtime upgrade to python3.12 via owning CloudFormation / IaC templates.",
@@ -827,7 +906,9 @@ class AwsComputeStorageLambdaService:
                     severity="high",
                     service="lambda",
                     resource_id=", ".join(f.function_name for f in missing_role_fns[:3])
-                    + (f" (+{len(missing_role_fns) - 3} more)" if len(missing_role_fns) > 3 else ""),
+                    + (
+                        f" (+{len(missing_role_fns) - 3} more)" if len(missing_role_fns) > 3 else ""
+                    ),
                     scope=f"{len(missing_role_fns)} Lambda function(s) in {missing_role_fns[0].region}",
                     evidence=f"iam:GetRole returned NoSuchEntity for {len(missing_role_fns)} Lambda function execution role(s).",
                     recommendation="Restore or update execution roles via owning CloudFormation stacks before invoking functions.",
@@ -891,15 +972,19 @@ class AwsComputeStorageLambdaService:
     ) -> None:
         for fn in lambda_fns:
             existing = (
-                await db.execute(
-                    select(AwsLambdaFunctionModel).where(
-                        AwsLambdaFunctionModel.owner_key == owner_key,
-                        AwsLambdaFunctionModel.connection_id == connection_id,
-                        AwsLambdaFunctionModel.region == fn.region,
-                        AwsLambdaFunctionModel.function_name == fn.function_name,
+                (
+                    await db.execute(
+                        select(AwsLambdaFunctionModel).where(
+                            AwsLambdaFunctionModel.owner_key == owner_key,
+                            AwsLambdaFunctionModel.connection_id == connection_id,
+                            AwsLambdaFunctionModel.region == fn.region,
+                            AwsLambdaFunctionModel.function_name == fn.function_name,
+                        )
                     )
                 )
-            ).scalars().first()
+                .scalars()
+                .first()
+            )
             if existing is None:
                 db.add(
                     AwsLambdaFunctionModel(
@@ -932,14 +1017,18 @@ class AwsComputeStorageLambdaService:
 
         for b in s3_buckets:
             existing_b = (
-                await db.execute(
-                    select(AwsS3BucketModel).where(
-                        AwsS3BucketModel.owner_key == owner_key,
-                        AwsS3BucketModel.connection_id == connection_id,
-                        AwsS3BucketModel.bucket_name == b.bucket_name,
+                (
+                    await db.execute(
+                        select(AwsS3BucketModel).where(
+                            AwsS3BucketModel.owner_key == owner_key,
+                            AwsS3BucketModel.connection_id == connection_id,
+                            AwsS3BucketModel.bucket_name == b.bucket_name,
+                        )
                     )
                 )
-            ).scalars().first()
+                .scalars()
+                .first()
+            )
             if existing_b is None:
                 db.add(
                     AwsS3BucketModel(
@@ -965,16 +1054,20 @@ class AwsComputeStorageLambdaService:
         ret_map = {lg.log_group_name: lg.retention_days for lg in lambda_lgs}
         for sig in hist_signals:
             existing_s = (
-                await db.execute(
-                    select(AwsHistoricalResourceSignalModel).where(
-                        AwsHistoricalResourceSignalModel.owner_key == owner_key,
-                        AwsHistoricalResourceSignalModel.connection_id == connection_id,
-                        AwsHistoricalResourceSignalModel.region == sig.region,
-                        AwsHistoricalResourceSignalModel.service == sig.service,
-                        AwsHistoricalResourceSignalModel.resource_id == sig.resource_id,
+                (
+                    await db.execute(
+                        select(AwsHistoricalResourceSignalModel).where(
+                            AwsHistoricalResourceSignalModel.owner_key == owner_key,
+                            AwsHistoricalResourceSignalModel.connection_id == connection_id,
+                            AwsHistoricalResourceSignalModel.region == sig.region,
+                            AwsHistoricalResourceSignalModel.service == sig.service,
+                            AwsHistoricalResourceSignalModel.resource_id == sig.resource_id,
+                        )
                     )
                 )
-            ).scalars().first()
+                .scalars()
+                .first()
+            )
             if existing_s is None:
                 db.add(
                     AwsHistoricalResourceSignalModel(
@@ -1008,31 +1101,43 @@ class AwsComputeStorageLambdaService:
         regions: list[str],
     ) -> AwsComputeStorageLambdaResponse | None:
         fn_rows = (
-            await db.execute(
-                select(AwsLambdaFunctionModel).where(
-                    AwsLambdaFunctionModel.owner_key == owner_key,
-                    AwsLambdaFunctionModel.connection_id == connection_id,
-                    AwsLambdaFunctionModel.region.in_(regions),
+            (
+                await db.execute(
+                    select(AwsLambdaFunctionModel).where(
+                        AwsLambdaFunctionModel.owner_key == owner_key,
+                        AwsLambdaFunctionModel.connection_id == connection_id,
+                        AwsLambdaFunctionModel.region.in_(regions),
+                    )
                 )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         b_rows = (
-            await db.execute(
-                select(AwsS3BucketModel).where(
-                    AwsS3BucketModel.owner_key == owner_key,
-                    AwsS3BucketModel.connection_id == connection_id,
+            (
+                await db.execute(
+                    select(AwsS3BucketModel).where(
+                        AwsS3BucketModel.owner_key == owner_key,
+                        AwsS3BucketModel.connection_id == connection_id,
+                    )
                 )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         s_rows = (
-            await db.execute(
-                select(AwsHistoricalResourceSignalModel).where(
-                    AwsHistoricalResourceSignalModel.owner_key == owner_key,
-                    AwsHistoricalResourceSignalModel.connection_id == connection_id,
-                    AwsHistoricalResourceSignalModel.region.in_(regions),
+            (
+                await db.execute(
+                    select(AwsHistoricalResourceSignalModel).where(
+                        AwsHistoricalResourceSignalModel.owner_key == owner_key,
+                        AwsHistoricalResourceSignalModel.connection_id == connection_id,
+                        AwsHistoricalResourceSignalModel.region.in_(regions),
+                    )
                 )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         if not fn_rows and not b_rows and not s_rows:
             return None
 
@@ -1105,7 +1210,11 @@ class AwsComputeStorageLambdaService:
             cfn_stacks=[],
             now=now,
         )
-        all_ts = [*(r.last_synced_at for r in fn_rows), *(b.last_synced_at for b in b_rows), *(s.last_synced_at for s in s_rows)]
+        all_ts = [
+            *(r.last_synced_at for r in fn_rows),
+            *(b.last_synced_at for b in b_rows),
+            *(s.last_synced_at for s in s_rows),
+        ]
         return AwsComputeStorageLambdaResponse(
             account_id=account_id,
             connection_id=connection_id,

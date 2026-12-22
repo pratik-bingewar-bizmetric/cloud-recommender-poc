@@ -226,7 +226,10 @@ async def test_a6_a9_aws_unreadable_replacement_uuid_and_restart_persistence(
         await mgr1.renew_connection(
             "bizmetric:admin",
             conn_id,
-            {"aws_access_key_id": "AKIAOTHER1234567890", "aws_secret_access_key": "secret1234567890"},
+            {
+                "aws_access_key_id": "AKIAOTHER1234567890",
+                "aws_secret_access_key": "secret1234567890",
+            },
         )
     assert exc_mm.value.status_code == 409
     assert (await repo.get("bizmetric:admin", conn_id)).auth_method == "profile"  # type: ignore[union-attr]
@@ -277,7 +280,8 @@ async def test_z1_z8_s1_s4_azure_error_codes_and_isolation() -> None:
     def azure_err_transport(aadsts_code: str) -> httpx.MockTransport:
         return httpx.MockTransport(
             lambda _req: httpx.Response(
-                400, json={"error": "invalid_client", "error_description": f"AADSTS{aadsts_code}: err"}
+                400,
+                json={"error": "invalid_client", "error_description": f"AADSTS{aadsts_code}: err"},
             )
         )
 

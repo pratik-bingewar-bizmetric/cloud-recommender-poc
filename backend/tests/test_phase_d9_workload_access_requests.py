@@ -5,7 +5,6 @@ Owner Resolution, Email Outbox, Approval, Revalidation & Tenant Isolation Tests.
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -21,27 +20,7 @@ from cloud_recommender.db.models import (
     DatabricksJobSnapshotModel,
     DatabricksJobTaskModel,
     DatabricksSourceRecordModel,
-    IngestionResourceRecordModel,
-    IngestionRunModel,
 )
-
-
-@pytest.fixture
-async def db_session() -> AsyncSession:  # type: ignore[misc]
-    settings = get_settings()
-    engine = create_async_engine(settings.database_url, poolclass=NullPool)
-    session_factory = async_sessionmaker(engine, expire_on_commit=False)
-    async with session_factory() as session:
-        yield session
-        await session.rollback()
-    async with session_factory() as cleanup:
-        await cleanup.execute(delete(AccessRequestModel).where(AccessRequestModel.tenant_id == "tenant-d9"))
-        await cleanup.execute(delete(DatabricksSourceRecordModel).where(DatabricksSourceRecordModel.tenant_id == "tenant-d9"))
-        await cleanup.execute(delete(DatabricksJobTaskModel).where(DatabricksJobTaskModel.tenant_id == "tenant-d9"))
-        await cleanup.execute(delete(DatabricksJobSnapshotModel).where(DatabricksJobSnapshotModel.tenant_id == "tenant-d9"))
-        await cleanup.execute(delete(CloudConnectionModel).where(CloudConnectionModel.owner_tid == "tenant-d9"))
-        await cleanup.commit()
-    await engine.dispose()
 from cloud_recommender.db.session import get_db_session
 from cloud_recommender.main import create_app
 from cloud_recommender.schemas.workload_optimization import PermissionAvailabilityStatus
@@ -61,6 +40,38 @@ from cloud_recommender.services.workload_optimization.permission_intelligence_se
 )
 
 
+@pytest.fixture
+async def db_session() -> AsyncSession:  # type: ignore[misc]
+    settings = get_settings()
+    engine = create_async_engine(settings.database_url, poolclass=NullPool)
+    session_factory = async_sessionmaker(engine, expire_on_commit=False)
+    async with session_factory() as session:
+        yield session
+        await session.rollback()
+    async with session_factory() as cleanup:
+        await cleanup.execute(
+            delete(AccessRequestModel).where(AccessRequestModel.tenant_id == "tenant-d9")
+        )
+        await cleanup.execute(
+            delete(DatabricksSourceRecordModel).where(
+                DatabricksSourceRecordModel.tenant_id == "tenant-d9"
+            )
+        )
+        await cleanup.execute(
+            delete(DatabricksJobTaskModel).where(DatabricksJobTaskModel.tenant_id == "tenant-d9")
+        )
+        await cleanup.execute(
+            delete(DatabricksJobSnapshotModel).where(
+                DatabricksJobSnapshotModel.tenant_id == "tenant-d9"
+            )
+        )
+        await cleanup.execute(
+            delete(CloudConnectionModel).where(CloudConnectionModel.owner_tid == "tenant-d9")
+        )
+        await cleanup.commit()
+    await engine.dispose()
+
+
 def _make_user(sub: str, email: str, roles: list[str] | None = None) -> AuthenticatedUser:
     return AuthenticatedUser(
         sub=sub,
@@ -77,7 +88,14 @@ def _make_user(sub: str, email: str, roles: list[str] | None = None) -> Authenti
 def test_capability_matrix_and_permission_intelligence_distinction() -> None:
     matrix = get_provider_capability_matrix()
     providers = {e.provider for e in matrix.entries}
-    assert {"aws_databricks", "azure_databricks", "gcp_databricks", "azure", "aws", "gcp"} <= providers
+    assert {
+        "aws_databricks",
+        "azure_databricks",
+        "gcp_databricks",
+        "azure",
+        "aws",
+        "gcp",
+    } <= providers
 
     perm_svc = PermissionIntelligenceService()
 
@@ -121,7 +139,9 @@ def test_capability_matrix_and_permission_intelligence_distinction() -> None:
         workspace_id="ws-1",
         identity_requiring_access="sp-finops",
         tasks=[{"task_key": "t1", "task_type": "notebook_task"}],
-        source_records=[{"access_status": "SOURCE_RESTRICTED", "source_path": "/Users/owner/secret_nb"}],
+        source_records=[
+            {"access_status": "SOURCE_RESTRICTED", "source_path": "/Users/owner/secret_nb"}
+        ],
         has_execution_history=True,
         history_status="AVAILABLE",
         has_compute_metrics=True,
@@ -333,7 +353,9 @@ async def test_end_to_end_access_request_lifecycle_approval_revalidation_and_iso
 @pytest.mark.asyncio
 async def test_email_failure_retry_and_secret_redaction(db_session: AsyncSession) -> None:
     # Unconfigured SMTP host triggers bounded retries and classifies FAILED safely without secrets
-    settings = Settings(app_env="testing", email_provider="smtp", smtp_host=None, email_max_retries=2)
+    settings = Settings(
+        app_env="testing", email_provider="smtp", smtp_host=None, email_max_retries=2
+    )
     svc = EmailNotificationService(settings=settings)
     from cloud_recommender.db.models import AccessRequestModel
 
@@ -371,4 +393,3 @@ async def test_email_failure_retry_and_secret_redaction(db_session: AsyncSession
     assert outbox.delivery_status == "FAILED"
     assert outbox.retry_count == 2
     assert "SMTP_HOST" in (outbox.last_error or "")
-

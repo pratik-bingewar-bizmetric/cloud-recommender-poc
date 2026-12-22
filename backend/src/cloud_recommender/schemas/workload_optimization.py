@@ -199,4 +199,3 @@ class CheckAccessRequest(BaseModel):
     workspace_id: str | None = None
     provider: str | None = None
     trigger_source: str = "manual_recheck"
-

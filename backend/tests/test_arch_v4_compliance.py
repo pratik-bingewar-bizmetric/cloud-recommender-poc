@@ -231,7 +231,13 @@ async def test_arch_v4_queue_fencing_batch_staging_and_rls_in_postgres() -> None
 
             # Partial batch rejected
             bad_batch = await q.stage_batch(
-                s, claimed, expected_pages=3, received_pages=2, record_count=10, checksum="abc", now=now
+                s,
+                claimed,
+                expected_pages=3,
+                received_pages=2,
+                record_count=10,
+                checksum="abc",
+                now=now,
             )
             with pytest.raises(ValueError, match="Incomplete batch manifest"):
                 await q.publish_and_complete(s, claimed, bad_batch, now=now)
@@ -249,7 +255,13 @@ async def test_arch_v4_queue_fencing_batch_staging_and_rls_in_postgres() -> None
             )
             assert await q.renew_lease(s, stale_claimed, now=now) is False
             good_batch = await q.stage_batch(
-                s, claimed, expected_pages=2, received_pages=2, record_count=20, checksum="def", now=now
+                s,
+                claimed,
+                expected_pages=2,
+                received_pages=2,
+                record_count=20,
+                checksum="def",
+                now=now,
             )
             with pytest.raises(PermissionError, match="Fencing check failed"):
                 await q.publish_and_complete(s, stale_claimed, good_batch, now=now)

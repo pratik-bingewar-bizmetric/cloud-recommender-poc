@@ -46,12 +46,19 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
     else:
         logger.info("authentication_mode", auth_mode=auth_mode, hint=auth_hint)
 
-    if settings.runtime_role_enforced:
-        # Fail startup (staging/production by default) unless the DB login is a dedicated restricted
-        # identity, a member of the NOLOGIN runtime role, and every connection runs as that role.
+    if settings.runtime_role_enforced or settings.db_identity_mode == "direct_restricted":
+        # Validate the database identity at startup:
+        # - runtime_role mode: login must be a member of the NOLOGIN runtime role
+        # - direct_restricted mode: login must not be SUPERUSER/BYPASSRLS/CREATEROLE
         async with get_session_factory()() as db_check:
-            await validate_runtime_db_identity(db_check, enforce=True)
+            identity_info = await validate_runtime_db_identity(db_check, enforce=True)
             await db_check.rollback()
+            logger.info(
+                "database_identity_validated",
+                identity_mode=settings.db_identity_mode,
+                session_user=identity_info.get("session_user"),
+                validated=identity_info.get("validated"),
+            )
 
     refresher = None
     if settings.app_env != "testing" and settings.databricks_inventory_refresh_seconds > 0:
@@ -121,7 +128,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_origins=settings.cors_origins,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"] if is_production else ["*"],
-        allow_headers=["Authorization", "Content-Type", "Accept", "X-CSRF-Token"] if is_production else ["*"],
+        allow_headers=["Authorization", "Content-Type", "Accept", "X-CSRF-Token"]
+        if is_production
+        else ["*"],
     )
 
     # --------------------------------------------------------------------------

@@ -191,7 +191,10 @@ async def test_phase_05_7_export_parity_against_persisted_80475_rows() -> None:
         assert bundle.metadata.currency == canonical_agg.single_currency
         assert bundle.metadata.data_freshness["record_count"] == len(ws_rows)
         assert bundle.metadata.pricing_coverage["priced_rows"] == canonical_agg.priced_row_count
-        assert bundle.metadata.source_lineage["deduplicated_record_count"] == canonical_agg.total_row_count
+        assert (
+            bundle.metadata.source_lineage["deduplicated_record_count"]
+            == canonical_agg.total_row_count
+        )
         assert bundle.metadata.totals["total_cost"] == expected_rounded_cost
 
         verify_export_numeric_parity(
@@ -337,7 +340,9 @@ async def test_phase_05_8_postgres_rls_isolation_and_pool_reset() -> None:
             ).scalar()
             assert cnt == 0
 
-            all_visible = (await s.execute(text("SELECT count(*) FROM billing_usage_records"))).scalar()
+            all_visible = (
+                await s.execute(text("SELECT count(*) FROM billing_usage_records"))
+            ).scalar()
             assert all_visible == 0
 
             # UPDATE against tenant_a row affects 0 rows
@@ -387,7 +392,9 @@ async def test_phase_05_8_postgres_rls_isolation_and_pool_reset() -> None:
             leaked_setting = (
                 await s2.execute(text("SELECT current_setting('app.current_tenant_id', true)"))
             ).scalar()
-            assert not leaked_setting, f"Tenant context leaked across pooled connection: {leaked_setting!r}"
+            assert not leaked_setting, (
+                f"Tenant context leaked across pooled connection: {leaked_setting!r}"
+            )
             assert (
                 await s2.execute(
                     text("SELECT count(*) FROM billing_usage_records WHERE record_id = :rid"),
@@ -432,9 +439,7 @@ async def test_phase_05_8_worker_concurrency_skip_locked_and_lease_expiration() 
 
         async def _claim(worker_id: str) -> object | None:
             async with sf() as s:
-                claimed = await q.claim_next_job(
-                    s, tenant_id=tenant, worker_id=worker_id, now=now
-                )
+                claimed = await q.claim_next_job(s, tenant_id=tenant, worker_id=worker_id, now=now)
                 await s.commit()
                 return claimed
 
@@ -556,7 +561,13 @@ async def test_phase_05_8_queue_throughput_and_dashboard_latency_benchmark() -> 
                 claimed = await q.claim_next_job(s, tenant_id=tenant, worker_id="bench-w", now=now)
                 assert claimed is not None
                 batch = await q.stage_batch(
-                    s, claimed, expected_pages=1, received_pages=1, record_count=100, checksum="c", now=now
+                    s,
+                    claimed,
+                    expected_pages=1,
+                    received_pages=1,
+                    record_count=100,
+                    checksum="c",
+                    now=now,
                 )
                 await q.publish_and_complete(s, claimed, batch, now=now)
                 await s.commit()

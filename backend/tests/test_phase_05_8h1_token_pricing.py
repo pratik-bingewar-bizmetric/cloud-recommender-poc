@@ -51,7 +51,9 @@ USAGE = {"res-a": (2193, 8623, 10816), "res-b": (1945, 752, 2697)}
 
 
 def _catalog(rates: dict[str, TokenRate]) -> TokenPricingCatalog:
-    return TokenPricingCatalog(version_id=SYNTHETIC_VERSION, source="synthetic test fixture", rates=rates)
+    return TokenPricingCatalog(
+        version_id=SYNTHETIC_VERSION, source="synthetic test fixture", rates=rates
+    )
 
 
 def _resource(name: str) -> DiscoveredResource:
@@ -78,7 +80,10 @@ def _resource(name: str) -> DiscoveredResource:
 
 
 def _metric(name: str, value: int, ts: str = "2026-10-21T09:00:00Z") -> dict[str, Any]:
-    return {"name": {"value": name}, "timeseries": [{"data": [{"timeStamp": ts, "total": float(value)}]}]}
+    return {
+        "name": {"value": name},
+        "timeseries": [{"data": [{"timeStamp": ts, "total": float(value)}]}],
+    }
 
 
 async def _run(
@@ -125,15 +130,29 @@ async def _run(
 
         async def get(self, url: str, *_a: Any, **_k: Any) -> Resp:
             if url.endswith("/metricDefinitions"):
-                return Resp({"value": [{"name": {"value": n}} for n in (
-                    "ProcessedPromptTokens", "GeneratedTokens", "TokenTransaction")]})
+                return Resp(
+                    {
+                        "value": [
+                            {"name": {"value": n}}
+                            for n in (
+                                "ProcessedPromptTokens",
+                                "GeneratedTokens",
+                                "TokenTransaction",
+                            )
+                        ]
+                    }
+                )
             for name, (p, c, t) in usage.items():
                 if f"/accounts/{name}/" in url:
-                    return Resp({"value": [
-                        _metric("ProcessedPromptTokens", p),
-                        _metric("GeneratedTokens", c),
-                        _metric("TokenTransaction", t),
-                    ]})
+                    return Resp(
+                        {
+                            "value": [
+                                _metric("ProcessedPromptTokens", p),
+                                _metric("GeneratedTokens", c),
+                                _metric("TokenTransaction", t),
+                            ]
+                        }
+                    )
             raise AssertionError(f"unexpected url {url}")
 
     import httpx
@@ -149,9 +168,12 @@ async def _run(
 
 def test_default_provider_has_no_prices() -> None:
     assert UNAVAILABLE_TOKEN_PRICING.version_id is None
-    assert UNAVAILABLE_TOKEN_PRICING.resolve(
-        provider="azure", resource_id="x", resource_name="gpt-4o", model_id="gpt-4o"
-    ) is None
+    assert (
+        UNAVAILABLE_TOKEN_PRICING.resolve(
+            provider="azure", resource_id="x", resource_name="gpt-4o", model_id="gpt-4o"
+        )
+        is None
+    )
 
 
 def test_round_half_up_only_at_presentation() -> None:
@@ -198,7 +220,10 @@ def test_missing_component_rate_is_unpriced_but_zero_quantity_needs_no_rate() ->
 
 def test_mixed_currency_totals_kept_separate() -> None:
     cov = price_token_usage(
-        [TokenUsageLine("a", 1000, 0, 1000, USD_RATE), TokenUsageLine("b", 1000, 0, 1000, EUR_RATE)],
+        [
+            TokenUsageLine("a", 1000, 0, 1000, USD_RATE),
+            TokenUsageLine("b", 1000, 0, 1000, EUR_RATE),
+        ],
         catalog_version=SYNTHETIC_VERSION,
     )
     assert cov.status == "mixed_currency"
