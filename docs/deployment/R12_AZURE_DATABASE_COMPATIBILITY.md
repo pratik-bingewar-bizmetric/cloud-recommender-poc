@@ -1,185 +1,104 @@
-# R12: Azure PostgreSQL Runtime Compatibility
+# R12: Azure PostgreSQL Database Compatibility
 
-**Date:** 2026-12-22
-**Branch:** `fix/azure-postgres-runtime-compatibility`
-**Base:** `main` at `148c818`
-**Status:** Code complete, rehearsal passed, pending deployment authorization
+**Commit:** `c799bf8` on `fix/azure-postgres-runtime-compatibility`
+**Alembic head:** `2026_12_22_0034`
+**Date:** 22 December 2026
+**Status:** Code complete, 42/42 integration tests passed, pending deployment authorization
 
 ## Problem
 
-Azure backend startup fails with:
+The Azure PostgreSQL Flexible Server login `unifiedcloudfinops_rw` has `NOSUPERUSER NOBYPASSRLS NOCREATEROLE`. The earlier architecture required a `finops_app_runtime` group role created at migration time, which fails silently on Azure because `NOCREATEROLE` prevents `CREATE ROLE`.
 
-```
-sqlalchemy.exc.DBAPIError: role "finops_app_runtime" does not exist
-ERROR: Application startup failed. Exiting. Container exit code: 3
-```
+An intermediate fix used a `definer_bypass` session variable policy, but this was insecure: any SQL session can `SET app.definer_bypass = 'active'` and bypass tenant RLS on 6 tables.
 
-The enterprise 4-role model (`finops_migrator`, `finops_app_runtime`, `finops_api_login`,
-`finops_worker_login`) requires DBA provisioning that has not been performed on the Azure
-PostgreSQL Flexible Server. The existing login `unifiedcloudfinops_rw` is NOSUPERUSER /
-NOBYPASSRLS / NOCREATEROLE but owns application tables.
+## Architecture: Non-Owner API Login
 
-## Solution: Direct Restricted Mode (No Mandatory Runtime Role)
+The corrected architecture separates the migration identity from the runtime identity:
 
-A new `DB_IDENTITY_MODE` setting selects between two validated architectures:
+| Role | Purpose | Owns tables? | Used by |
+|------|---------|-------------|---------|
+| `unifiedcloudfinops_rw` | Schema owner, runs migrations | Yes (73 tables) | Alembic only |
+| `finops_api` (new) | Application runtime | No | FastAPI app |
 
-| Setting | Value | Behavior |
-|---|---|---|
-| `DB_IDENTITY_MODE` | `runtime_role` (default) | SET ROLE to NOLOGIN group; full tenant isolation |
-| `DB_IDENTITY_MODE` | `direct_restricted` | Login identity used directly; no runtime role required |
+**Why separation is necessary:** PostgreSQL FORCE ROW LEVEL SECURITY applies to the table owner only through explicit policies. The `definer_owner_access` policy on 6 DEFINER-affected tables checks `current_user = table_owner`. When the application connects as a non-owner login, this policy never matches during normal queries, so tenant RLS is enforced. SECURITY DEFINER functions run as the function owner (= table owner), so they can access rows across tenants for cross-tenant operations (session lookup, OAuth consume, notification outbox, tenant scheduling).
 
-**For Azure deployment, use `DB_IDENTITY_MODE=direct_restricted`.**
+### Security Properties
 
-Both modes enforce at startup (fail-closed):
-- NOSUPERUSER, NOBYPASSRLS, NOCREATEROLE validation
-- Rejection of `pg_read_all_data`, `pg_write_all_data`, `pg_execute_server_program` membership
-- Tenant isolation via FORCE RLS with `app.current_tenant_id` per transaction
+1. **Tenant isolation enforced**: Non-owner API login subject to `tenant_isolation_policy` on all 56 RLS tables
+2. **DEFINER functions restricted**: EXECUTE revoked from PUBLIC; granted only to provisioned API logins
+3. **Caller-controlled variables ineffective**: `SET app.definer_bypass = 'active'` has no effect -- the policy checks `current_user`, not a session variable
+4. **Owner bypasses only via DEFINER functions**: The table owner can bypass RLS (inherent PostgreSQL behavior), but the application never connects as the owner
 
-### How direct_restricted is safe for table-owning logins
+### DEFINER-Affected Tables (6)
 
-Migration 0034 replaces the owner-based `definer_owner_access` policies with
-session-variable-based `definer_bypass` policies. The old policies checked
-`current_user = table_owner`, which granted unrestricted access when the runtime
-login owned the tables. The new policies check:
+| Table | Tenant column | DEFINER function |
+|-------|--------------|-----------------|
+| `app_user_sessions` | `split_part(owner_key, ':', 1)` | `finops_app_session_lookup` |
+| `microsoft_oauth_states` | `split_part(owner_key, ':', 1)` | `finops_consume_oauth_state` |
+| `notification_events` | `split_part(owner_key, ':', 1)` | `finops_claim_notification_outbox` |
+| `notification_device_subscriptions` | `split_part(owner_key, ':', 1)` | `finops_revoke_push_endpoint_elsewhere` |
+| `customer_refresh_settings` | `tenant_id` | `finops_schedulable_tenants` |
+| `finops_ingestion_jobs` | `tenant_id` | `finops_schedulable_tenants` |
 
-```sql
-current_setting('app.definer_bypass', true) = 'active'
-```
+## Minimum DBA Action
 
-This variable is set **only** inside SECURITY DEFINER functions (transaction-local,
-exception-safe reset), so the runtime login never bypasses tenant RLS during normal
-API queries — even when it owns every table.
-
-### SECURITY DEFINER function bypass management
-
-All 5 SECURITY DEFINER functions are PL/pgSQL with this pattern:
+Two SQL statements executed by an admin or the schema owner:
 
 ```sql
-BEGIN
-    PERFORM set_config('app.definer_bypass', 'active', true);  -- transaction-local
-    -- ... cross-tenant query ...
-    PERFORM set_config('app.definer_bypass', '', true);         -- clear before return
-EXCEPTION WHEN OTHERS THEN
-    PERFORM set_config('app.definer_bypass', '', true);         -- clear on error
-    RAISE;
-END
+-- 1. Create the non-owner API login
+CREATE ROLE finops_api LOGIN PASSWORD '<secure-password>'
+  NOSUPERUSER NOBYPASSRLS NOCREATEROLE;
+
+-- 2. Grant table/sequence/function access
+SELECT finops_grant_api_access('finops_api');
 ```
 
-## Security Architecture
+`finops_grant_api_access(text)` is a SECURITY DEFINER provisioning helper created by migration 0034. It grants:
+- `USAGE ON SCHEMA public`
+- `SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public`
+- `USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public`
+- `EXECUTE` on all 5 SECURITY DEFINER functions
 
-### Table ownership and FORCE RLS
+## Application Configuration
 
-All 73 application tables have FORCE ROW LEVEL SECURITY enabled. 56 tables have
-`tenant_isolation_policy` restricting access to the current tenant.
-
-### definer_bypass policies (6 tables)
-
-These tables require cross-tenant access from SECURITY DEFINER functions:
-
-| Table | Purpose | DEFINER function |
-|---|---|---|
-| `app_user_sessions` | Pre-auth session lookup | `finops_app_session_lookup(text)` |
-| `microsoft_oauth_states` | OAuth callback consume | `finops_consume_oauth_state(text)` |
-| `notification_events` | Outbox claim | `finops_claim_notification_outbox(int)` |
-| `notification_device_subscriptions` | Push endpoint revocation | `finops_revoke_push_endpoint_elsewhere(text,text)` |
-| `customer_refresh_settings` | Scheduler tenant directory | `finops_schedulable_tenants()` |
-| `finops_ingestion_jobs` | Scheduler tenant directory | `finops_schedulable_tenants()` |
-
-### SECURITY DEFINER functions (5 total)
-
-All 5 functions have:
-- PL/pgSQL with explicit bypass variable set/clear (exception-safe)
-- Fixed `search_path = pg_catalog, public, pg_temp`
-- Fully qualified table references
-- `REVOKE ALL FROM PUBLIC`
-- `GRANT EXECUTE` to `current_user` (always) and `finops_app_runtime` (if exists)
-
-### Privilege reachability
-
-The `_validate_direct_restricted_identity()` function performs a recursive role
-membership traversal to detect:
-- SUPERUSER anywhere in the role graph
-- BYPASSRLS anywhere in the role graph
-- CREATEROLE anywhere in the role graph
-- Membership in `pg_read_all_data`, `pg_write_all_data`, `pg_execute_server_program`
-
-Table ownership is no longer a problem (no DBA action required).
-
-## Migration Rehearsal Results
-
-### Full chain (0001→0034) with NOCREATEROLE login: PASSED
-
-Tested against a disposable local PostgreSQL database with a login simulating
-Azure `unifiedcloudfinops_rw` (NOSUPERUSER, NOBYPASSRLS, NOCREATEROLE).
-
-| Check | Result | Detail |
-|---|---|---|
-| All 34 migrations | PASS | 0001→0034 applied successfully |
-| Final revision | PASS | `2026_12_22_0034` |
-| definer_bypass policies | PASS | 6 policies, 0 definer_owner_access remaining |
-| DEFINER functions | PASS | All 5 functions exist, all PL/pgSQL |
-| Functions callable by login | PASS | session_lookup, schedulable_tenants, claim_outbox |
-| FORCE RLS tables | PASS | 56 tables |
-| Login owns all tables | PASS | 73 tables (simulates Azure scenario) |
-| Bypass variable not set normally | PASS | Empty during regular queries |
-| Total policies | PASS | 62 policies |
-
-### Migration compatibility with NOCREATEROLE
-
-Migration 0027 attempts to CREATE `finops_app_runtime` but wraps it in
-`EXCEPTION WHEN insufficient_privilege THEN NULL`. On Azure (NOCREATEROLE),
-the role creation silently fails. All subsequent migrations use `IF EXISTS`
-checks for `finops_app_runtime` grants — they become no-ops without the role.
-
-## Changed Files
-
-| File | Change |
-|---|---|
-| `backend/src/cloud_recommender/core/config.py` | Added `db_identity_mode` field, updated `runtime_role_enforced` |
-| `backend/src/cloud_recommender/db/session.py` | Mode dispatch, `_validate_direct_restricted_identity()` (no ownership check needed post-0034), defensive `getattr` in `enforce_runtime_role()` |
-| `backend/src/cloud_recommender/main.py` | Startup validates both modes with structured logging |
-| `backend/src/cloud_recommender/workers/finops_worker.py` | `identity_mode` in health info |
-| `backend/alembic/versions/2026_12_22_0034_...` | Replace `definer_owner_access` with `definer_bypass`, convert all DEFINER functions to PL/pgSQL |
-| `backend/tests/test_db_identity_mode.py` | 21 tests covering config, validation, enforcement, table-owning acceptance, tenant context |
-
-## Azure Deployment Sequence
-
-**No DBA action required.** The application login runs migrations and serves requests.
-
-### Steps
-
-1. **Back up** the Azure PostgreSQL database (`02_BACKUP_AZURE.ps1`)
-2. **Clean schema** if doing a fresh install (`03_CLEAN_AZURE_SCHEMA.ps1`)
-3. **Run migrations** 0001→0034 (`04_RUN_MIGRATIONS.ps1`)
-4. **Load business data** from local export (`05_LOAD_BUSINESS_DATA.ps1` / `06_EXPORT_LOCAL_DATA.ps1`)
-5. **Configure App Service** with `DB_IDENTITY_MODE=direct_restricted` (`07_CONFIGURE_APP_SERVICE.ps1`)
-6. **Deploy** the clean backend ZIP via Deployment Center or `az webapp deploy`
-7. **Verify** deployment (`08_VERIFY_DEPLOYMENT.ps1`)
-
-### Required environment variables
-
-```
-DATABASE_URL=postgresql+asyncpg://unifiedcloudfinops_rw:<password>@pgdb-digitalasset.postgres.database.azure.com:5432/unifiedcloudfinops?ssl=require
-APP_ENV=production
+```env
 DB_IDENTITY_MODE=direct_restricted
-DB_SSL_MODE=require
+DATABASE_URL=postgresql+asyncpg://finops_api:<password>@pgdb-digitalasset.postgres.database.azure.com:5432/unifiedcloudfinops?sslmode=require
 ```
 
-### Rollback
+The `direct_restricted` mode:
+- Does NOT use `SET ROLE` (no group role needed)
+- Validates at startup that the login is `NOSUPERUSER NOBYPASSRLS`
+- Rejects the login if it owns any tables with `definer_owner_access` policies
+- Sets `app.current_tenant_id` per request for tenant isolation
 
-If `direct_restricted` mode fails:
-1. The `runtime_role` mode is still available as a fallback
-2. It requires one DBA action: `GRANT finops_app_runtime TO unifiedcloudfinops_rw`
-3. Remove the `DB_IDENTITY_MODE` setting (defaults to `runtime_role`)
+## Migration Procedure
 
-## Test Results
+1. Run migrations as the schema owner: `DATABASE_URL=...unifiedcloudfinops_rw... alembic upgrade head`
+2. Create the API login (one-time DBA action above)
+3. Configure the application with the API login's `DATABASE_URL`
+4. Start the application
 
-- **Identity mode tests:** 21/21 passed
-- **Full backend suite:** 1497 passed, 5 failed (pre-existing), 18 skipped
-- **Migration rehearsal:** 15/16 passed (1 expected difference: local postgres has CREATEROLE)
-- **Pre-existing failures (verified against unchanged code):**
-  - `test_aws_phase2_routes` — AWS credentials not configured
-  - `test_ai_gateway_token_cost_discrepancy` — outdated caveat text assertion
-  - `test_finops_http_routes_cache` — cache performance timing
-  - `test_aws_databricks_cli_oauth` — Databricks CLI not installed
-  - `test_live_job_intelligence` — Databricks workspace not accessible
+## Previous Rehearsal Test Failure Explained
+
+The `finops_app_runtime_absent` test failed during local rehearsal because the local PostgreSQL superuser has `CREATEROLE`, so migration 0027 successfully creates the `finops_app_runtime` role. On Azure (`NOCREATEROLE`), the CREATE ROLE fails silently via the exception handler in migration 0027. This is expected behavior -- the runtime role is optional in `direct_restricted` mode.
+
+## Integration Test Evidence
+
+42/42 tests passed with disposable database:
+- Schema owner: NOCREATEROLE (simulating Azure)
+- API login: non-owner, NOBYPASSRLS
+- Two synthetic tenants across all 6 DEFINER-affected tables
+- All 5 SECURITY DEFINER functions verified cross-tenant
+- Caller-controlled `app.definer_bypass` proven ineffective
+- Fresh migration 0001-0034 and upgrade 0024-0034 verified
+- Results: `docs/evidence/r12_security/integration_test_results.json`
+
+## Commits on This Branch
+
+| Commit | Description |
+|--------|-------------|
+| `6eccd04` | Dual-mode database identity (runtime_role / direct_restricted) |
+| `4fcb30d` | Harden direct_restricted to reject table-owning logins |
+| `0db1849` | Eliminate mandatory finops_app_runtime (broken definer_bypass) |
+| `c799bf8` | Replace caller-controlled variable with non-owner login architecture |

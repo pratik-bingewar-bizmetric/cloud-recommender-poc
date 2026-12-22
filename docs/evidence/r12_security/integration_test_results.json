@@ -1,0 +1,222 @@
+{
+  "database": "finops_integ_99dfe961",
+  "owner": "schema_owner_f576a22b",
+  "api": "api_login_a16740a2",
+  "steps": [
+    {
+      "name": "create_database",
+      "ok": true,
+      "detail": "finops_integ_99dfe961"
+    },
+    {
+      "name": "create_owner_role",
+      "ok": true,
+      "detail": "schema_owner_f576a22b (NOCREATEROLE)"
+    },
+    {
+      "name": "create_api_role",
+      "ok": true,
+      "detail": "api_login_a16740a2 (non-owner)"
+    },
+    {
+      "name": "grant_owner_access",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh_migration_0001_0034",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "alembic_at_0034",
+      "ok": true,
+      "detail": "revision=2026_12_22_0034"
+    },
+    {
+      "name": "provision_api_login",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "api_has_table_grants",
+      "ok": true,
+      "detail": "grants=10, sample=[('access_request_approval_records', 'UPDATE'), ('access_request_approval_records', 'INSERT'), ('access_request_approval_records', 'DELETE')]"
+    },
+    {
+      "name": "api_has_schema_usage",
+      "ok": true,
+      "detail": "has_usage=True"
+    },
+    {
+      "name": "definer_owner_access_policies",
+      "ok": true,
+      "detail": "owner_access=6, bypass=0"
+    },
+    {
+      "name": "api_owns_zero_tables",
+      "ok": true,
+      "detail": "owned=0"
+    },
+    {
+      "name": "owner_owns_tables",
+      "ok": true,
+      "detail": "owned=73"
+    },
+    {
+      "name": "seed_two_tenant_data",
+      "ok": true,
+      "detail": "6 tables x 2 tenants"
+    },
+    {
+      "name": "rls_app_user_sessions_tenant_a",
+      "ok": true,
+      "detail": "visible=1"
+    },
+    {
+      "name": "rls_app_user_sessions_tenant_b",
+      "ok": true,
+      "detail": "visible=1"
+    },
+    {
+      "name": "rls_app_user_sessions_no_tenant",
+      "ok": true,
+      "detail": "visible=0"
+    },
+    {
+      "name": "rls_microsoft_oauth_states_tenant_a",
+      "ok": true,
+      "detail": "visible=1"
+    },
+    {
+      "name": "rls_microsoft_oauth_states_tenant_b",
+      "ok": true,
+      "detail": "visible=1"
+    },
+    {
+      "name": "rls_microsoft_oauth_states_no_tenant",
+      "ok": true,
+      "detail": "visible=0"
+    },
+    {
+      "name": "rls_notification_events_tenant_a",
+      "ok": true,
+      "detail": "visible=1"
+    },
+    {
+      "name": "rls_notification_events_tenant_b",
+      "ok": true,
+      "detail": "visible=1"
+    },
+    {
+      "name": "rls_notification_events_no_tenant",
+      "ok": true,
+      "detail": "visible=0"
+    },
+    {
+      "name": "rls_notification_device_subscriptions_tenant_a",
+      "ok": true,
+      "detail": "visible=1"
+    },
+    {
+      "name": "rls_notification_device_subscriptions_tenant_b",
+      "ok": true,
+      "detail": "visible=1"
+    },
+    {
+      "name": "rls_notification_device_subscriptions_no_tenant",
+      "ok": true,
+      "detail": "visible=0"
+    },
+    {
+      "name": "rls_customer_refresh_settings_tenant_a",
+      "ok": true,
+      "detail": "visible=1"
+    },
+    {
+      "name": "rls_customer_refresh_settings_tenant_b",
+      "ok": true,
+      "detail": "visible=1"
+    },
+    {
+      "name": "rls_customer_refresh_settings_no_tenant",
+      "ok": true,
+      "detail": "visible=0"
+    },
+    {
+      "name": "rls_finops_ingestion_jobs_tenant_a",
+      "ok": true,
+      "detail": "visible=1"
+    },
+    {
+      "name": "rls_finops_ingestion_jobs_tenant_b",
+      "ok": true,
+      "detail": "visible=1"
+    },
+    {
+      "name": "rls_finops_ingestion_jobs_no_tenant",
+      "ok": true,
+      "detail": "visible=0"
+    },
+    {
+      "name": "bypass_variable_blocked",
+      "ok": true,
+      "detail": "visible=0 (variable has no effect on non-owner)"
+    },
+    {
+      "name": "definer_session_lookup",
+      "ok": true,
+      "detail": "found session_id=191ff4bd-3a71-4fa1-ad8d-02e376c1c647"
+    },
+    {
+      "name": "definer_consume_oauth",
+      "ok": true,
+      "detail": "outcome=ok"
+    },
+    {
+      "name": "definer_schedulable_tenants",
+      "ok": true,
+      "detail": "tenants=['tenant-a', 'tenant-b']"
+    },
+    {
+      "name": "definer_claim_outbox",
+      "ok": true,
+      "detail": "claimed=2"
+    },
+    {
+      "name": "owner_bypasses_rls",
+      "ok": true,
+      "detail": "owner sees 2 rows without tenant context (proves separation needed)"
+    },
+    {
+      "name": "partial_to_0024",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "partial_0024_to_0034",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "partial_at_0034",
+      "ok": true,
+      "detail": "revision=2026_12_22_0034"
+    },
+    {
+      "name": "all_definer_functions",
+      "ok": true,
+      "detail": "finops_app_session_lookup(sql,secdef=True), finops_claim_notification_outbox(sql,secdef=True), finops_consume_oauth_state(plpgsql,secdef=True), finops_revoke_push_endpoint_elsewhere(plpgsql,secdef=True), finops_schedulable_tenants(sql,secdef=True)"
+    },
+    {
+      "name": "provisioning_function_exists",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "summary": {
+    "total": 42,
+    "passed": 42,
+    "failed": 0
+  }
+}
