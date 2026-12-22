@@ -694,13 +694,28 @@ class Settings(BaseSettings):
         le=43200,
         description="STS AssumeRole temporary session duration in seconds.",
     )
+    db_identity_mode: str = Field(
+        default="runtime_role",
+        pattern=r"^(runtime_role|direct_restricted)$",
+        description=(
+            "Database identity architecture. "
+            "'runtime_role': connections SET ROLE to a NOLOGIN group role (enterprise model, "
+            "requires finops_app_runtime to exist). "
+            "'direct_restricted': the login identity is used directly with RLS tenant context — "
+            "no role-switching, no requirement for a separate NOLOGIN role. "
+            "Both modes enforce NOSUPERUSER/NOBYPASSRLS and tenant isolation via "
+            "app.current_tenant_id."
+        ),
+    )
     db_enforce_runtime_role: bool | None = Field(
         default=None,
         description=(
             "Run every application DB connection as the restricted NOLOGIN finops_app_runtime role "
             "(SET ROLE on connect) and verify role + tenant context on every transaction. "
-            "Unset = enforced in staging/production, off in development/testing. The login identity "
-            "must be a dedicated restricted LOGIN role that is a member of the runtime role."
+            "Unset = enforced in staging/production when db_identity_mode=runtime_role, "
+            "off in development/testing. Ignored when db_identity_mode=direct_restricted. "
+            "The login identity must be a dedicated restricted LOGIN role that is a member of "
+            "the runtime role."
         ),
     )
     db_runtime_role: str = Field(
@@ -934,14 +949,21 @@ class Settings(BaseSettings):
 
     @property
     def runtime_role_enforced(self) -> bool:
-        """Restricted runtime DB role is mandatory in staging/production unless explicitly set."""
+        """Restricted runtime DB role is mandatory in staging/production unless explicitly set.
+
+        Returns ``False`` when ``db_identity_mode=direct_restricted`` regardless of environment,
+        since that mode validates the login identity directly without requiring a NOLOGIN group role.
+        """
+        if self.db_identity_mode == "direct_restricted":
+            return False
         if self.db_enforce_runtime_role is not None:
             if not self.db_enforce_runtime_role and (self.app_env or "").lower() in (
                 "staging",
                 "production",
             ):
                 raise InsecureConfigurationError(
-                    "DB_ENFORCE_RUNTIME_ROLE=false is not allowed in staging/production."
+                    "DB_ENFORCE_RUNTIME_ROLE=false is not allowed in staging/production "
+                    "when DB_IDENTITY_MODE=runtime_role."
                 )
             return self.db_enforce_runtime_role
         return (self.app_env or "").lower() in ("staging", "production")

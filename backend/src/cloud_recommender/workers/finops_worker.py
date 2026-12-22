@@ -169,7 +169,8 @@ class FinopsWorkerService:
             raise StartupValidationError(sanitize(exc, 600)) from exc
         self.health.db_identity = {
             k: info.get(k)
-            for k in ("session_user", "current_user", "enforced", "validated", "app_env")
+            for k in ("session_user", "current_user", "enforced", "validated", "app_env",
+                       "identity_mode")
         }
         if self._job_handler is None:
             self._job_handler = build_job_handler(self.provider_mode, self.queue)

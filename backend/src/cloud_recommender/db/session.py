@@ -179,11 +179,18 @@ async def enforce_runtime_role(session: AsyncSession) -> None:
 
     Uses ``SET LOCAL ROLE`` so the role switch is scoped strictly to the current
     transaction and resets automatically when the connection returns to the pool.
+
+    In ``direct_restricted`` identity mode this is a no-op — the login identity is used
+    directly and tenant isolation relies on RLS policies with ``app.current_tenant_id``.
     """
+    settings = get_settings()
+    if settings.db_identity_mode == "direct_restricted":
+        return
     bind = session.get_bind()
     dialect_name = getattr(getattr(bind, "dialect", None), "name", "")
     if dialect_name == "postgresql":
-        await session.execute(text("SET LOCAL ROLE finops_app_runtime"))
+        role = settings.db_runtime_role
+        await session.execute(text(f'SET LOCAL ROLE "{role}"'))
 
 
 async def validate_runtime_db_identity(
@@ -195,14 +202,25 @@ async def validate_runtime_db_identity(
 ) -> dict[str, Any]:
     """Verify the LOGIN identity (``session_user``) and effective role are restricted.
 
-    Fails (``RuntimeError``) when enforcement applies and any of these hold:
-    the login role or any role it can reach through membership is SUPERUSER, BYPASSRLS or
-    CREATEROLE, or a member of pg_write_all_data/pg_read_all_data/pg_execute_server_program;
-    the login is not a member of the runtime role; the runtime role can log in or is privileged;
-    or ``current_user`` is not the runtime role. Never logs credentials or DSNs.
+    Supports two identity modes controlled by ``Settings.db_identity_mode``:
+
+    **runtime_role** (default): Fails when enforcement applies and the login is not a member
+    of the NOLOGIN runtime role, or the runtime role doesn't exist, or any reachable role is
+    SUPERUSER/BYPASSRLS/CREATEROLE.
+
+    **direct_restricted**: The login identity is validated directly — it must not be SUPERUSER,
+    BYPASSRLS, or CREATEROLE. No runtime role membership is required. Tenant isolation relies
+    on forced RLS with ``app.current_tenant_id``.
+
+    Never logs credentials or DSNs.
     """
     settings = get_settings()
+    identity_mode = settings.db_identity_mode
     env_name = (app_env or settings.app_env).strip().lower()
+
+    if identity_mode == "direct_restricted":
+        return await _validate_direct_restricted_identity(session, env_name)
+
     if enforce is not None:
         must_enforce = enforce
     else:
@@ -269,6 +287,7 @@ async def validate_runtime_db_identity(
     info = {
         "dialect": "postgresql",
         "app_env": env_name,
+        "identity_mode": "runtime_role",
         "session_user": str(row["session_user"]),
         "current_user": str(row["current_user"]),
         "rolsuper": bool(row["any_super"]),
@@ -284,6 +303,82 @@ async def validate_runtime_db_identity(
     else:
         logger.info("validated_runtime_database_identity", app_env=env_name,
                     session_user=info["session_user"], current_user=info["current_user"])
+    return info
+
+
+async def _validate_direct_restricted_identity(
+    session: AsyncSession,
+    env_name: str,
+) -> dict[str, Any]:
+    """Validate the login identity for direct_restricted mode.
+
+    The login must not be SUPERUSER, BYPASSRLS, CREATEROLE, or a member of dangerous
+    built-in roles. No NOLOGIN group role is required. Tenant isolation is enforced by
+    forced RLS policies with ``app.current_tenant_id`` set per transaction.
+    """
+    bind = session.get_bind()
+    dialect_name = getattr(getattr(bind, "dialect", None), "name", "")
+    if dialect_name != "postgresql":
+        return {"dialect": dialect_name, "app_env": env_name, "identity_mode": "direct_restricted",
+                "validated": True}
+
+    row = (
+        await session.execute(
+            text(
+                """
+                WITH RECURSIVE reach(oid) AS (
+                    SELECT r.oid FROM pg_roles r WHERE r.rolname = session_user
+                    UNION
+                    SELECT m.roleid FROM pg_auth_members m JOIN reach ON m.member = reach.oid
+                )
+                SELECT
+                    session_user::text AS session_user,
+                    current_user::text AS current_user,
+                    bool_or(r.rolsuper) AS any_super,
+                    bool_or(r.rolbypassrls) AS any_bypassrls,
+                    bool_or(r.rolcreaterole) AS any_createrole,
+                    bool_or(r.rolname IN ('pg_write_all_data', 'pg_read_all_data',
+                                          'pg_execute_server_program')) AS any_dangerous_builtin
+                FROM reach JOIN pg_roles r ON r.oid = reach.oid
+                """
+            ),
+        )
+    ).mappings().first()
+    if row is None:
+        raise RuntimeError("Unable to resolve the PostgreSQL runtime identity.")
+
+    problems: list[str] = []
+    if row["any_super"]:
+        problems.append("login identity is or can reach a SUPERUSER role")
+    if row["any_bypassrls"]:
+        problems.append("login identity is or can reach a BYPASSRLS role")
+    if row["any_createrole"]:
+        problems.append("login identity is or can reach a CREATEROLE role")
+    if row["any_dangerous_builtin"]:
+        problems.append("login identity is a member of a pg_*_all_data/server-program role")
+
+    info = {
+        "dialect": "postgresql",
+        "app_env": env_name,
+        "identity_mode": "direct_restricted",
+        "session_user": str(row["session_user"]),
+        "current_user": str(row["current_user"]),
+        "rolsuper": bool(row["any_super"]),
+        "rolbypassrls": bool(row["any_bypassrls"]),
+        "enforced": True,
+        "problems": problems,
+        "validated": not problems,
+    }
+    if problems:
+        logger.warning("unsafe_direct_restricted_identity", app_env=env_name, problems=problems)
+        raise RuntimeError("Unsafe database identity (direct_restricted): " + "; ".join(problems))
+
+    logger.info(
+        "validated_direct_restricted_identity",
+        app_env=env_name,
+        identity_mode="direct_restricted",
+        session_user=info["session_user"],
+    )
     return info
 
 
