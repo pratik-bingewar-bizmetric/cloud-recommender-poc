@@ -1,6 +1,7 @@
 
 import React, { useState } from "react";
 import { AlertCircle, Eye, EyeOff, Lock, ShieldCheck, User } from "lucide-react";
+import { env } from "../lib/env";
 
 interface LoginPageProps {
   onLoginSuccess: (user: {
@@ -25,7 +26,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
     setSubmitting(true);
     setErrorMsg(null);
     try {
-      const base = import.meta.env.VITE_API_BASE_URL || "";
+      const base = env.apiBaseUrl;
       const res = await fetch(`${base}/api/v1/auth/login`, {
         method: "POST",
         credentials: "include",

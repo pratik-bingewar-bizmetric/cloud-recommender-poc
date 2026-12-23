@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
+import { env } from "../lib/env";
 
 // Application authentication state. The session is an HttpOnly cookie established by the backend;
 // NO token is ever read or stored on the client (never localStorage). Roles/org/tenant come only
@@ -28,7 +29,7 @@ interface AuthContextValue {
   hasRole: (...roles: string[]) => boolean;
 }
 
-const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/+$/, "");
+const API_BASE = env.apiBaseUrl;
 const AUTH_SYNC_CHANNEL = "finops-auth-sync";
 const AUTH_SESSION_MARKER = "finops_auth_session_active";
 const AuthContext = createContext<AuthContextValue | null>(null);

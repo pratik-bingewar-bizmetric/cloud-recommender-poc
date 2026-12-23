@@ -9,7 +9,7 @@ function intFromEnv(raw: string | undefined, fallback: number): number {
 
 export const env = {
   /** Empty = same-origin "/api". Only set to an absolute URL for a cross-origin dev setup. */
-  apiBaseUrl: (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/+$/, ""),
+  apiBaseUrl: (import.meta.env.VITE_CLOUD_RECOMMENDER_API_URL ?? "").replace(/\/+$/, ""),
   refreshIntervalMs: intFromEnv(import.meta.env.VITE_REFRESH_INTERVAL_MS, 5000),
   metadataRefreshIntervalMs: intFromEnv(import.meta.env.VITE_METADATA_REFRESH_INTERVAL_MS, 600000),
   uiKitEnabled: Boolean(import.meta.env.VITE_UI_KIT),

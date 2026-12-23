@@ -7,6 +7,7 @@ import { ResourceStatusIndicator, ResourceStatus, toResourceStatus } from "./sha
 import { permissionHealth } from "../lib/configurationSummary";
 import { RefreshButton } from "./shared/RefreshControls";
 import { useRefreshManager } from "../lib/refreshCoordinator";
+import { env } from "../lib/env";
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import {
   CloudConnection,
@@ -441,7 +442,7 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
         if (editModalConnection.provider === "aws") {
           const hasReplacementCreds = Boolean(editAwsKeyId || editAwsSecretKey || editAwsRoleArn);
           if (hasReplacementCreds) {
-            const base = import.meta.env.VITE_API_BASE_URL || "";
+            const base = env.apiBaseUrl;
             const csrfM = document.cookie.match(/(?:^|; )finops_csrf=([^;]*)/);
             const resp = await fetch(
               `${base}/api/v1/connections/${encodeURIComponent(editModalConnection.id)}/renew`,
@@ -489,7 +490,7 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
             ? "azure_cli"
             : editModalConnection.auth_method;
         if (editModalConnection.provider === "azure" && normalizedAzureMethod === "service_principal" && editNewSecret) {
-          const base = import.meta.env.VITE_API_BASE_URL || "";
+          const base = env.apiBaseUrl;
           const csrfM = document.cookie.match(/(?:^|; )finops_csrf=([^;]*)/);
           const resp = await fetch(
             `${base}/api/v1/connections/${encodeURIComponent(editModalConnection.id)}/renew`,
