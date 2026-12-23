@@ -209,7 +209,9 @@ def upgrade() -> None:
                 """
                 DO $$
                 BEGIN
-                    GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE finops_daily_cost_rollups TO finops_app_runtime;
+                    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'finops_app_runtime') THEN
+                        GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE finops_daily_cost_rollups TO finops_app_runtime;
+                    END IF;
                 EXCEPTION WHEN insufficient_privilege THEN
                     NULL;
                 END $$;
