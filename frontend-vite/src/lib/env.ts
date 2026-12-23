@@ -7,9 +7,13 @@ function intFromEnv(raw: string | undefined, fallback: number): number {
   return Number.isFinite(n) && n > 0 ? n : fallback;
 }
 
+const _origin = (import.meta.env.VITE_CLOUD_RECOMMENDER_API_URL ?? "").replace(/\/+$/, "");
+
 export const env = {
-  /** Empty = same-origin "/api". Only set to an absolute URL for a cross-origin dev setup. */
-  apiBaseUrl: (import.meta.env.VITE_CLOUD_RECOMMENDER_API_URL ?? "").replace(/\/+$/, ""),
+  /** Backend origin without path. Empty = same-origin (dev proxy / production reverse proxy). */
+  apiOrigin: _origin,
+  /** Backend origin followed by /api/v1. All API consumers should use this as their base. */
+  apiBaseUrl: _origin ? `${_origin}/api/v1` : "/api/v1",
   refreshIntervalMs: intFromEnv(import.meta.env.VITE_REFRESH_INTERVAL_MS, 5000),
   metadataRefreshIntervalMs: intFromEnv(import.meta.env.VITE_METADATA_REFRESH_INTERVAL_MS, 600000),
   uiKitEnabled: Boolean(import.meta.env.VITE_UI_KIT),

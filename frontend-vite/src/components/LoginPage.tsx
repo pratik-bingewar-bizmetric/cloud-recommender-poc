@@ -27,7 +27,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
     setErrorMsg(null);
     try {
       const base = env.apiBaseUrl;
-      const res = await fetch(`${base}/api/v1/auth/login`, {
+      const res = await fetch(`${base}/auth/login`, {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },

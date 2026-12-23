@@ -445,7 +445,7 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
             const base = env.apiBaseUrl;
             const csrfM = document.cookie.match(/(?:^|; )finops_csrf=([^;]*)/);
             const resp = await fetch(
-              `${base}/api/v1/connections/${encodeURIComponent(editModalConnection.id)}/renew`,
+              `${base}/connections/${encodeURIComponent(editModalConnection.id)}/renew`,
               {
                 method: "POST",
                 credentials: "include",
@@ -493,7 +493,7 @@ export const ConnectCloudView: React.FC<ConnectCloudViewProps> = ({
           const base = env.apiBaseUrl;
           const csrfM = document.cookie.match(/(?:^|; )finops_csrf=([^;]*)/);
           const resp = await fetch(
-            `${base}/api/v1/connections/${encodeURIComponent(editModalConnection.id)}/renew`,
+            `${base}/connections/${encodeURIComponent(editModalConnection.id)}/renew`,
             {
               method: "POST",
               credentials: "include",
