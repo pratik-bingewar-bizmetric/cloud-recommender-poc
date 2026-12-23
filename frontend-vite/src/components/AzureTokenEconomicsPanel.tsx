@@ -4,10 +4,11 @@ import { Calendar, Coins, Download, RefreshCw, Sparkles } from "lucide-react";
 import { downloadRecommendationsExcel, ExcelRecommendationRow } from "../lib/excelExport";
 import { RefreshButton } from "./shared/RefreshControls";
 import { useRefreshManager } from "../lib/refreshCoordinator";
+import { env } from "../lib/env";
 
 const API_BASE =
   typeof window !== "undefined"
-    ? import.meta.env.VITE_API_BASE_URL || ""
+    ? env.apiBaseUrl
     : "http://127.0.0.1:8000";
 
 const GUID_RE =

@@ -1,8 +1,9 @@
 
 import React, { useEffect, useState } from "react";
 import { CheckCircle2, Eye, EyeOff, Loader2, ShieldAlert, ShieldCheck } from "lucide-react";
+import { env } from "../lib/env";
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || "";
+const API_BASE = env.apiBaseUrl;
 
 const AWS_REGIONS = [
   "us-east-1",
