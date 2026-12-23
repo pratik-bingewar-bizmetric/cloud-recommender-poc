@@ -56,8 +56,10 @@ def upgrade() -> None:
                     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'finops_app_runtime') THEN
                         CREATE ROLE finops_app_runtime NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
                     END IF;
-                    GRANT USAGE ON SCHEMA public TO finops_app_runtime;
-                    GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO finops_app_runtime;
+                    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'finops_app_runtime') THEN
+                        GRANT USAGE ON SCHEMA public TO finops_app_runtime;
+                        GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO finops_app_runtime;
+                    END IF;
                 EXCEPTION WHEN insufficient_privilege THEN
                     NULL;
                 END $$;
