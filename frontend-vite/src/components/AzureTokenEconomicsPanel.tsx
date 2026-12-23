@@ -9,7 +9,7 @@ import { env } from "../lib/env";
 const API_BASE =
   typeof window !== "undefined"
     ? env.apiBaseUrl
-    : "http://127.0.0.1:8000";
+    : "http://127.0.0.1:8000/api/v1";
 
 const GUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -121,11 +121,11 @@ export const AzureTokenEconomicsPanel: React.FC<Props> = ({
         preset === "7d" || preset === "30d" ? "last_3_completed" : preset;
       const [tokRes, histRes] = await Promise.all([
         fetch(
-          `${API_BASE}/api/v1/azure/connections/${encodeURIComponent(effectiveConnId)}/subscriptions/${encodeURIComponent(effectiveSubId)}/tokens/summary?${p.toString()}`,
+          `${API_BASE}/azure/connections/${encodeURIComponent(effectiveConnId)}/subscriptions/${encodeURIComponent(effectiveSubId)}/tokens/summary?${p.toString()}`,
           { signal: ctrl.signal, credentials: "include" }
         ),
         fetch(
-          `${API_BASE}/api/v1/azure/connections/${encodeURIComponent(effectiveConnId)}/subscriptions/${encodeURIComponent(effectiveSubId)}/billing/historical?date_preset=${encodeURIComponent(histPreset)}`,
+          `${API_BASE}/azure/connections/${encodeURIComponent(effectiveConnId)}/subscriptions/${encodeURIComponent(effectiveSubId)}/billing/historical?date_preset=${encodeURIComponent(histPreset)}`,
           { signal: ctrl.signal, credentials: "include" }
         ),
       ]);
@@ -169,7 +169,7 @@ export const AzureTokenEconomicsPanel: React.FC<Props> = ({
     try {
       const csrfMatch = typeof document !== "undefined" ? document.cookie.match(/(?:^|;\s*)finops_csrf=([^;]+)/) : null;
       const res = await fetch(
-        `${API_BASE}/api/v1/azure/connections/${encodeURIComponent(effectiveConnId)}/subscriptions/${encodeURIComponent(effectiveSubId)}/tokens/analyze-ai`,
+        `${API_BASE}/azure/connections/${encodeURIComponent(effectiveConnId)}/subscriptions/${encodeURIComponent(effectiveSubId)}/tokens/analyze-ai`,
         {
           method: "POST",
           credentials: "include",

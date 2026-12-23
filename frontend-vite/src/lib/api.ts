@@ -21,16 +21,9 @@ import {
 } from "../types";
 
 import { describeAuthFailure } from "./authErrors";
+import { env } from "./env";
 
-const configuredApiUrl = import.meta.env.VITE_API_URL;
-const API_BASE_URL =
-  typeof window !== "undefined"
-    ? configuredApiUrl &&
-      !configuredApiUrl.startsWith("http://localhost:8000") &&
-      !configuredApiUrl.startsWith("http://127.0.0.1:8000")
-      ? configuredApiUrl
-      : "/api/v1"
-    : configuredApiUrl || "http://127.0.0.1:8000/api/v1";
+const API_BASE_URL = env.apiBaseUrl;
 
 export class ApiError extends Error {
   status: number;
@@ -263,8 +256,7 @@ export async function archiveConnection(connectionId: string): Promise<Record<st
 }
 
 export async function checkBackendHealth(): Promise<{ status: string }> {
-  const rootUrl = API_BASE_URL.replace(/\/api\/v1\/?$/, "");
-  const res = await appFetch(`${rootUrl}/health`);
+  const res = await appFetch(`${env.apiOrigin}/health`);
   return handleResponse<{ status: string }>(res);
 }
 

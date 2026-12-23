@@ -8,6 +8,7 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { env } from "./env";
 import {
   ApiError,
   CustomerRefreshSettings,
@@ -84,15 +85,7 @@ export interface RefreshState {
 
 const RefreshCoordinatorContext = createContext<RefreshState | null>(null);
 
-const configuredApiUrl = import.meta.env.VITE_API_URL;
-const API_BASE_URL =
-  typeof window !== "undefined"
-    ? configuredApiUrl &&
-      !configuredApiUrl.startsWith("http://localhost:8000") &&
-      !configuredApiUrl.startsWith("http://127.0.0.1:8000")
-      ? configuredApiUrl
-      : "/api/v1"
-    : configuredApiUrl || "http://127.0.0.1:8000/api/v1";
+const API_BASE_URL = env.apiBaseUrl;
 
 export function RefreshCoordinatorProvider({ children }: { children: React.ReactNode }) {
   const [publicationVersion, setPublicationVersion] = useState<number>(1);

@@ -79,7 +79,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const refresh = useCallback(async () => {
     try {
-      const res = await fetch(`${API_BASE}/api/v1/auth/me`, { credentials: "include" });
+      const res = await fetch(`${API_BASE}/auth/me`, { credentials: "include" });
       if (res.ok) {
         const data = (await res.json()) as { authenticated?: boolean; user?: AuthUser } & Partial<AuthUser>;
         const resolvedUser = data.user ?? (data.authenticated !== false && data.username ? (data as AuthUser) : null);
@@ -138,7 +138,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(async () => {
     try {
       const m = typeof document !== "undefined" ? document.cookie.match(/(?:^|;\s*)finops_csrf=([^;]+)/) : null;
-      await fetch(`${API_BASE}/api/v1/auth/logout`, {
+      await fetch(`${API_BASE}/auth/logout`, {
         method: "POST",
         credentials: "include",
         headers: m ? { "X-CSRF-Token": decodeURIComponent(m[1]) } : {},

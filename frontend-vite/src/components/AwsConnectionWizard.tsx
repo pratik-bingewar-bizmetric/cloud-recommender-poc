@@ -77,7 +77,7 @@ export const AwsConnectionWizard: React.FC<AwsConnectionWizardProps> = ({
   const [testResult, setTestResult] = useState<TestResult | null>(null);
 
   useEffect(() => {
-    fetch(`${API_BASE}/api/v1/connections/aws/bootstrap-status`, { credentials: "include" })
+    fetch(`${API_BASE}/connections/aws/bootstrap-status`, { credentials: "include" })
       .then((r) => (r.ok ? r.json() : null))
       .then((data: BootstrapStatus | null) => {
         if (data) {
@@ -139,7 +139,7 @@ export const AwsConnectionWizard: React.FC<AwsConnectionWizardProps> = ({
     setError(null);
     setTestResult(null);
     try {
-      const res = await fetch(`${API_BASE}/api/v1/connections/aws/test`, {
+      const res = await fetch(`${API_BASE}/connections/aws/test`, {
         method: "POST",
         headers: { "Content-Type": "application/json", ...getCsrfHeaders() },
         credentials: "include",
@@ -161,7 +161,7 @@ export const AwsConnectionWizard: React.FC<AwsConnectionWizardProps> = ({
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch(`${API_BASE}/api/v1/connections`, {
+      const res = await fetch(`${API_BASE}/connections`, {
         method: "POST",
         headers: { "Content-Type": "application/json", ...getCsrfHeaders() },
         credentials: "include",
