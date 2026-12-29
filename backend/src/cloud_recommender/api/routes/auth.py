@@ -346,8 +346,13 @@ async def logout(
     if connection_id:
         azure_store.discard(connection_id)
 
-    response.delete_cookie(settings.session_cookie_name, path="/")
-    response.delete_cookie(settings.csrf_cookie_name, path="/")
+    is_https = (
+        settings.app_env == "production"
+        or request.url.scheme == "https"
+        or request.headers.get("x-forwarded-proto", "").lower() == "https"
+    )
+    response.delete_cookie(settings.session_cookie_name, path="/", samesite=settings.cookie_samesite, secure=is_https)
+    response.delete_cookie(settings.csrf_cookie_name, path="/", samesite=settings.cookie_samesite, secure=is_https)
     logger.info("app_session_revoked", session_id=user.session_id, user_sub=user.sub)
     return LogoutResponse(status="logged_out", message="Application session revoked successfully.")
 
@@ -406,12 +411,15 @@ async def app_login(
         if payload.remember_me
         else settings.session_ttl_hours * 3600
     )
+    samesite = settings.cookie_samesite
+    if samesite == "none" and not is_https:
+        samesite = "lax"
     response.set_cookie(
         key=settings.session_cookie_name,
         value=raw_token,
         httponly=True,
         secure=is_https,
-        samesite="lax",
+        samesite=samesite,
         max_age=max_age,
         path="/",
     )
@@ -420,7 +428,7 @@ async def app_login(
         value=csrf_token,
         httponly=False,
         secure=is_https,
-        samesite="lax",
+        samesite=samesite,
         max_age=max_age,
         path="/",
     )

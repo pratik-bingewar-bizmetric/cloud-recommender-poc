@@ -162,6 +162,14 @@ class Settings(BaseSettings):
     )
     session_cookie_name: str = Field(default="finops_session")
     csrf_cookie_name: str = Field(default="finops_csrf")
+    cookie_samesite: Literal["lax", "none", "strict"] = Field(
+        default="lax",
+        description=(
+            "SameSite attribute for session and CSRF cookies. "
+            "Set to 'none' when frontend and backend are on different registrable domains "
+            "(requires Secure=true). Keep 'lax' for same-site deployments and local dev."
+        ),
+    )
     session_ttl_hours: int = Field(default=12, ge=1, le=168)
     remember_me_days: int = Field(default=14, ge=1, le=90)
 
