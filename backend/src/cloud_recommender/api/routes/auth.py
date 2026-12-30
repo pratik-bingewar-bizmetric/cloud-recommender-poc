@@ -351,8 +351,12 @@ async def logout(
         or request.url.scheme == "https"
         or request.headers.get("x-forwarded-proto", "").lower() == "https"
     )
-    response.delete_cookie(settings.session_cookie_name, path="/", samesite=settings.cookie_samesite, secure=is_https)
-    response.delete_cookie(settings.csrf_cookie_name, path="/", samesite=settings.cookie_samesite, secure=is_https)
+    response.delete_cookie(
+        settings.session_cookie_name, path="/", samesite=settings.cookie_samesite, secure=is_https
+    )
+    response.delete_cookie(
+        settings.csrf_cookie_name, path="/", samesite=settings.cookie_samesite, secure=is_https
+    )
     logger.info("app_session_revoked", session_id=user.session_id, user_sub=user.sub)
     return LogoutResponse(status="logged_out", message="Application session revoked successfully.")
 
