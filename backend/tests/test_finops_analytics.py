@@ -4,6 +4,8 @@ Verifies all 15 modules, KPI certifications, CSV exports, scenario simulations,
 and decision action mutations.
 """
 
+from typing import Any
+
 import pytest
 
 from cloud_recommender.api.routes.finops import (
@@ -405,7 +407,7 @@ def test_settings_system_tables_readiness(service: FinOpsAnalyticsService) -> No
 
 def test_fastapi_finops_all_routes(service: FinOpsAnalyticsService) -> None:
     exp = baseline_expectations()
-    kw = {
+    kw: dict[str, Any] = {
         "connection_id": "databricks-azure-dev",
         "workspace_id": None,
         "resource_id": None,
@@ -419,8 +421,9 @@ def test_fastapi_finops_all_routes(service: FinOpsAnalyticsService) -> None:
     cost = get_cost_explorer(**kw, period="all")
     assert len(cost.billing_ledger) > 0
     csv_res = export_cost_explorer_csv(**kw, period="all")
+    assert csv_res.media_type is not None
     assert "text/csv" in csv_res.media_type
-    assert "SERVERLESS_SQL_COMPUTE" in csv_res.body.decode("utf-8")
+    assert "SERVERLESS_SQL_COMPUTE" in csv_res.body.decode("utf-8")  # type: ignore[union-attr]
 
     alloc = get_cost_allocation(**kw, period="all")
     assert len(alloc.spend_by_bu) > 0

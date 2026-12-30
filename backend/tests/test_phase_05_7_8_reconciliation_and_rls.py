@@ -137,6 +137,7 @@ def _make_analytics_service(rows: list[BillingUsageRecord]) -> FinOpsAnalyticsSe
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.live("RUN_LIVE_DB_TESTS")
 @pytest.mark.asyncio
 async def test_phase_05_7_export_parity_against_persisted_80475_rows() -> None:
     """Verify CSV, Excel XML, FOCUS 1.5 JSON/CSV parity with FinOpsAnalyticsService on 80,475 rows."""
@@ -223,7 +224,7 @@ def test_phase_05_7_focus_15_token_mapping_and_mixed_currency_guard() -> None:
         pricing_matched=True,
         currency="USD",
         price_tier="sku-price-123",
-        cost_basis="INVOICE_RECONCILED",
+        cost_basis="INVOICE_RECONCILED",  # type: ignore[arg-type]
         match_status=MatchStatus.MATCHED,
         record_type="ORIGINAL",
         billing_origin_product="FOUNDATION_MODELS",
@@ -505,6 +506,7 @@ async def test_phase_05_8_worker_concurrency_skip_locked_and_lease_expiration() 
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.live("RUN_LIVE_DB_TESTS")
 @pytest.mark.asyncio
 async def test_phase_05_8_queue_throughput_and_dashboard_latency_benchmark() -> None:
     """Measure queue throughput and dashboard p95 latency (< 2.0s) on 80,475-row dataset."""

@@ -470,7 +470,7 @@ class DatabricksWorkspaceService:
                 str(getattr(state_obj, "value", state_obj) or "UNKNOWN").rsplit(".", 1)[-1].upper()
             )
             warehouses.append(
-                SqlWarehouseStatus(  # type: ignore[call-arg]
+                SqlWarehouseStatus(
                     warehouse_id=wid,
                     name=str(getattr(wh, "name", wid) or wid),
                     state=state_str,
@@ -1701,7 +1701,7 @@ class DatabricksWorkspaceService:
                 str(getattr(state_obj, "value", state_obj) or "UNKNOWN").rsplit(".", 1)[-1].upper()
             )
             warehouses.append(
-                SqlWarehouseStatus(  # type: ignore[call-arg]
+                SqlWarehouseStatus(
                     warehouse_id=wid,
                     name=str(getattr(wh, "name", wid) or wid),
                     state=state_str,

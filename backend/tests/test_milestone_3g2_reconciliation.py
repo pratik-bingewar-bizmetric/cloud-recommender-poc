@@ -58,6 +58,8 @@ def test_effective_rate_blended_quotient(service: FinOpsAnalyticsService) -> Non
     overview = service.get_executive_overview(period="all")
     spend = overview.kpis["databricks_spend"]
     dbu = overview.kpis["dbu_consumption"]
+    assert dbu.value is not None
+    assert spend.value is not None
     assert dbu.value == exp["total_dbu"]
     assert spend.value == pytest.approx(exp["total_cost"])
     assert spend.value / dbu.value == pytest.approx(exp["total_cost"] / exp["total_dbu"])
@@ -74,8 +76,11 @@ def test_ai_spend_lineage_and_reconciliation(service: FinOpsAnalyticsService) ->
     exp = baseline_expectations()
     overview = service.get_executive_overview(period="all")
     ai_kpi = overview.kpis["ai_spend"]
+    assert ai_kpi.value is not None
+    total_spend = overview.kpis["total_spend"].value
+    assert total_spend is not None
     assert ai_kpi.value == pytest.approx(exp["by_product"]["MODEL_SERVING"])
-    assert ai_kpi.value <= overview.kpis["total_spend"].value
+    assert ai_kpi.value <= total_spend
     assert "billing_origin_product" in (ai_kpi.formula or "")
     assert ai_kpi.status == KpiStatus.CALCULATED
     families = {c["family"]: c["amount"] for c in overview.spend_composition}

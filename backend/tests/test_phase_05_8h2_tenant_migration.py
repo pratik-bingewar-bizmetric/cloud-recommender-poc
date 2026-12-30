@@ -71,8 +71,10 @@ def _load_tool() -> Any:
 mdt = _load_tool()
 
 
-def _claimant(row_id: str, tenant: str, ws: set[str], keys: set[str] | None = None, **kw: Any):
-    return mdt.Claimant(
+def _claimant(
+    row_id: str, tenant: str, ws: set[str], keys: set[str] | None = None, **kw: Any
+) -> None:
+    return mdt.Claimant(  # type: ignore[no-any-return]
         row_id=row_id,
         owner_tid=tenant,
         owner_oid_prefix="x",
@@ -93,9 +95,9 @@ def _claimant(row_id: str, tenant: str, ws: set[str], keys: set[str] | None = No
 def test_workspace_ownership_rules_mapped_ambiguous_unmapped_and_resolution() -> None:
     own = mdt.Ownership(
         claimants=[
-            _claimant("c1", "tenant-a", {"ws-a", "ws-shared"}, {"c1", "conn-a"}),
-            _claimant("c2", "tenant-b", {"ws-b", "ws-shared"}),
-            _claimant("c3", "tenant-z", {"ws-a"}, archived=True),  # archived never claims
+            _claimant("c1", "tenant-a", {"ws-a", "ws-shared"}, {"c1", "conn-a"}),  # type: ignore[func-returns-value]
+            _claimant("c2", "tenant-b", {"ws-b", "ws-shared"}),  # type: ignore[func-returns-value]
+            _claimant("c3", "tenant-z", {"ws-a"}, archived=True),  # type: ignore[func-returns-value]
         ]
     )
     assert own.resolve_workspace("ws-a")[:2] == ("mapped", "tenant-a")
@@ -172,7 +174,7 @@ def ledger() -> Generator[tuple[LedgerHandle, Session], None, None]:
     sync.close()
 
 
-def _add_connection(sync: Session, tenant: str, ws: str, cfg: dict | None = None) -> None:
+def _add_connection(sync: Session, tenant: str, ws: str, cfg: dict[str, Any] | None = None) -> None:
     sync.add(
         CloudConnectionModel(
             owner_tid=tenant,
@@ -233,9 +235,7 @@ def test_billing_persistence_stamps_owning_tenant(ledger: tuple[LedgerHandle, Se
     assert got["r1"][0] == "tenant-owner"
     # Ambiguous or unknown ownership is never guessed: legacy placeholder, logged.
     assert got["r2"][0] == "default" and got["r3"][0] == "default"
-    assert Decimal(got["r1"][1]) == Decimal(
-        "1.25"
-    )  # values untouched (SQLite stores binary floats)
+    assert Decimal(str(got["r1"][1])) == Decimal("1.25")
     assert sync.execute(select(BillingPriceRecordModel.tenant_id)).scalar_one() == "tenant-owner"
 
     explicit = BillingIngestionService(
@@ -282,11 +282,12 @@ async def test_rollups_resolve_owner_instead_of_default(
         assert n == 1
         rows = sync.execute(select(FinopsDailyCostRollupModel)).scalars().all()
         assert {r.tenant_id for r in rows} == {"tenant-owner"}
-        assert sum(Decimal(r.total_effective_cost) for r in rows) == Decimal("0.75")
+        total = sum((Decimal(str(r.total_effective_cost)) for r in rows), Decimal(0))
+        assert total == Decimal("0.75")
 
 
 class _RowsSession:
-    def __init__(self, rows: list[tuple]) -> None:
+    def __init__(self, rows: list[tuple[Any, ...]]) -> None:
         self.rows = rows
 
     async def execute(self, _stmt: Any) -> Any:
@@ -300,15 +301,15 @@ async def test_adapter_refuses_legacy_default_and_mismatched_connection_jobs() -
         return SimpleNamespace(tenant_id=tenant, connection_id=conn, workspace_id=ws)
 
     with pytest.raises(TenantOwnershipError) as exc:
-        await verify_claimed_job_tenant(_RowsSession(rows), claimed("default"))
+        await verify_claimed_job_tenant(_RowsSession(rows), claimed("default"))  # type: ignore[arg-type]
     assert exc.value.code == "LEGACY_DEFAULT_TENANT_JOB"
     with pytest.raises(TenantOwnershipError) as exc:
-        await verify_claimed_job_tenant(_RowsSession(rows), claimed("tenant-b"))
+        await verify_claimed_job_tenant(_RowsSession(rows), claimed("tenant-b"))  # type: ignore[arg-type]
     assert exc.value.code == "CONNECTION_TENANT_MISMATCH"
-    assert await verify_claimed_job_tenant(_RowsSession(rows), claimed("tenant-a")) == "tenant-a"
+    assert await verify_claimed_job_tenant(_RowsSession(rows), claimed("tenant-a")) == "tenant-a"  # type: ignore[arg-type]
     # A workspace claim by another tenant alone is not a mismatch (shared workspaces are legal).
     assert (
-        await verify_claimed_job_tenant(_RowsSession(rows), claimed("tenant-b", "conn-b"))
+        await verify_claimed_job_tenant(_RowsSession(rows), claimed("tenant-b", "conn-b"))  # type: ignore[arg-type]
         == "tenant-b"
     )
 
@@ -326,7 +327,7 @@ def _url(db: str, user: str | None = None, pw: str | None = None) -> str:
 
 
 def _admin(sql: str, db: str = "postgres") -> Any:
-    import asyncpg
+    import asyncpg  # type: ignore[import-untyped]
 
     async def _go() -> Any:
         conn = await asyncpg.connect(_url(db).replace("+asyncpg", ""))
@@ -413,7 +414,7 @@ def iso_db() -> Generator[dict[str, str], None, None]:
 
 
 def _run(args: list[str], dsn: str) -> int:
-    return mdt.main([*args[:1], "--dsn", dsn, *args[1:]])
+    return mdt.main([*args[:1], "--dsn", dsn, *args[1:]])  # type: ignore[no-any-return]
 
 
 def _billing(db: str) -> dict[str, tuple[int, Decimal]]:

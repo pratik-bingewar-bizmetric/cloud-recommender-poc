@@ -150,7 +150,7 @@ def _service(
         await asyncio.sleep(
             0.02
         )  # a real network call yields; this is what lets identical callers overlap
-        return handler(request)
+        return handler(request)  # type: ignore[no-any-return]
 
     session = SimpleNamespace(
         connection_id=f"conn-{id(handler)}",
@@ -209,7 +209,7 @@ async def test_throttling_preserves_the_last_valid_financial_evidence(
 
     svc, _ = _service(monkeypatch, handler)
     ok = await svc.cost(ENABLED, "month_to_date")
-    assert ok.state == DataAccessState.ACCESSIBLE and ok.items[0]["total"] == 15.5
+    assert ok.state == DataAccessState.ACCESSIBLE and ok.items[0]["total"] == 15.5  # type: ignore[index]
     get_cost_throttle_guard()._entries[
         next(iter(get_cost_throttle_guard()._entries))
     ].cooldown_until = 0.0
@@ -258,7 +258,7 @@ async def test_no_eligible_ai_resources_is_not_instrumentation_required_and_no_m
 
     def factory(*a: Any, **k: Any) -> httpx.AsyncClient:
         k["transport"] = httpx.MockTransport(
-            lambda r: (sent.append(r), httpx.Response(200, json={}))[1]
+            lambda r: (sent.append(r), httpx.Response(200, json={}))[1]  # type: ignore[func-returns-value]
         )
         return real(*a, **k)
 
@@ -272,8 +272,9 @@ async def test_no_eligible_ai_resources_is_not_instrumentation_required_and_no_m
             return "tok", None
 
     svc = CentralizedMonitoringService(
-        settings=Settings(allow_demo_fixtures=False), azure_service=FakeAzure()
-    )  # type: ignore[arg-type]
+        settings=Settings(allow_demo_fixtures=False),
+        azure_service=FakeAzure(),  # type: ignore[arg-type]
+    )
     out = await svc.get_token_economics(
         MonitoringQueryRequest(
             provider=CloudProvider.AZURE, scope_id=ENABLED, time_window="90d", interval="1d"

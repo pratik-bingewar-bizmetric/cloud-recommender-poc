@@ -1146,8 +1146,7 @@ def get_settings() -> Settings:
     developer ``.env`` in tests. ``_env_file=None`` disables dotenv for the empty (testing) case.
     """
     files = default_env_files()  # module-level name so tests may monkeypatch it
-    # `_env_file` is a pydantic-settings init option that the type stubs do not declare.
-    return Settings(_env_file=files or None)  # type: ignore[call-arg]
+    return Settings(_env_file=files or None)
 
 
 def get_operational_settings() -> Settings:

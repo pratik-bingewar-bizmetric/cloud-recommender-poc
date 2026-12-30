@@ -7,7 +7,7 @@ All tokens are signed with throw-away RSA keys generated in-process.
 
 import importlib.util
 import time
-from collections.abc import Iterator
+from collections.abc import AsyncGenerator, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -16,7 +16,7 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi import FastAPI, HTTPException
 from httpx import ASGITransport, AsyncClient
-from security_fixtures import (
+from security_fixtures import (  # type: ignore[import-not-found]
     APPROVED_CLIENT_ID,
     AUDIENCE,
     FABRIC_ORIGIN,
@@ -80,12 +80,12 @@ def serve(**overrides: Any) -> Settings:
 
 @pytest.fixture(scope="module")
 def keys() -> tuple[rsa.RSAPrivateKey, rsa.RSAPublicKey]:
-    return new_rsa_key()
+    return new_rsa_key()  # type: ignore[no-any-return]
 
 
 @pytest.fixture(scope="module")
 def foreign_keys() -> tuple[rsa.RSAPrivateKey, rsa.RSAPublicKey]:
-    return new_rsa_key()
+    return new_rsa_key()  # type: ignore[no-any-return]
 
 
 async def call(
@@ -244,7 +244,7 @@ def test_explicit_app_env_from_environment_is_accepted(monkeypatch: pytest.Monke
 @pytest.mark.parametrize("env", ["production", "staging"])
 def test_dev_auth_rejected_outside_dev_and_test(env: str) -> None:
     with pytest.raises(InsecureConfigurationError, match="DEV_AUTH_ENABLED"):
-        Settings(_env_file=None, app_env=env, dev_auth_enabled=True)
+        Settings(_env_file=None, app_env=env, dev_auth_enabled=True)  # type: ignore[arg-type]
 
 
 @pytest.mark.parametrize(
@@ -268,8 +268,11 @@ async def test_dev_identity_unavailable_if_runtime_becomes_hosted(
         from types import SimpleNamespace
 
         await get_current_user(
-            SimpleNamespace(cookies={}), None, settings, EntraTokenValidator(settings=settings)
-        )  # type: ignore[arg-type]
+            SimpleNamespace(cookies={}),  # type: ignore[arg-type]
+            None,
+            settings,
+            EntraTokenValidator(settings=settings),
+        )
     assert excinfo.value.status_code == 401
 
 
@@ -289,8 +292,11 @@ async def test_dev_identity_unreachable_in_production_even_if_settings_bypassed(
         from types import SimpleNamespace
 
         await get_current_user(
-            SimpleNamespace(cookies={}), None, settings, EntraTokenValidator(settings=settings)
-        )  # type: ignore[arg-type]
+            SimpleNamespace(cookies={}),  # type: ignore[arg-type]
+            None,
+            settings,
+            EntraTokenValidator(settings=settings),
+        )
     assert excinfo.value.status_code == 401
 
 
@@ -432,7 +438,7 @@ def test_connection_string_redaction() -> None:
 
 
 @pytest.fixture(autouse=True)
-async def _dispose_db_engine_per_test():
+async def _dispose_db_engine_per_test() -> AsyncGenerator[None, None]:
     """Each test runs on its own event loop; a pooled asyncpg engine from an earlier test is bound to a
     closed loop and makes later DB-backed calls fail (surfacing as 503). Dispose it after every test."""
     yield
@@ -448,7 +454,7 @@ async def _dispose_db_engine_per_test():
 
 @pytest.fixture
 def prod_app(keys: tuple[rsa.RSAPrivateKey, rsa.RSAPublicKey]) -> FastAPI:
-    return build_app(Settings(_env_file=None, **prod_kwargs()), keys[1])
+    return build_app(Settings(_env_file=None, **prod_kwargs()), keys[1])  # type: ignore[no-any-return]
 
 
 @pytest.mark.asyncio
@@ -690,7 +696,7 @@ def test_user_operation_allow_list_is_explicit_and_small() -> None:
 
 
 def daemon_token(private_key: rsa.RSAPrivateKey, **claims: Any) -> str:
-    return make_token(private_key, scp="", roles=[ROLE_FINOPS_DAEMON], **claims)
+    return make_token(private_key, scp="", roles=[ROLE_FINOPS_DAEMON], **claims)  # type: ignore[no-any-return]
 
 
 @pytest.mark.asyncio
@@ -843,8 +849,11 @@ async def test_dev_identity_has_no_roles_by_default(monkeypatch: pytest.MonkeyPa
     from types import SimpleNamespace
 
     user = await get_current_user(
-        SimpleNamespace(cookies={}), None, settings, EntraTokenValidator(settings=settings)
-    )  # type: ignore[arg-type]
+        SimpleNamespace(cookies={}),  # type: ignore[arg-type]
+        None,
+        settings,
+        EntraTokenValidator(settings=settings),
+    )
     assert user.roles == []
     assert user.is_development_identity
     assert not user.is_application_token

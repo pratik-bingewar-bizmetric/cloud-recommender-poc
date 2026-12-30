@@ -20,7 +20,7 @@ ACCOUNT = "435305479688"
 
 
 def _item(
-    rtype: str, rid: str, region: str, category: str, details: dict | None = None
+    rtype: str, rid: str, region: str, category: str, details: dict[str, str] | None = None
 ) -> AwsResourceItem:
     return AwsResourceItem(
         resource_id=rid,
@@ -34,7 +34,7 @@ def _item(
     )
 
 
-def _live_inventory() -> list:
+def _live_inventory() -> list[AwsResourceItem]:
     svc = AwsInventoryService()
     items = [
         *[
@@ -55,7 +55,7 @@ def _live_inventory() -> list:
             "networking",
         ),
     ]
-    return [svc._to_discovered_resource(i, ACCOUNT, "eu-north-1", True) for i in items]
+    return [svc._to_discovered_resource(i, ACCOUNT, "eu-north-1", True) for i in items]  # type: ignore[misc]
 
 
 def test_route_table_ids_are_unique_even_when_associations_repeat_the_id() -> None:
@@ -93,17 +93,17 @@ def test_ebs_volume_priced_only_with_a_known_size() -> None:
 
 def test_unpriced_resources_make_the_total_unavailable_not_zero() -> None:
     resources = _live_inventory()
-    total, subtotal, priced, unpriced = sum_costs(resources)
+    total, subtotal, priced, unpriced = sum_costs(resources)  # type: ignore[arg-type]
     assert total is None  # 2 unpriced buckets
     assert subtotal == Decimal("0.00") and priced == 5 and unpriced == 2
-    ev = build_cost_evidence(resources, ["AWS: no-charge resource types"])
+    ev = build_cost_evidence(resources, ["AWS: no-charge resource types"])  # type: ignore[arg-type]
     assert ev.estimated_total is None and ev.verification == "partially_supported"
     assert ev.unpriced_resource_count == 2 and any(
         "AWS::S3::Bucket" in t for t in ev.unpriced_resource_types
     )
     # fully priced inventory is an estimate, never "verified"
-    only_free = [r for r in resources if r.pricing_status == "verified"]
-    ev2 = build_cost_evidence(only_free, [])
+    only_free = [r for r in resources if r.pricing_status == "verified"]  # type: ignore[attr-defined]
+    ev2 = build_cost_evidence(only_free, [])  # type: ignore[arg-type]
     assert ev2.estimated_total == Decimal("0.00") and ev2.verification == "estimated"
 
 
@@ -120,8 +120,8 @@ def test_aws_pricing_never_references_another_providers_catalog() -> None:
 async def test_hierarchy_groups_reconcile_with_records_and_inventory() -> None:
     resources = _live_inventory()
     mon = CentralizedMonitoringService()
-    records = mon._generate_health_records(resources, CloudProvider.AWS, True)
-    groups = mon._build_group_summaries(resources, records, [], [])
+    records = mon._generate_health_records(resources, CloudProvider.AWS, True)  # type: ignore[arg-type]
+    groups = mon._build_group_summaries(resources, records, [], [])  # type: ignore[arg-type]
     # every record carries its group id and every group id exists in the summaries
     ids = {g.group_id for g in groups}
     assert all(r.group_id in ids for r in records)
@@ -142,7 +142,9 @@ async def test_hierarchy_groups_reconcile_with_records_and_inventory() -> None:
 async def test_live_aws_health_is_never_assumed_healthy() -> None:
     resources = _live_inventory()
     records = CentralizedMonitoringService()._generate_health_records(
-        resources, CloudProvider.AWS, True
+        resources,  # type: ignore[arg-type]
+        CloudProvider.AWS,
+        True,
     )
     assert all(r.health_state != "healthy" for r in records)
     assert {r.health_state for r in records} == {"not_applicable"}
@@ -170,6 +172,6 @@ async def test_duplicate_discovery_rows_are_visible_not_silently_merged() -> Non
     resources = _live_inventory()
     dup = resources + [resources[-1]]
     mon = CentralizedMonitoringService()
-    records = mon._generate_health_records(dup, CloudProvider.AWS, True)
-    groups = mon._build_group_summaries(dup, records, [], [])
+    records = mon._generate_health_records(dup, CloudProvider.AWS, True)  # type: ignore[arg-type]
+    groups = mon._build_group_summaries(dup, records, [], [])  # type: ignore[arg-type]
     assert sum(g.resource_count for g in groups) == len(records) == len(dup)

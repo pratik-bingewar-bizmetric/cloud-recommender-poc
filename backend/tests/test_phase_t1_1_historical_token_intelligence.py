@@ -13,6 +13,7 @@ from sqlalchemy.pool import NullPool
 
 from cloud_recommender.core.config import get_settings
 from cloud_recommender.db.models import AwsAiBillingSnapshotModel
+from cloud_recommender.db.session import set_tenant_context
 from cloud_recommender.schemas.ai_token_finops import AwsControlledInferenceAcceptancePlan
 from cloud_recommender.services.aws.token_finops_service import (
     MANTLE_METRIC_SPECS,
@@ -106,6 +107,7 @@ async def test_billing_only_intelligence_and_tenant_isolation(
         is_estimated=False,
         cost_category="token_compute",
     )
+    await set_tenant_context(db_session, "tenant-a")
     db_session.add(row)
     await db_session.commit()
 
@@ -140,6 +142,7 @@ async def test_billing_only_intelligence_and_tenant_isolation(
         )
         assert res_b is None
     finally:
+        await set_tenant_context(db_session, "tenant-a")
         await db_session.execute(
             delete(AwsAiBillingSnapshotModel).where(
                 AwsAiBillingSnapshotModel.connection_id == conn_a

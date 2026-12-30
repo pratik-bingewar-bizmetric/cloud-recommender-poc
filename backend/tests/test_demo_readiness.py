@@ -41,7 +41,7 @@ def _fast(monkeypatch: pytest.MonkeyPatch) -> None:
     async def no_sleep(_s: float) -> None:
         return None
 
-    monkeypatch.setattr(az_module.asyncio, "sleep", no_sleep)
+    monkeypatch.setattr(az_module.asyncio, "sleep", no_sleep)  # type: ignore[attr-defined]
     clear_probe_cache()
 
 
@@ -64,7 +64,7 @@ async def test_arm_pagination_follows_every_next_link_until_the_source_ends(
     def handler(req: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json=pages[str(req.url).split("?")[0]])
 
-    monkeypatch.setattr(az_module.httpx, "AsyncClient", _client_factory(handler))
+    monkeypatch.setattr(az_module.httpx, "AsyncClient", _client_factory(handler))  # type: ignore[attr-defined]
     svc = _service()
     items = await svc._arm_get_all("https://m/a", "tok")
     assert [i["id"] for i in items] == [1, 2, 3]
@@ -80,7 +80,7 @@ async def test_arm_failure_is_reported_incomplete_with_the_exact_status_and_erro
             return httpx.Response(403, text="AuthorizationFailed: missing Reader")
         return httpx.Response(200, json={"value": [{"id": 1}], "nextLink": "https://m/page2"})
 
-    monkeypatch.setattr(az_module.httpx, "AsyncClient", _client_factory(handler))
+    monkeypatch.setattr(az_module.httpx, "AsyncClient", _client_factory(handler))  # type: ignore[attr-defined]
     svc = _service()
     items = await svc._arm_get_all("https://m/a", "tok")
     entry = svc.pagination_log[-1]
@@ -101,7 +101,7 @@ async def test_arm_transient_errors_are_retried_with_a_bound(
             return httpx.Response(503, text="busy")
         return httpx.Response(200, json={"value": [{"id": 1}]})
 
-    monkeypatch.setattr(az_module.httpx, "AsyncClient", _client_factory(handler))
+    monkeypatch.setattr(az_module.httpx, "AsyncClient", _client_factory(handler))  # type: ignore[attr-defined]
     svc = _service()
     assert len(await svc._arm_get_all("https://m/a", "tok")) == 1
     assert calls["n"] == 3 and svc.pagination_log[-1]["complete"] is True
@@ -116,7 +116,7 @@ async def test_arm_persistent_throttling_stops_after_bounded_retries_and_is_inco
         calls["n"] += 1
         return httpx.Response(429, text="slow down", headers={"Retry-After": "1"})
 
-    monkeypatch.setattr(az_module.httpx, "AsyncClient", _client_factory(handler))
+    monkeypatch.setattr(az_module.httpx, "AsyncClient", _client_factory(handler))  # type: ignore[attr-defined]
     svc = _service()
     assert await svc._arm_get_all("https://m/a", "tok") == []
     assert calls["n"] == svc._ARM_MAX_RETRIES + 1
@@ -130,7 +130,7 @@ async def test_arm_repeating_next_link_cannot_loop_forever(
     def handler(_req: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json={"value": [{"id": 1}], "nextLink": "https://m/a"})
 
-    monkeypatch.setattr(az_module.httpx, "AsyncClient", _client_factory(handler))
+    monkeypatch.setattr(az_module.httpx, "AsyncClient", _client_factory(handler))  # type: ignore[attr-defined]
     svc = _service()
     items = await svc._arm_get_all("https://m/a", "tok")
     assert len(items) == 1
@@ -144,7 +144,7 @@ async def test_arm_network_failure_is_incomplete_not_empty_success(
     def handler(_req: httpx.Request) -> httpx.Response:
         raise httpx.ConnectError("boom")
 
-    monkeypatch.setattr(az_module.httpx, "AsyncClient", _client_factory(handler))
+    monkeypatch.setattr(az_module.httpx, "AsyncClient", _client_factory(handler))  # type: ignore[attr-defined]
     svc = _service()
     assert await svc._arm_get_all("https://m/a", "tok") == []
     assert svc.pagination_log[-1]["complete"] is False
@@ -166,7 +166,7 @@ class _FakeAzure:
         return "tok", "azure_cli_session"
 
     async def list_subscriptions(self, token: str | None = None) -> list[Any]:  # noqa: ARG002
-        from cloud_recommender.schemas.inventory import CloudProvider, CloudScopeSummary
+        from cloud_recommender.schemas.inventory import CloudProvider, CloudScopeSummary  # type: ignore[attr-defined]
 
         return [
             CloudScopeSummary(
@@ -293,7 +293,7 @@ async def test_probe_reports_each_capability_with_exact_status(
             ),
         }
     )
-    monkeypatch.setattr(probe_module.httpx, "AsyncClient", _client_factory(handler))
+    monkeypatch.setattr(probe_module.httpx, "AsyncClient", _client_factory(handler))  # type: ignore[attr-defined]
     service = _TokenService("tok", [{"id": "/subscriptions/s1/resourceGroups/r/x", "type": "T/x"}])
     out = await probe_azure_monitoring(Settings(), service)  # type: ignore[arg-type]
     by_name = {p["name"]: p for p in out["probes"]}
@@ -320,7 +320,7 @@ async def test_probe_with_no_resources_reports_no_data_not_available(
             "/subscriptions?": (200, {"value": [{"subscriptionId": "s1", "state": "Enabled"}]}),
         }
     )
-    monkeypatch.setattr(probe_module.httpx, "AsyncClient", _client_factory(handler))
+    monkeypatch.setattr(probe_module.httpx, "AsyncClient", _client_factory(handler))  # type: ignore[attr-defined]
     out = await probe_azure_monitoring(Settings(), _TokenService("tok", []))  # type: ignore[arg-type]
     by_name = {p["name"]: p for p in out["probes"]}
     assert by_name["activity_log"]["status"] == "NO_DATA"
@@ -455,7 +455,9 @@ async def test_azure_live_ingestion_reports_only_identifiers_never_invented_cost
         azure_service=azure, settings=Settings(allow_demo_fixtures=False)
     )
     (res,) = await ingestor.ingest_scope(_scope([RID]))
-    assert res.inventory_extracted is True and res.inventory_payload["name"] == "vm1"
+    assert res.inventory_extracted is True
+    assert res.inventory_payload is not None
+    assert res.inventory_payload["name"] == "vm1"
     assert res.cost_extracted is False and res.metrics_extracted is False
     assert res.cost_records == [] and res.metric_records == []
 
@@ -471,6 +473,7 @@ async def test_azure_demo_fixture_is_opt_in_and_labelled() -> None:
         azure_service=azure, settings=Settings(allow_demo_fixtures=True)
     )
     (res,) = await ingestor.ingest_scope(_scope([RID]))
+    assert res.inventory_payload is not None
     assert res.inventory_payload["data_source"] == "demo_fixture"
 
 

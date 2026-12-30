@@ -28,7 +28,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from fastapi import FastAPI, HTTPException, Request
 from httpx import ASGITransport, AsyncClient
-from security_fixtures import (
+from security_fixtures import (  # type: ignore[import-not-found]
     APPROVED_CLIENT_ID,
     AUDIENCE,
     TENANT_ID,
@@ -36,7 +36,7 @@ from security_fixtures import (
     make_token,
     new_rsa_key,
 )
-from test_persistent_connections import FakeCloud, make_app, payload
+from test_persistent_connections import FakeCloud, make_app, payload  # type: ignore[import-not-found]
 
 from cloud_recommender.api.connection_deps import get_connection_repository
 from cloud_recommender.api.routes import microsoft_auth as ms_routes
@@ -57,7 +57,7 @@ SHARED_OID = "11111111-2222-3333-4444-555555555555"
 CID = "11111111-1111-1111-1111-111111111111"
 
 # Representative sensitive operations per area (method, path, json body or None).
-ADMIN_OPERATIONS = [
+ADMIN_OPERATIONS: list[tuple[str, str, dict[str, object] | None]] = [
     ("PUT", "/api/v1/refresh/settings", {"auto_refresh_enabled": False}),
     ("POST", "/api/v1/refresh/settings/reset", None),
     ("POST", "/api/v1/refresh/pause", None),
@@ -70,12 +70,12 @@ ADMIN_OPERATIONS = [
     ("POST", f"/api/v1/connections/{CID}/disable", None),
     ("POST", "/api/v1/connections/migrate-demo-ownership", None),
 ]
-CREDENTIAL_ADMIN_OPERATIONS = [
+CREDENTIAL_ADMIN_OPERATIONS: list[tuple[str, str, dict[str, object] | None]] = [
     ("PUT", f"/api/v1/databricks/connections/{CID}/credentials", {}),
     ("POST", "/api/v1/databricks/connections", {}),
     ("POST", "/api/v1/connections/aws/external-id", {}),
 ]
-SENSITIVE_READS = [
+SENSITIVE_READS: list[tuple[str, str, dict[str, object] | None]] = [
     ("GET", "/api/v1/connections", None),
     ("GET", f"/api/v1/connections/{CID}", None),
     ("GET", "/api/v1/refresh/settings", None),
@@ -84,7 +84,7 @@ SENSITIVE_READS = [
     ("GET", "/api/v1/finops/billing/summary", None),
     ("GET", "/api/v1/auth/session", None),
 ]
-CREDENTIAL_USER_OPERATIONS = [
+CREDENTIAL_USER_OPERATIONS: list[tuple[str, str, dict[str, object] | None]] = [
     ("POST", "/api/v1/connections", {}),
     ("PATCH", f"/api/v1/connections/{CID}", {}),
     ("DELETE", f"/api/v1/connections/{CID}", None),
@@ -101,20 +101,21 @@ CREDENTIAL_USER_OPERATIONS = [
 ]
 # Phase 05.8-H.2 (approved D3): manual refresh is open to every member for persisted data;
 # provider_ingestion is role-checked in the handler (test_phase_05_8h2_authorization.py).
-MEMBER_OPERATIONS = [
+MEMBER_OPERATIONS: list[tuple[str, str, dict[str, object] | None]] = [
     ("POST", "/api/v1/refresh/trigger", {}),
 ]
-ALL_SENSITIVE = (
-    ADMIN_OPERATIONS
-    + CREDENTIAL_ADMIN_OPERATIONS
-    + SENSITIVE_READS
-    + (CREDENTIAL_USER_OPERATIONS + MEMBER_OPERATIONS)
-)
+ALL_SENSITIVE: list[tuple[str, str, dict[str, object] | None]] = [
+    *ADMIN_OPERATIONS,
+    *CREDENTIAL_ADMIN_OPERATIONS,
+    *SENSITIVE_READS,
+    *CREDENTIAL_USER_OPERATIONS,
+    *MEMBER_OPERATIONS,
+]
 
 
 def entra_settings() -> Settings:
     return Settings(
-        _env_file=None,  # type: ignore[call-arg]
+        _env_file=None,
         app_env="testing",
         catalog_offline_mode=True,
         entra_auth_enabled=True,
@@ -163,7 +164,7 @@ def _isolate_persistence(app: FastAPI) -> None:
 def app(keys: Any) -> FastAPI:
     application = build_app(entra_settings(), keys[1])
     _isolate_persistence(application)
-    return application
+    return application  # type: ignore[no-any-return]
 
 
 async def send(
@@ -483,7 +484,9 @@ async def test_oauth_login_sets_an_httponly_binding_cookie(app: FastAPI, keys: A
         configured=True, authorization_url="https://login.example/x", state="state-123"
     )
     with patch.object(
-        ms_routes.MicrosoftSsoService, "initiate_login", new=AsyncMock(return_value=init)
+        ms_routes.MicrosoftSsoService,  # type: ignore[attr-defined]
+        "initiate_login",
+        new=AsyncMock(return_value=init),
     ):
         response = await send(
             app, "POST", "/api/v1/auth/microsoft/login", bearer(make_token(keys[0])), {}
@@ -500,7 +503,7 @@ async def test_oauth_login_sets_an_httponly_binding_cookie(app: FastAPI, keys: A
 @pytest.mark.asyncio
 async def test_oauth_callback_rejects_a_state_from_another_browser(app: FastAPI) -> None:
     handle = AsyncMock(return_value=("/?ms_status=connected", None))
-    with patch.object(ms_routes.MicrosoftSsoService, "handle_callback", new=handle):
+    with patch.object(ms_routes.MicrosoftSsoService, "handle_callback", new=handle):  # type: ignore[attr-defined]
         no_cookie = await send(
             app, "GET", "/api/v1/auth/microsoft/callback?code=c&state=attacker-state", None
         )

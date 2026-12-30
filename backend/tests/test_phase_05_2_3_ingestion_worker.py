@@ -686,7 +686,7 @@ async def test_worker_daemon_concurrency_fencing_login_coalesce_and_retention(
     daemon = FinopsWorkerDaemon(
         session_factory=sf,
         queue_service=q,
-        job_handler=slow_handler,  # type: ignore[arg-type]
+        job_handler=slow_handler,
         config=WorkerDaemonConfig(
             worker_id="worker-test-1",
             max_concurrent_per_tenant=1,

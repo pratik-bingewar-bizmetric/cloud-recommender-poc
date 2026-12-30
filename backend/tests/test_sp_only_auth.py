@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+from collections.abc import Generator
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest.mock import AsyncMock, patch
@@ -35,7 +36,7 @@ def make_data_source(api: str = "GET /subscriptions/{id}") -> DataSource:
     )
 
 
-def get_error_detail(response) -> dict[str, Any]:
+def get_error_detail(response: Any) -> dict[str, Any]:
     body = response.json()
     if "error" in body and isinstance(body["error"], dict) and "message" in body["error"]:
         msg = body["error"]["message"]
@@ -43,7 +44,7 @@ def get_error_detail(response) -> dict[str, Any]:
             return msg
     if "detail" in body and isinstance(body["detail"], dict):
         return body["detail"]
-    return body
+    return body  # type: ignore[no-any-return]
 
 
 ORGANIZATION = "contoso-finops"
@@ -57,7 +58,7 @@ def reset_stores() -> None:
 
 
 @pytest.fixture(autouse=True)
-def provisioned_machine_identity(monkeypatch: pytest.MonkeyPatch):
+def provisioned_machine_identity(monkeypatch: pytest.MonkeyPatch) -> Generator[None, None, None]:
     """Phase 05.8-H.2 (D1): /auth/connect only accepts explicitly provisioned identities.
 
     FinOpsAdmin is requested on purpose: machine identities may never hold it, so it is dropped.
@@ -85,16 +86,16 @@ def provisioned_machine_identity(monkeypatch: pytest.MonkeyPatch):
 
 
 @pytest.fixture
-def mock_app():
+def mock_app() -> Any:
     return create_app()
 
 
 @pytest.fixture
-def client(mock_app):
+def client(mock_app: Any) -> TestClient:
     return TestClient(mock_app)
 
 
-def test_app_session_store_token_hashing_and_lifecycle():
+def test_app_session_store_token_hashing_and_lifecycle() -> None:
     """Verify session token is stored only as SHA-256 hash, and lifecycle works."""
     store = AppSessionStore(default_ttl_seconds=3600)
     raw_token, session = store.create_session(
@@ -124,15 +125,15 @@ def test_app_session_store_token_hashing_and_lifecycle():
     # Revoke session
     assert store.revoke_session(session.session_id) is True
     assert store.get_session_by_token(raw_token) is None
-    assert store.get_session_by_hash(token_hash).revoked_at is not None
+    assert store.get_session_by_hash(token_hash).revoked_at is not None  # type: ignore[union-attr]
 
 
-def test_app_session_store_expiration():
+def test_app_session_store_expiration() -> None:
     """Verify expired sessions are rejected."""
     fixed_time = datetime(2026, 11, 17, 12, 0, 0, tzinfo=UTC)
     current_time = fixed_time
 
-    def clock():
+    def clock() -> datetime:
         return current_time
 
     store = AppSessionStore(default_ttl_seconds=60, clock=clock)
@@ -153,7 +154,7 @@ def test_app_session_store_expiration():
 
 
 @pytest.mark.asyncio
-async def test_auth_connect_success(client):
+async def test_auth_connect_success(client: Any) -> None:
     """Test successful POST /api/v1/auth/connect."""
     fake_token = AzureToken(value="mock-arm-access-token", expires_at=time.time() + 3600)
 
@@ -266,7 +267,7 @@ async def test_auth_connect_success(client):
 
 
 @pytest.mark.asyncio
-async def test_auth_connect_invalid_azure_credentials(client):
+async def test_auth_connect_invalid_azure_credentials(client: Any) -> None:
     """Test invalid client secret returns 400 with actionable error."""
     with patch(
         "cloud_recommender.api.routes.auth.acquire_service_principal_token",
@@ -293,7 +294,7 @@ async def test_auth_connect_invalid_azure_credentials(client):
 
 
 @pytest.mark.asyncio
-async def test_auth_connect_subscription_permission_denied(client):
+async def test_auth_connect_subscription_permission_denied(client: Any) -> None:
     """Test service principal lacking Reader access on subscription returns 403."""
     fake_token = AzureToken(value="mock-arm-access-token", expires_at=time.time() + 3600)
 
@@ -333,7 +334,7 @@ async def test_auth_connect_subscription_permission_denied(client):
 
 
 @pytest.mark.asyncio
-async def test_auth_connect_subscription_disabled(client):
+async def test_auth_connect_subscription_disabled(client: Any) -> None:
     """Test subscription in Disabled state returns 400."""
     fake_token = AzureToken(value="mock-arm-access-token", expires_at=time.time() + 3600)
 
@@ -377,7 +378,7 @@ async def test_auth_connect_subscription_disabled(client):
         assert detail["error_code"] == "SUBSCRIPTION_DISABLED"
 
 
-def test_auth_invalid_bearer_token(client):
+def test_auth_invalid_bearer_token(client: Any) -> None:
     """Test invalid session token returns 401 INVALID_SESSION_TOKEN."""
     response = client.get(
         "/api/v1/auth/session",
@@ -388,7 +389,7 @@ def test_auth_invalid_bearer_token(client):
     assert detail["error_code"] == "INVALID_SESSION_TOKEN"
 
 
-def test_multi_tenant_owner_isolation(client):
+def test_multi_tenant_owner_isolation(client: Any) -> None:
     """Test that Session A cannot access or see Session B's live connections."""
     store = get_app_session_store()
     raw_token_a, session_a = store.create_session(

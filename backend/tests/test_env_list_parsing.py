@@ -45,7 +45,7 @@ def test_dev_auth_roles_parse_from_the_process_environment(
     monkeypatch: pytest.MonkeyPatch, raw: str, expected: list[str]
 ) -> None:
     monkeypatch.setenv("DEV_AUTH_ROLES", raw)
-    assert Settings(_env_file=None, app_env="development").dev_auth_roles == expected  # type: ignore[call-arg]
+    assert Settings(_env_file=None, app_env="development").dev_auth_roles == expected
 
 
 @pytest.mark.parametrize(("raw", "expected"), CASES)
@@ -64,13 +64,13 @@ def test_dev_auth_roles_parse_through_reload_settings(
 
 
 def test_default_is_no_roles_and_dev_auth_off() -> None:
-    settings = Settings(_env_file=None, app_env="development", dev_auth_enabled=False)  # type: ignore[call-arg]
+    settings = Settings(_env_file=None, app_env="development", dev_auth_enabled=False)
     assert settings.dev_auth_roles == []
     assert settings.dev_auth_enabled is False
 
 
 def test_roles_given_as_a_list_argument_are_preserved() -> None:
-    settings = Settings(  # type: ignore[call-arg]
+    settings = Settings(
         _env_file=None, app_env="development", dev_auth_enabled=True, dev_auth_roles=["FinOpsAdmin"]
     )
     assert settings.dev_auth_roles == ["FinOpsAdmin"]
@@ -93,14 +93,12 @@ def test_other_list_settings_parse_the_same_way_through_reload_settings(
 @pytest.mark.parametrize("env", ["production", "staging"])
 def test_dev_auth_remains_restricted_to_local_development(env: str) -> None:
     with pytest.raises(InsecureConfigurationError, match="DEV_AUTH_ENABLED"):
-        Settings(  # type: ignore[call-arg]
-            _env_file=None, app_env=env, dev_auth_enabled=True, dev_auth_roles=["FinOpsAdmin"]
-        )
+        Settings(_env_file=None, app_env=env, dev_auth_enabled=True, dev_auth_roles=["FinOpsAdmin"])  # type: ignore[arg-type]
 
 
 def test_roles_without_the_flag_grant_nothing_in_production() -> None:
     """Setting DEV_AUTH_ROLES alone never enables a dev identity (the flag stays off)."""
-    settings = Settings(  # type: ignore[call-arg]
+    settings = Settings(
         _env_file=None,
         app_env="development",
         dev_auth_enabled=False,

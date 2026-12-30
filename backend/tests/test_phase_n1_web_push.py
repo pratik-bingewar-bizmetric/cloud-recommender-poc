@@ -8,7 +8,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 from pydantic import SecretStr
-from pywebpush import WebPushException
+from pywebpush import WebPushException  # type: ignore[import-untyped]
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool

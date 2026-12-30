@@ -5,6 +5,7 @@ Owner Resolution, Email Outbox, Approval, Revalidation & Tenant Isolation Tests.
 from __future__ import annotations
 
 import uuid
+from collections.abc import AsyncGenerator
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -208,7 +209,7 @@ async def test_end_to_end_access_request_lifecycle_approval_revalidation_and_iso
     app = create_app(settings)
     app.dependency_overrides[get_current_user] = lambda: active_user["current"]
 
-    async def _override_db():
+    async def _override_db() -> AsyncGenerator[AsyncSession, None]:
         yield db_session
 
     app.dependency_overrides[get_db_session] = _override_db

@@ -12,6 +12,7 @@
 
 from datetime import UTC, datetime
 from decimal import Decimal
+from typing import Any
 from unittest.mock import patch
 
 import httpx
@@ -34,7 +35,7 @@ from cloud_recommender.services.aws.sync_approval_service import (
 
 
 @pytest.fixture
-def mock_creds():
+def mock_creds() -> AwsCredentials:
     return AwsCredentials(
         account_id="435305479688",
         access_key_id="ASIATESTEXAMPLEDUMMY",
@@ -50,7 +51,7 @@ def mock_creds():
 # =============================================================================
 
 
-def test_action_allowlist_approved_operations():
+def test_action_allowlist_approved_operations() -> None:
     """Verify approved read-only operations pass validation."""
     # STS
     act = validate_outbound_aws_request(
@@ -180,7 +181,9 @@ def test_action_allowlist_approved_operations():
         ),
     ],
 )
-def test_action_allowlist_rejects_mutations(method, url, body, headers, service, expected_action):
+def test_action_allowlist_rejects_mutations(
+    method: Any, url: Any, body: Any, headers: Any, service: Any, expected_action: Any
+) -> None:
     """Verify that all mutating operations are rejected with PermissionError before signing."""
     with pytest.raises(PermissionError) as exc_info:
         validate_outbound_aws_request(
@@ -197,7 +200,7 @@ def test_action_allowlist_rejects_mutations(method, url, body, headers, service,
     )
 
 
-def test_endpoint_security_validations():
+def test_endpoint_security_validations() -> None:
     """Verify rejection of insecure protocols, arbitrary ports, userinfo, and untrusted domains."""
     # 1. Insecure HTTP protocol
     with pytest.raises(ValueError, match="strictly use HTTPS"):
@@ -250,7 +253,7 @@ def test_endpoint_security_validations():
         )
 
 
-def test_sigv4_enforces_operation_allowlist(mock_creds):
+def test_sigv4_enforces_operation_allowlist(mock_creds: Any) -> None:
     """Verify that sign_aws_request calls the centralized allowlist and aborts on mutation."""
     # Attempting to sign a TerminateInstances request must raise PermissionError
     with pytest.raises(PermissionError):
@@ -270,7 +273,7 @@ def test_sigv4_enforces_operation_allowlist(mock_creds):
 # =============================================================================
 
 
-def test_approval_token_immutable_plan_hash():
+def test_approval_token_immutable_plan_hash() -> None:
     """Verify that token binds to canonical plan hash and detects parameter tampering."""
     service = AwsSyncApprovalService()
     preview_req = AwsSyncPreviewRequest(
@@ -310,7 +313,7 @@ def test_approval_token_immutable_plan_hash():
         )
 
 
-def test_approval_token_tamper_detection():
+def test_approval_token_tamper_detection() -> None:
     """Verify that tampering with token parameters causes plan hash or signature rejection."""
     service = AwsSyncApprovalService()
     preview = service.generate_preview(
@@ -345,7 +348,7 @@ def test_approval_token_tamper_detection():
 
 
 @pytest.mark.asyncio
-async def test_budget_guard_atomic_cost_reservations():
+async def test_budget_guard_atomic_cost_reservations() -> None:
     """Verify transport-level budget guard enforces request caps and dollar caps atomically."""
     guard = AwsBudgetGuard(max_requests=3, approved_budget_usd=Decimal("0.025"))
 
@@ -378,7 +381,7 @@ async def test_budget_guard_atomic_cost_reservations():
 # =============================================================================
 
 
-def test_financial_precision_aggregation_regression():
+def test_financial_precision_aggregation_regression() -> None:
     """Verify that 1,000 billing records at USD 0.004 aggregate to exact USD 4.00 without early rounding."""
     raw_amounts = ["0.004"] * 1000
 
@@ -398,7 +401,7 @@ def test_financial_precision_aggregation_regression():
     assert final_rounded_sum == 4.00
 
 
-def test_mixed_currency_rejection(mock_creds):
+def test_mixed_currency_rejection(mock_creds: Any) -> None:
     """Verify that billing records with inconsistent currencies are rejected."""
     service = AwsCostExplorerService()
 
@@ -415,7 +418,7 @@ def test_mixed_currency_rejection(mock_creds):
         ]
     }
 
-    async def _test():
+    async def _test() -> None:
         async with httpx.AsyncClient() as client:
             with patch.object(service, "get_cost_and_usage", return_value=mock_resp):
                 summary = await service.get_cost_summary(client=client, creds=mock_creds)
@@ -434,18 +437,18 @@ def test_mixed_currency_rejection(mock_creds):
 
 
 @pytest.mark.asyncio
-async def test_non_overlapping_forecast_intervals(mock_creds):
+async def test_non_overlapping_forecast_intervals(mock_creds: Any) -> None:
     """Verify that actual MTD period and forecast period have zero overlapping day and zero gap."""
     service = AwsCostExplorerService()
 
     # Capture start/end arguments passed to get_cost_and_usage and get_cost_forecast
     calls: list[dict[str, str]] = []
 
-    async def mock_get_cost_and_usage(**kwargs):
+    async def mock_get_cost_and_usage(**kwargs: Any) -> Any:
         calls.append({"type": "usage", "start": kwargs["start_date"], "end": kwargs["end_date"]})
         return {"ResultsByTime": []}
 
-    async def mock_get_cost_forecast(**kwargs):
+    async def mock_get_cost_forecast(**kwargs: Any) -> None:
         calls.append({"type": "forecast", "start": kwargs["start_date"], "end": kwargs["end_date"]})
         return None
 
@@ -475,7 +478,7 @@ async def test_non_overlapping_forecast_intervals(mock_creds):
 
 
 @pytest.mark.asyncio
-async def test_pagination_safety_cap_and_repeated_token(mock_creds):
+async def test_pagination_safety_cap_and_repeated_token(mock_creds: Any) -> None:
     """Verify safe stop on max_pages with partial data status and repeated token loop break."""
     service = AwsCostExplorerService()
 
@@ -511,7 +514,7 @@ async def test_pagination_safety_cap_and_repeated_token(mock_creds):
 # =============================================================================
 
 
-def test_canonical_14_attribute_sku_cache_key():
+def test_canonical_14_attribute_sku_cache_key() -> None:
     """Verify canonical SKU key incorporates instance type, OS, tenancy, storage, etc."""
     svc = AwsPricingService()
     key1 = svc._build_canonical_cache_key(

@@ -305,6 +305,7 @@ def test_cli_executables_absent_subprocess_isolation(tmp_path: Path) -> None:
     assert "CLI_ISOLATED_OK" in proc.stdout
 
 
+@pytest.mark.live("RUN_LIVE_DB_TESTS")
 @pytest.mark.asyncio
 async def test_migration_0029_rls_worker_guard_and_financial_baseline_preserved() -> None:
     """Verify Migration 0029 RLS tables, disabled worker guard, and 80,475 billing baseline."""

@@ -233,7 +233,7 @@ def test_approve_and_run_warehouse_stopped_zero_mutation_guardrail(
         host="https://adb-642006393507276.16.azuredatabricks.net",
         warehouse_id=WH,
         auth_type="mock",
-        workspace_client=fake_client,
+        workspace_client=fake_client,  # type: ignore[arg-type]
     )
     svc = BillingIngestionService(sql_service=sql_svc)
     app = _create_test_app(svc, handle, current_user_override=_mock_admin_user())
@@ -283,7 +283,7 @@ def test_approve_and_run_running_warehouse_executes_and_persists_to_db(
         host="https://adb-642006393507276.16.azuredatabricks.net",
         warehouse_id=WH,
         auth_type="mock",
-        workspace_client=fake_client,
+        workspace_client=fake_client,  # type: ignore[arg-type]
     )
     svc = BillingIngestionService(sql_service=sql_svc)
     load_baseline_prices(svc)

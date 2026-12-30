@@ -304,7 +304,7 @@ async def test_token_economics_distinguishes_empty_datapoints_from_measured_zero
             pass
 
         async def get(self, *_args: Any, **_kwargs: Any) -> Any:
-            if _is_definitions(_args, _kwargs) and "MockZeroResp" != "Mock403Resp":
+            if _is_definitions(_args, _kwargs):
                 return _DefinitionsResp()
             return MockZeroResp()
 
@@ -594,7 +594,7 @@ async def test_token_economics_handles_partial_metrics_safely(
             pass
 
         async def get(self, *_args: Any, **_kwargs: Any) -> Any:
-            if _is_definitions(_args, _kwargs) and "MockPartialResp" != "Mock403Resp":
+            if _is_definitions(_args, _kwargs):
                 return _DefinitionsResp()
             return MockPartialResp()
 
@@ -1029,7 +1029,13 @@ async def test_token_economics_azure_benchmark_mathematical_reconciliation() -> 
     res = await mon_svc.get_token_economics(req)
 
     assert res.data_status == "simulation_benchmark"
+    assert res.total_tokens is not None
     assert res.total_tokens > 0
+    assert res.prompt_tokens is not None
+    assert res.completion_tokens is not None
+    assert res.prompt_cost_usd is not None
+    assert res.completion_cost_usd is not None
+    assert res.estimated_cost_usd is not None
     # Invariant 1: Total = Prompt + Completion
     assert res.total_tokens == res.prompt_tokens + res.completion_tokens
 
@@ -1049,13 +1055,19 @@ async def test_token_economics_azure_benchmark_mathematical_reconciliation() -> 
     assert res.prompt_cost_usd + res.completion_cost_usd == res.estimated_cost_usd
 
     # Invariant 6: Sum(Model Costs) == Total Cost
-    assert sum(m.total_cost_usd for m in res.model_breakdowns) == res.estimated_cost_usd
+    model_costs = [m.total_cost_usd for m in res.model_breakdowns]
+    assert all(c is not None for c in model_costs)
+    assert sum(c for c in model_costs if c is not None) == res.estimated_cost_usd
 
     # Invariant 7: Sum(Workload Costs) == Total Cost
-    assert sum(w.total_cost_usd for w in res.workload_breakdowns) == res.estimated_cost_usd
+    workload_costs = [w.total_cost_usd for w in res.workload_breakdowns]
+    assert all(c is not None for c in workload_costs)
+    assert sum(c for c in workload_costs if c is not None) == res.estimated_cost_usd
 
     # Invariant 8: Sum(Service Costs) == Total Cost
-    assert sum(s.total_cost_usd for s in res.service_breakdowns) == res.estimated_cost_usd
+    service_costs = [s.total_cost_usd for s in res.service_breakdowns]
+    assert all(c is not None for c in service_costs)
+    assert sum(c for c in service_costs if c is not None) == res.estimated_cost_usd
 
     # Canonical schema fields validation
     assert len(res.usage_records) > 0
@@ -1097,7 +1109,13 @@ async def test_token_economics_gcp_benchmark_mathematical_reconciliation() -> No
     res = await mon_svc.get_token_economics(req)
 
     assert res.data_status == "simulation_benchmark"
+    assert res.total_tokens is not None
     assert res.total_tokens > 0
+    assert res.prompt_tokens is not None
+    assert res.completion_tokens is not None
+    assert res.prompt_cost_usd is not None
+    assert res.completion_cost_usd is not None
+    assert res.estimated_cost_usd is not None
 
     # Invariant 1: Total = Prompt + Completion
     assert res.total_tokens == res.prompt_tokens + res.completion_tokens
@@ -1118,10 +1136,14 @@ async def test_token_economics_gcp_benchmark_mathematical_reconciliation() -> No
     assert res.prompt_cost_usd + res.completion_cost_usd == res.estimated_cost_usd
 
     # Invariant 6: Sum(Model Costs) == Total Cost
-    assert sum(m.total_cost_usd for m in res.model_breakdowns) == res.estimated_cost_usd
+    model_costs = [m.total_cost_usd for m in res.model_breakdowns]
+    assert all(c is not None for c in model_costs)
+    assert sum(c for c in model_costs if c is not None) == res.estimated_cost_usd
 
     # Invariant 7: Sum(Workload Costs) == Total Cost
-    assert sum(w.total_cost_usd for w in res.workload_breakdowns) == res.estimated_cost_usd
+    workload_costs = [w.total_cost_usd for w in res.workload_breakdowns]
+    assert all(c is not None for c in workload_costs)
+    assert sum(c for c in workload_costs if c is not None) == res.estimated_cost_usd
 
     # Canonical schema fields validation
     assert len(res.usage_records) > 0
@@ -1184,6 +1206,7 @@ async def test_hourly_trend_points_structure_and_chronology() -> None:
         assert pt.prompt_tokens >= 0
         assert pt.completion_tokens >= 0
         assert pt.total_tokens == pt.prompt_tokens + pt.completion_tokens
+        assert pt.estimated_cost_usd is not None
         assert pt.estimated_cost_usd >= Decimal("0.0")
 
     # Invariant: Sum of trend point totals matches benchmark total
@@ -1220,9 +1243,9 @@ async def test_azure_datapoint_parsing_handles_malformed_timestamps_gracefully()
     # Simulate parsing exactly as implemented in monitoring_service.py
     hourly_buckets: dict[str, dict[str, int]] = {}
     for metric_entry in raw_metric_data.get("value", []):
-        metric_name = metric_entry.get("name", {}).get("value", "")
+        metric_name = metric_entry.get("name", {}).get("value", "")  # type: ignore[attr-defined]
         for ts_entry in metric_entry.get("timeseries", []):
-            for dp in ts_entry.get("data", []):
+            for dp in ts_entry.get("data", []):  # type: ignore[attr-defined]
                 raw_ts = dp.get("timeStamp", "")
                 if not raw_ts:
                     continue

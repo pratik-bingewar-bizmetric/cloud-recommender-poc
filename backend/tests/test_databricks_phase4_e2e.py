@@ -9,6 +9,7 @@ Covers:
 6. Secret scrubbing and credential protection (zero exposure).
 """
 
+from collections.abc import Generator
 from decimal import Decimal
 from unittest.mock import MagicMock, patch
 
@@ -43,7 +44,7 @@ PHASE4_ORG = "phase4-org"
 
 
 @pytest.fixture(autouse=True)
-def reset_session_store(monkeypatch: pytest.MonkeyPatch):
+def reset_session_store(monkeypatch: pytest.MonkeyPatch) -> Generator[None, None, None]:
     """Phase 05.8-H.2: SP sessions carry a provisioned organization, and deployment Databricks
     workspaces are visible only to the organization they are explicitly bound to."""
     import json
@@ -332,6 +333,7 @@ async def test_databricks_test_connection_endpoint(auth_headers: dict[str, str])
             assert data["status"] == "connected"
 
 
+@pytest.mark.live("RUN_LIVE_DATABRICKS_TESTS")
 @pytest.mark.asyncio
 async def test_databricks_system_tables_zero_sql_endpoint(auth_headers: dict[str, str]) -> None:
     """Verify GET /connections/{id}/system-tables endpoint returns metadata without executing SQL."""

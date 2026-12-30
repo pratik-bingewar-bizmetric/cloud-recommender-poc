@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from typing import Any
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -70,7 +71,7 @@ async def test_aws_access_keys_discovers_account_id_via_sts(
 ) -> None:
     svc = AwsConnectivityService()
 
-    async def fake_check_sts(_client, creds: AwsCredentials, _region: str):
+    async def fake_check_sts(_client: Any, creds: AwsCredentials, _region: str) -> Any:
         from cloud_recommender.schemas.aws import (
             AwsAccountIdentity,
             AwsServiceConnectivityState,

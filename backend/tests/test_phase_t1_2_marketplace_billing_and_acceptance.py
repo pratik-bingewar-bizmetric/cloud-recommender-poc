@@ -13,6 +13,7 @@ from sqlalchemy.pool import NullPool
 
 from cloud_recommender.core.config import get_settings
 from cloud_recommender.db.models import AwsAiBillingSnapshotModel
+from cloud_recommender.db.session import set_tenant_context
 from cloud_recommender.schemas.ai_token_finops import AwsControlledInferenceAcceptancePlan
 from cloud_recommender.services.aws.operation_validator import (
     APPROVED_AWS_READ_ONLY_ACTIONS,
@@ -198,6 +199,7 @@ async def test_september_reference_reconciliation_and_unpriced_newer_models(
             cost_category="token_compute",
         ),
     ]
+    await set_tenant_context(db_session, "t1")
     for r in rows:
         db_session.add(r)
     await db_session.commit()
@@ -225,6 +227,7 @@ async def test_september_reference_reconciliation_and_unpriced_newer_models(
         assert summary.total_billed_tokens == 53935253
         assert "kept unpriced" in summary.pricing_coverage_status
     finally:
+        await set_tenant_context(db_session, "t1")
         await db_session.execute(
             delete(AwsAiBillingSnapshotModel).where(
                 AwsAiBillingSnapshotModel.connection_id == conn_id

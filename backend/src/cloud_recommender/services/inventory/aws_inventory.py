@@ -214,7 +214,7 @@ class AwsInventoryService:
             region=clean_region,
             sku_or_tier=item.details.get("instance_type") or item.details.get("tier"),
             parent_scope_id=account_id,
-            account_id=account_id,  # type: ignore[call-arg]
+            account_id=account_id,
             estimated_monthly_cost=monthly_cost,
             pricing_status=pricing_status,
             calculation_explanation=cost_explanation,
@@ -362,7 +362,7 @@ class AwsInventoryService:
                 region=region,
                 sku_or_tier="t3.large",
                 parent_scope_id=f"arn:aws:iam::{account_id}:root",
-                account_id=account_id,  # type: ignore[call-arg]
+                account_id=account_id,
                 estimated_monthly_cost=Decimal("60.74"),
                 origin="mock_fixture",
                 pricing_status="verified",
@@ -385,7 +385,7 @@ class AwsInventoryService:
                 region=region,
                 sku_or_tier="db.t3.medium",
                 parent_scope_id=f"arn:aws:iam::{account_id}:root",
-                account_id=account_id,  # type: ignore[call-arg]
+                account_id=account_id,
                 estimated_monthly_cost=Decimal("78.11"),
                 origin="mock_fixture",
                 pricing_status="verified",
@@ -408,7 +408,7 @@ class AwsInventoryService:
                 region=region,
                 sku_or_tier="Standard",
                 parent_scope_id=f"arn:aws:iam::{account_id}:root",
-                account_id=account_id,  # type: ignore[call-arg]
+                account_id=account_id,
                 estimated_monthly_cost=Decimal("12.50"),
                 origin="mock_fixture",
                 pricing_status="verified",
@@ -434,7 +434,7 @@ class AwsInventoryService:
                 region=region,
                 sku_or_tier="gp3",
                 parent_scope_id=f"arn:aws:iam::{account_id}:root",
-                account_id=account_id,  # type: ignore[call-arg]
+                account_id=account_id,
                 estimated_monthly_cost=Decimal("8.00"),
                 origin="mock_fixture",
                 pricing_status="verified",

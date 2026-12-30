@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import AsyncGenerator
 from unittest.mock import AsyncMock
 
 import pytest
@@ -29,7 +30,7 @@ from cloud_recommender.services.refresh_orchestrator import (
 
 
 @pytest.fixture(autouse=True)
-async def _cleanup_engine():
+async def _cleanup_engine() -> AsyncGenerator[None, None]:
     yield
     await close_db_engine()
 

@@ -134,7 +134,7 @@ def code(response: Any) -> str:
 
 
 def _settings(**kw: Any) -> Settings:
-    return Settings(_env_file=None, app_env="testing", **kw)  # type: ignore[call-arg]
+    return Settings(_env_file=None, app_env="testing", **kw)
 
 
 def test_machine_identity_provisioning_is_deny_by_default_and_never_admin() -> None:
@@ -695,7 +695,7 @@ def test_sql_client_never_passes_ambient_sp_credentials_to_aws_workspaces() -> N
 def test_d4_notification_endpoints_are_user_scoped_not_admin() -> None:
     """The reviewed classification and the runtime user-list agree that notification management is
     open to any authenticated user (class U), no longer FinOpsAdmin-only."""
-    from route_authorization_classification import ROUTE_CLASSIFICATION
+    from route_authorization_classification import ROUTE_CLASSIFICATION  # type: ignore[import-not-found]
 
     from cloud_recommender.core.auth import USER_NON_GET_ENDPOINTS
 
@@ -736,7 +736,9 @@ def test_d4_owner_and_tenant_are_token_derived_and_tenant_scoped() -> None:
     with pytest.raises(HTTPException) as exc:
         _tenant_of(tenantless)
     assert exc.value.status_code == 403
-    assert exc.value.detail["error_code"] == "TENANT_CONTEXT_REQUIRED"
+    detail = exc.value.detail
+    assert isinstance(detail, dict)
+    assert detail["error_code"] == "TENANT_CONTEXT_REQUIRED"
 
 
 @pytest.mark.asyncio
@@ -745,7 +747,7 @@ async def test_d4_notification_management_is_open_to_any_authenticated_user(env:
     longer rejected with 403 INSUFFICIENT_PERMISSIONS (the former admin-only behaviour)."""
     app = build()
     user = who(ORG_A)  # no roles
-    probes = [
+    probes: list[tuple[str, str, dict[str, object] | None]] = [
         ("POST", "/api/v1/notifications/read-all", None),
         ("PATCH", "/api/v1/notifications/evt-123/read", None),
         ("PATCH", "/api/v1/notifications/preferences", {}),

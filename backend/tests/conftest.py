@@ -1,7 +1,7 @@
 """Pytest global configuration, test fixtures, and mock clients."""
 
 import os
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Generator
 
 # Configure fail-closed cryptographic signing key for test environment
 os.environ.setdefault("FINOPS_SIGNING_SECRET", "finops-test-signing-secret-2026-min-32-chars-long")
@@ -59,7 +59,7 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
 
 
 @pytest.fixture(autouse=True)
-def _restore_shared_databricks_workspace_registry():
+def _restore_shared_databricks_workspace_registry() -> Generator[None, None, None]:
     """DatabricksWorkspaceService keeps a process-wide class-level registry that sync_from_db and
     connection updates mutate; restore it after every test so state never leaks between tests."""
     import copy

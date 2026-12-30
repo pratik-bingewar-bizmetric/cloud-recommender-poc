@@ -49,7 +49,7 @@ class _MemRepo(ConnectionRepository):
         self._items[conn.id] = conn
         return conn
 
-    async def delete(self, connection_id: str) -> bool:
+    async def delete(self, connection_id: str) -> bool:  # type: ignore[override]
         return self._items.pop(connection_id, None) is not None
 
 
@@ -183,7 +183,7 @@ async def test_d1_login_me_csrf_logout_and_protected_routes(
 async def test_d2_in_place_renewal_scope_mismatch_and_ownership_migration(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    repo = _MemRepo()
+    repo = _MemRepo()  # type: ignore[abstract]
     mgr = ConnectionManager(
         repo=repo,
         cipher_factory=lambda: CredentialCipher(KeyRing(active_kid="k1", keys={"k1": b"k" * 32})),

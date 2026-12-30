@@ -89,7 +89,7 @@ def _metric(name: str, value: int, ts: str = "2026-10-21T09:00:00Z") -> dict[str
 async def _run(
     monkeypatch: pytest.MonkeyPatch, pricing: Any, usage: dict[str, tuple[int, int, int]] = USAGE
 ) -> Any:
-    settings = Settings(_env_file=None, offline_pricing_mode=True)  # type: ignore[call-arg]
+    settings = Settings(_env_file=None, offline_pricing_mode=True)
     az = AzureInventoryService(settings=settings)
     svc = CentralizedMonitoringService(
         settings=settings,

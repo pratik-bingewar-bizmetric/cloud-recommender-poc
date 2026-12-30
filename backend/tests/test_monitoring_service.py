@@ -70,6 +70,7 @@ async def test_azure_monitoring_overview_mock_fixture() -> None:
     assert overview.kpis.degraded_count >= 0
     assert overview.kpis.telemetry_coverage_percentage == Decimal("100.0")
     assert overview.kpis.error_rate_percentage is None
+    assert overview.kpis.estimated_monthly_cost is not None
     assert overview.kpis.estimated_monthly_cost > Decimal("0.00")
     assert overview.cpu_utilization_series == []
     assert len(overview.health_records) > 0
@@ -94,6 +95,7 @@ async def test_gcp_monitoring_overview_mock_fixture() -> None:
     assert overview.provider == CloudProvider.GCP
     assert overview.scope_id == "smart-expense-gcp-prod"
     assert overview.kpis.total_resources > 0
+    assert overview.kpis.estimated_monthly_cost is not None
     assert overview.kpis.estimated_monthly_cost > Decimal("0.00")
     assert overview.cpu_utilization_series == []
     assert overview.kpis.error_rate_percentage is None

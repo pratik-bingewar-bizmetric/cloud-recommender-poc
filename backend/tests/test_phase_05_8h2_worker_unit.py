@@ -180,7 +180,7 @@ def test_real_handler_refuses_streams_without_unattended_fetcher() -> None:
     handler = build_databricks_job_handler(queue, adapter)
     session = MagicMock()
     session.info = {}
-    assert asyncio.run(handler(session, _claimed("ai_metrics"))) == "QUEUED"
+    assert asyncio.run(handler(session, _claimed("ai_metrics"))) == "QUEUED"  # type: ignore[arg-type]
     assert "No unattended provider fetcher" in failed[0]["error_message"]
     adapter.ingest_claimed_job.assert_not_called()
 

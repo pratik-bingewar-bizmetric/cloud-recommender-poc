@@ -1,6 +1,7 @@
 """Comprehensive automated tests for Phase D3: Databricks Job, Task, and Execution Intelligence."""
 
 import os
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -31,15 +32,21 @@ from cloud_recommender.services.databricks.workspace_service import DatabricksWo
 # ============================================================================
 
 
-def test_cli_executable_discovery_v128_tools_directory():
-    """Verify deterministic CLI resolution finds v1.28.0 and ignores arbitrary Downloads directories."""
-    found = find_databricks_cli_executable()
+def test_cli_executable_discovery_v128_tools_directory(tmp_path: Path) -> None:
+    """Verify deterministic CLI resolution finds the binary via tools directory and ignores Downloads."""
+    tools_dir = tmp_path / "tools" / "databricks"
+    tools_dir.mkdir(parents=True)
+    fake_bin = tools_dir / "databricks"
+    fake_bin.write_text("#!/bin/sh\n", encoding="utf-8")
+    fake_bin.chmod(0o755)
+    with patch.dict(os.environ, {"DATABRICKS_CLI_PATH": str(fake_bin)}, clear=False):
+        found = find_databricks_cli_executable()
     assert found is not None
     assert "downloads" not in found.lower()
     assert "databricks" in found.lower()
 
 
-def test_trusted_https_domain_boundaries():
+def test_trusted_https_domain_boundaries() -> None:
     """Verify that only trusted HTTPS domains (*.cloud.databricks.com, *.azuredatabricks.net) are accepted."""
     auth_service = DatabricksAuthService()
 
@@ -58,7 +65,7 @@ def test_trusted_https_domain_boundaries():
         )
 
 
-def test_production_fails_closed_across_all_clouds():
+def test_production_fails_closed_across_all_clouds() -> None:
     """Verify that in production mode, missing Service Principal credentials fails closed for both Azure and AWS."""
     dummy_settings = Settings(
         databricks_client_id="",
@@ -88,7 +95,7 @@ def test_production_fails_closed_across_all_clouds():
 # ============================================================================
 
 
-def test_compute_dag_depth_linear_and_branching():
+def test_compute_dag_depth_linear_and_branching() -> None:
     """Verify DAG depth computation for linear and branching workflows."""
     # Linear: Bronze -> Silver -> Gold
     tasks = [
@@ -110,7 +117,7 @@ def test_compute_dag_depth_linear_and_branching():
     assert _compute_dag_depth(branching_tasks) == 3
 
 
-def test_workload_category_classification():
+def test_workload_category_classification() -> None:
     """Verify classification into independent WorkloadCategory dimensions."""
     t_train = [
         TaskDefinition(
@@ -139,7 +146,7 @@ def test_workload_category_classification():
     )
 
 
-def test_job_complexity_classification():
+def test_job_complexity_classification() -> None:
     """Verify complexity evaluation based on task count, DAG depth, duration, and compute configuration."""
     assert _classify_job_complexity(
         task_count=0, dag_depth=0, mean_duration_seconds=0, has_custom_clusters=False
@@ -177,7 +184,7 @@ def test_job_complexity_classification():
     not os.environ.get("RUN_LIVE_DATABRICKS_TESTS"),
     reason="Live Databricks workspace required (set RUN_LIVE_DATABRICKS_TESTS=1)",
 )
-async def test_live_job_intelligence_pipeline():
+async def test_live_job_intelligence_pipeline() -> None:
     """Live verification of get_job_intelligence against workspace 2250283018608626."""
     svc = DatabricksWorkspaceService()
     res: JobIntelligenceResponse = await svc.get_job_intelligence(
@@ -205,7 +212,7 @@ async def test_live_job_intelligence_pipeline():
 
 
 @pytest.mark.asyncio
-async def test_orphan_historical_runs_preserved():
+async def test_orphan_historical_runs_preserved() -> None:
     """Verify historical runs are preserved even when their parent job_id is absent from jobs.list()."""
     from types import SimpleNamespace
     from unittest.mock import MagicMock

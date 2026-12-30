@@ -10,7 +10,7 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
-from security_fixtures import PRODUCTION_SECURITY
+from security_fixtures import PRODUCTION_SECURITY  # type: ignore[import-not-found]
 
 from cloud_recommender.core.config import Settings
 from cloud_recommender.services.databricks.auth import (
@@ -39,7 +39,7 @@ def _cli(installed: bool = True, logged_in: bool = True) -> AzureCliCredentialPr
     provider = MagicMock(spec=AzureCliCredentialProvider)
     provider.is_cli_installed.return_value = installed
     provider.validate_cli_session.return_value = (logged_in, "dev.user@example.com", {})
-    return provider  # type: ignore[no-any-return]
+    return provider
 
 
 def _settings(**kw: Any) -> Settings:
@@ -52,7 +52,7 @@ def _build(settings: Settings, provider: AzureCliCredentialProvider, **kw: Any) 
     svc = DatabricksAuthService(settings=settings, azure_cli_provider=provider)
     with patch("cloud_recommender.services.databricks.auth.WorkspaceClient") as ws:
         svc.create_workspace_client(DEV_HOST, cloud="azure", **kw)
-    return ws  # type: ignore[no-any-return]
+    return ws
 
 
 def test_dev_uses_azure_cli_even_when_databricks_sp_secret_is_populated() -> None:
@@ -96,7 +96,7 @@ def test_production_without_sp_credentials_never_falls_back_to_azure_cli() -> No
         with pytest.raises(DatabricksAuthError, match="refusing silent fallback"):
             svc.create_workspace_client(DEV_HOST, cloud="azure")
     ws.assert_not_called()
-    provider.validate_cli_session.assert_not_called()
+    provider.validate_cli_session.assert_not_called()  # type: ignore[attr-defined]
 
 
 def test_production_environment_argument_uses_databricks_sp_not_azure_credentials() -> None:

@@ -133,7 +133,7 @@ async def test_reference_project_id_with_token_goes_live_not_fixture() -> None:
         patch.object(svc, "_get_reference_fixture_analysis", AsyncMock()) as fixture,
     ):
         result = await svc.analyze_project(project_id=REF)
-    assert result == "LIVE-RESULT"
+    assert result == "LIVE-RESULT"  # type: ignore[comparison-overlap]
     live.assert_awaited_once()
     fixture.assert_not_awaited()
 

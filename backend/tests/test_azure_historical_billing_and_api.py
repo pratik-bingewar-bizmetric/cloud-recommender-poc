@@ -13,6 +13,7 @@ from sqlalchemy.pool import NullPool
 
 from cloud_recommender.core.config import Settings, get_settings
 from cloud_recommender.db.models import AzureBillingSnapshotModel, AzureBillingSyncStateModel
+from cloud_recommender.db.session import set_tenant_context
 from cloud_recommender.services.azure_live.credentials import AzureToken
 from cloud_recommender.services.azure_live.data_service import API_COST, AzureLiveDataService
 from cloud_recommender.services.azure_live.session_store import AzureSession
@@ -93,6 +94,7 @@ async def test_db_persistence_date_filters_isolation_and_sync_failure_preservati
     db = async_sessionmaker(engine, expire_on_commit=False)()
     await ensure_azure_billing_tables(db)
     test_owner = "test-owner-c-azure-billing"
+    await set_tenant_context(db, "test-owner-c-azure-billing")
     try:
         await db.execute(
             delete(AzureBillingSnapshotModel).where(
@@ -301,6 +303,7 @@ async def test_june_to_november_reconciles_to_4129_49_and_token_csv_import() -> 
     await ensure_azure_billing_tables(db)
     await ensure_azure_token_table(db)
     test_owner = "test-owner-c-azure-token"
+    await set_tenant_context(db, "test-owner-c-azure-token")
     token_csv = """Date,SubscriptionId,ResourceId,MeterCategory,MeterName,UnitOfMeasure,Quantity,CostInBillingCurrency,Currency,AdditionalInfo
 2026-10-01,9636348b-8445-4441-94d2-f6191f131721,/subscriptions/9636348b-8445-4441-94d2-f6191f131721/resourceGroups/rg-ai/providers/Microsoft.CognitiveServices/accounts/aoai-1,Cognitive Services,gpt-4o-mini Input Tokens,1K Tokens,150,0.0225,USD,gpt-4o-mini
 2026-10-01,9636348b-8445-4441-94d2-f6191f131721,/subscriptions/9636348b-8445-4441-94d2-f6191f131721/resourceGroups/rg-ai/providers/Microsoft.CognitiveServices/accounts/aoai-1,Cognitive Services,gpt-4o-mini Output Tokens,1K Tokens,50,0.0300,USD,gpt-4o-mini

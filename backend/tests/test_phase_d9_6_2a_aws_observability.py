@@ -44,7 +44,7 @@ async def db_session() -> AsyncSession:  # type: ignore[misc]
 
 
 def test_nat_gateway_classification_intermittent_vs_idle() -> None:
-    svc = AwsObservabilityService(get_settings())
+    svc = AwsObservabilityService(get_settings())  # type: ignore[arg-type]
     now = datetime(2026, 12, 3, 12, 0, tzinfo=UTC)
 
     # Intermittent: 2 non-zero days out of 4
@@ -110,7 +110,7 @@ def test_nat_gateway_classification_intermittent_vs_idle() -> None:
 
 
 def test_privatelink_and_gateway_endpoint_separation_and_recommendations() -> None:
-    svc = AwsObservabilityService(get_settings())
+    svc = AwsObservabilityService(get_settings())  # type: ignore[arg-type]
     now = datetime(2026, 12, 3, 12, 0, tzinfo=UTC)
 
     nats = [
@@ -220,7 +220,7 @@ def test_vpc_flow_log_parsing_and_log_redaction() -> None:
 
 
 def test_bedrock_operational_extraction_ignores_validation_and_never_stores_prompts() -> None:
-    svc = AwsObservabilityService(get_settings())
+    svc = AwsObservabilityService(get_settings())  # type: ignore[arg-type]
     validation_event = json.dumps(
         {
             "schemaType": "ModelInvocationLogTest",
@@ -299,7 +299,7 @@ async def test_observability_persistence_dedup_and_tenant_isolation(
     db_session.add_all([conn_a, conn_b])
     await db_session.commit()
 
-    svc = AwsObservabilityService(get_settings())
+    svc = AwsObservabilityService(get_settings())  # type: ignore[arg-type]
     ts = datetime(2026, 12, 3, 0, 0, tzinfo=UTC)
     series = AwsNetworkMetricSeries(
         resource_id="nat-dedup-test",

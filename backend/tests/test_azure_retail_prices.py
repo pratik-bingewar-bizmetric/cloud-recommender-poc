@@ -299,6 +299,7 @@ def test_service_id_normalization_aliases() -> None:
     assert normalize_service_id("azure-postgresql-flexible") == "azure-postgres-flexible"
 
 
+@pytest.mark.live("RUN_LIVE_PROVIDER_TESTS")
 @pytest.mark.asyncio
 async def test_live_azure_retail_prices_api_verification_front_door_and_waf(
     tmp_path: Path,

@@ -53,7 +53,7 @@ def test_databricks_warehouse_and_serving_optimization_rules_and_null_savings() 
                 workspace_id="642006393507276",
                 cluster_id="05ed10a52697a344",
                 compute_name="Serverless Starter Warehouse",
-                compute_type="SQL_WAREHOUSE",
+                compute_type="SQL_WAREHOUSE",  # type: ignore[arg-type]
                 auto_termination_minutes=20,
                 observed_at=now,
             )

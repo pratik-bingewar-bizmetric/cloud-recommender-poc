@@ -105,6 +105,7 @@ async def test_phase_05_8b_migration_0028_rollups_and_rls_reconcile() -> None:
         await engine.dispose()
 
 
+@pytest.mark.live("RUN_LIVE_DB_TESTS")
 @pytest.mark.asyncio
 async def test_phase_05_8b_validate_runtime_db_identity_fails_closed_for_superuser() -> None:
     """Verify validate_runtime_db_identity rejects superuser in production and passes under finops_app_runtime."""

@@ -209,7 +209,7 @@ def test_statements_api_multi_chunk_pagination_retrieval() -> None:
         host="https://adb-642006393507276.16.azuredatabricks.net",
         warehouse_id=WH,
         auth_type="mock",
-        workspace_client=fake_client,
+        workspace_client=fake_client,  # type: ignore[arg-type]
     )
 
     query = "SELECT record_id, workspace_id, sku_name, usage_start_time, usage_end_time, usage_date, usage_unit, usage_quantity, warehouse_id FROM system.billing.usage LIMIT 50"
@@ -254,7 +254,7 @@ def test_statements_api_manifest_mismatch_raises_incomplete() -> None:
         ),
         statement_execution=SimpleNamespace(execute_statement=lambda **_: resp),
     )
-    sql_svc = DatabricksSqlService(auth_type="mock", workspace_client=fake_client)
+    sql_svc = DatabricksSqlService(auth_type="mock", workspace_client=fake_client)  # type: ignore[arg-type]
     q = "SELECT record_id FROM system.billing.usage LIMIT 10"
     tok = sql_svc.issue_approval_token(q, WH, approver_sub="admin", approver_roles=["FinOpsAdmin"])
     with pytest.raises(StatementIncompleteError) as exc:

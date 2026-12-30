@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -48,7 +49,7 @@ def _make_stored_record(
     scope_id: str,
     auth_method: str = "access_keys",
     region: str = "eu-north-1",
-    integration_config: dict | None = None,
+    integration_config: dict[str, Any] | None = None,
 ) -> SimpleNamespace:
     return SimpleNamespace(
         id=cid,

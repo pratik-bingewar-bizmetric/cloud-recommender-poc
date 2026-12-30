@@ -23,7 +23,7 @@ from typing import Any
 import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
-from test_phase_05_8h1_runtime_rls import (
+from test_phase_05_8h1_runtime_rls import (  # type: ignore[import-not-found]
     ADMIN_URL,
     BACKEND_DIR,
     RUNTIME_ROLE,
@@ -255,7 +255,7 @@ async def _counts(session: Any) -> dict[str, dict[str, int]]:
     return out
 
 
-async def test_six_tables_are_tenant_isolated_and_fail_closed(iso: dict) -> None:
+async def test_six_tables_are_tenant_isolated_and_fail_closed(iso: dict[str, Any]) -> None:
     from sqlalchemy.exc import DBAPIError
 
     from cloud_recommender.db.session import get_session_factory, set_tenant_context
@@ -279,7 +279,7 @@ async def test_six_tables_are_tenant_isolated_and_fail_closed(iso: dict) -> None
             ),
             {"b": T_B},
         )
-        assert upd.rowcount == 0
+        assert upd.rowcount == 0  # type: ignore[attr-defined]
         with pytest.raises(DBAPIError, match="row-level security"):
             await s.execute(
                 text(
@@ -293,7 +293,9 @@ async def test_six_tables_are_tenant_isolated_and_fail_closed(iso: dict) -> None
         await s.rollback()
 
 
-async def test_pre_auth_session_lookup_and_login_go_through_the_definer_path(iso: dict) -> None:
+async def test_pre_auth_session_lookup_and_login_go_through_the_definer_path(
+    iso: dict[str, Any],
+) -> None:
     from cloud_recommender.core.app_user_auth import (
         authenticate_user,
         revoke_session,
@@ -336,7 +338,7 @@ async def test_pre_auth_session_lookup_and_login_go_through_the_definer_path(iso
         assert await validate_session_cookie(s, raw_b) is None
 
 
-async def test_oauth_state_is_consumed_once_by_the_definer_function(iso: dict) -> None:
+async def test_oauth_state_is_consumed_once_by_the_definer_function(iso: dict[str, Any]) -> None:
     from cloud_recommender.db.session import get_session_factory
     from cloud_recommender.services.auth.microsoft_sso_service import (
         MicrosoftAuthError,
@@ -365,7 +367,9 @@ async def test_oauth_state_is_consumed_once_by_the_definer_function(iso: dict) -
             assert exc.value.code == expected
 
 
-async def test_outbox_worker_claims_across_tenants_then_works_per_tenant(iso: dict) -> None:
+async def test_outbox_worker_claims_across_tenants_then_works_per_tenant(
+    iso: dict[str, Any],
+) -> None:
     from cloud_recommender.core.config import get_settings
     from cloud_recommender.db.session import get_session_factory, set_tenant_context
     from cloud_recommender.services.notifications.web_push_service import (
@@ -394,7 +398,7 @@ async def test_outbox_worker_claims_across_tenants_then_works_per_tenant(iso: di
     assert again == 0
 
 
-async def test_push_endpoint_revocation_is_narrow(iso: dict) -> None:
+async def test_push_endpoint_revocation_is_narrow(iso: dict[str, Any]) -> None:
     from cloud_recommender.db.session import get_session_factory, set_tenant_context
 
     _use_app_engine(iso["api_url"])
@@ -419,7 +423,7 @@ async def test_push_endpoint_revocation_is_narrow(iso: dict) -> None:
     admin = create_async_engine(iso["admin_url"])
     try:
         async with admin.connect() as c:
-            rows = dict(
+            rows: dict[str, bool] = dict(
                 (
                     await c.execute(
                         text(
@@ -435,7 +439,7 @@ async def test_push_endpoint_revocation_is_narrow(iso: dict) -> None:
 
 
 async def test_definer_functions_are_locked_down_and_work_under_unprivileged_owner(
-    iso: dict,
+    iso: dict[str, Any],
 ) -> None:
     from cloud_recommender.db.session import get_session_factory, list_schedulable_tenant_ids
 

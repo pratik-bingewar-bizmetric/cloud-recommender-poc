@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import AsyncGenerator
 from datetime import UTC, datetime, timedelta
+from typing import Any
 from unittest.mock import AsyncMock
 
 import pytest
@@ -17,7 +19,7 @@ from cloud_recommender.services.refresh_orchestrator import RefreshOrchestratorS
 
 
 @pytest.fixture(autouse=True)
-async def _cleanup_engine():
+async def _cleanup_engine() -> AsyncGenerator[None, None]:
     # Drop any engine an earlier test left bound to its (now closed) event loop.
     from cloud_recommender.db import session as db_session
 
@@ -38,7 +40,7 @@ async def test_active_session_only_default_and_login_catchup() -> None:
     orch = RefreshOrchestratorService()
     provider_calls = 0
 
-    async def fake_handler(_session, _claimed):
+    async def fake_handler(_session: Any, _claimed: Any) -> str:
         nonlocal provider_calls
         provider_calls += 1
         return "COMPLETED"

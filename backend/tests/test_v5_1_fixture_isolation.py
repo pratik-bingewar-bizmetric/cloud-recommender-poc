@@ -1,5 +1,6 @@
 """V5.1 financial integrity: expired/missing Azure authentication never activates fixtures."""
 
+from typing import Any
 from unittest.mock import AsyncMock, patch
 
 import httpx
@@ -22,7 +23,7 @@ def _settings(**kw: object) -> Settings:
     return Settings(**base)  # type: ignore[arg-type]
 
 
-def _unauthenticated(svc: AzureInventoryService) -> object:
+def _unauthenticated(svc: AzureInventoryService) -> Any:
     return patch.object(svc, "get_access_token", AsyncMock(return_value=(None, "none")))
 
 

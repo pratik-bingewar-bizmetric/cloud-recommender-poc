@@ -148,6 +148,7 @@ from sqlalchemy.pool import NullPool  # noqa: E402
 
 from cloud_recommender.core.config import get_settings  # noqa: E402
 from cloud_recommender.db.models import AwsAiBillingSnapshotModel  # noqa: E402
+from cloud_recommender.db.session import set_tenant_context  # noqa: E402
 from cloud_recommender.services.aws.token_finops_service import AwsAiTokenFinOpsService  # noqa: E402
 
 
@@ -182,6 +183,7 @@ async def test_service_auto_default_last7d_isolation_and_same_start_coexistence(
     conn, owner_a, owner_b, other_conn = (f"t13a-{uuid.uuid4().hex[:8]}" for _ in range(4))
     svc = AwsAiTokenFinOpsService()
     async with async_sessionmaker(engine, expire_on_commit=False)() as db:
+        await set_tenant_context(db, "t")
         # A monthly and a daily snapshot starting on the same day must coexist (constraint includes period end).
         db.add_all([_snap(owner_a, conn, d(2026, 9, 1), d(2026, 10, 1), "10.5", 1_000_000)])
         await db.commit()

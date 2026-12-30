@@ -87,4 +87,5 @@ async def test_aws_validation_rejects_mismatched_account_id() -> None:
 
     assert res.success is False
     assert res.overall_status == "Authentication Failed"
+    assert res.services[0].message is not None
     assert "435305479688" in res.services[0].message
