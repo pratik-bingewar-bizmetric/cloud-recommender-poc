@@ -1,4 +1,4 @@
-﻿"""Phase N1 automated regression tests for cross-platform Web Push notifications."""
+"""Phase N1 automated regression tests for cross-platform Web Push notifications."""
 
 from __future__ import annotations
 

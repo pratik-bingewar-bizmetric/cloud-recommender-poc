@@ -1,4 +1,4 @@
-﻿"""PostgreSQL integration tests for the approval-token ledger and migration 0004.
+"""PostgreSQL integration tests for the approval-token ledger and migration 0004.
 
 These run ONLY against a disposable PostgreSQL that the operator names explicitly:
 

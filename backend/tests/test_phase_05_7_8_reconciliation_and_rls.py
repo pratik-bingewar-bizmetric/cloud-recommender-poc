@@ -1,4 +1,4 @@
-﻿"""Phase 05.7 & 05.8 Verification: Export Reconciliation, PostgreSQL RLS, Concurrency, and Benchmarks.
+"""Phase 05.7 & 05.8 Verification: Export Reconciliation, PostgreSQL RLS, Concurrency, and Benchmarks.
 
 Covers:
 1. Export parity (CSV, Excel XML, FOCUS 1.5 JSON/CSV) against FinOpsAnalyticsService

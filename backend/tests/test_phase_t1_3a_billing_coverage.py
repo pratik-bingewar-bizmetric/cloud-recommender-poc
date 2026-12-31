@@ -1,4 +1,4 @@
-﻿"""Phase T1.3A — deterministic billing date-window semantics (no DB, no network)."""
+"""Phase T1.3A — deterministic billing date-window semantics (no DB, no network)."""
 
 from __future__ import annotations
 
@@ -182,7 +182,9 @@ async def test_service_auto_default_last7d_isolation_and_same_start_coexistence(
     engine = create_async_engine(get_settings().database_url, poolclass=NullPool)
     conn, owner_a, owner_b, other_conn = (f"t13a-{uuid.uuid4().hex[:8]}" for _ in range(4))
     svc = AwsAiTokenFinOpsService()
-    async with async_sessionmaker(engine, expire_on_commit=False, sync_session_class=RlsSession)() as db:
+    async with async_sessionmaker(
+        engine, expire_on_commit=False, sync_session_class=RlsSession
+    )() as db:
         await set_tenant_context(db, "t")
         # A monthly and a daily snapshot starting on the same day must coexist (constraint includes period end).
         db.add_all([_snap(owner_a, conn, d(2026, 9, 1), d(2026, 10, 1), "10.5", 1_000_000)])

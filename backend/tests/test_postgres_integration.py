@@ -1,4 +1,4 @@
-﻿"""PostgreSQL integration tests against a live, isolated database.
+"""PostgreSQL integration tests against a live, isolated database.
 
 Executes real database migrations, ORM persistence, JSONB/UUID types,
 catalog seeding, and verified record protection against PostgreSQL.
@@ -321,7 +321,9 @@ async def test_postgres_resource_configuration_persistence_and_versioning(
     engine = create_async_engine(isolated_pg_db, echo=False)
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
-    session_factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False, sync_session_class=RlsSession)
+    session_factory = async_sessionmaker(
+        engine, class_=AsyncSession, expire_on_commit=False, sync_session_class=RlsSession
+    )
 
     conn_id = "conn-azure-pg-test-01"
 

@@ -1,4 +1,4 @@
-﻿"""Phase 05.8A: Runtime Database Security & Tenant Isolation tests against real PostgreSQL."""
+"""Phase 05.8A: Runtime Database Security & Tenant Isolation tests against real PostgreSQL."""
 
 from __future__ import annotations
 

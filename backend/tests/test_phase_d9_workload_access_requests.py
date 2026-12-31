@@ -1,4 +1,4 @@
-﻿"""Phase D9 — Unified Multi-Cloud Workload Optimization, Permission Intelligence,
+"""Phase D9 — Unified Multi-Cloud Workload Optimization, Permission Intelligence,
 Owner Resolution, Email Outbox, Approval, Revalidation & Tenant Isolation Tests.
 """
 
@@ -45,7 +45,9 @@ from cloud_recommender.services.workload_optimization.permission_intelligence_se
 async def db_session() -> AsyncSession:  # type: ignore[misc]
     settings = get_settings()
     engine = create_async_engine(settings.database_url, poolclass=NullPool)
-    session_factory = async_sessionmaker(engine, expire_on_commit=False, sync_session_class=RlsSession)
+    session_factory = async_sessionmaker(
+        engine, expire_on_commit=False, sync_session_class=RlsSession
+    )
     async with session_factory() as session:
         await set_tenant_context(session, "tenant-d9")
         yield session

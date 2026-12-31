@@ -1,4 +1,4 @@
-﻿"""Phase D9.3: Microsoft SSO, Delegated Graph Mail, OAuth Security & One-Click Tests."""
+"""Phase D9.3: Microsoft SSO, Delegated Graph Mail, OAuth Security & One-Click Tests."""
 
 from __future__ import annotations
 
@@ -43,7 +43,9 @@ from cloud_recommender.services.workload_optimization.adapters import (
 async def db_session() -> AsyncGenerator[AsyncSession, None]:
     settings = get_settings()
     engine = create_async_engine(settings.database_url, poolclass=NullPool)
-    session_factory = async_sessionmaker(engine, expire_on_commit=False, class_=AsyncSession, sync_session_class=RlsSession)
+    session_factory = async_sessionmaker(
+        engine, expire_on_commit=False, class_=AsyncSession, sync_session_class=RlsSession
+    )
     async with session_factory() as session:
         await set_tenant_context(session, "tenant-d93")
         yield session

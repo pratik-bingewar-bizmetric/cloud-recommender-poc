@@ -1,4 +1,4 @@
-﻿"""Targeted tests for Azure Historical Billing CSV, Cost Management API 2026-06-01, and Groq AI."""
+"""Targeted tests for Azure Historical Billing CSV, Cost Management API 2026-06-01, and Groq AI."""
 
 from __future__ import annotations
 

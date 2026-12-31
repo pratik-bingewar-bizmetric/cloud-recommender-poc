@@ -1,4 +1,4 @@
-﻿"""Phase T1.3F: bounded recovery (shared budget), trends, anomaly detection. Fake provider: no AWS calls."""
+"""Phase T1.3F: bounded recovery (shared budget), trends, anomaly detection. Fake provider: no AWS calls."""
 
 from __future__ import annotations
 
@@ -167,7 +167,9 @@ class FakeCE:
 async def db():  # type: ignore[no-untyped-def]
     engine = create_async_engine(get_settings().database_url, poolclass=NullPool)
     conn = f"t13f-{uuid.uuid4().hex[:8]}"
-    async with async_sessionmaker(engine, expire_on_commit=False, sync_session_class=RlsSession)() as s:
+    async with async_sessionmaker(
+        engine, expire_on_commit=False, sync_session_class=RlsSession
+    )() as s:
         await set_tenant_context(s, "t")
         yield s, conn
         await set_tenant_context(s, "t")

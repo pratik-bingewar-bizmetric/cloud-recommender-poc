@@ -1,4 +1,4 @@
-﻿"""Credential encryption, key providers, repository isolation and migration consistency."""
+"""Credential encryption, key providers, repository isolation and migration consistency."""
 
 import base64
 import importlib.util

@@ -1,4 +1,4 @@
-﻿"""Phase D6 unit & integration tests: Groq provider, complexity scoring, deterministic engine & persistence."""
+"""Phase D6 unit & integration tests: Groq provider, complexity scoring, deterministic engine & persistence."""
 
 from __future__ import annotations
 
@@ -327,7 +327,9 @@ def test_complexity_scoring_and_deterministic_rules() -> None:
 @pytest.mark.asyncio
 async def test_persistence_approval_gate_mocked_groq_and_cache() -> None:
     engine = create_async_engine(get_settings().database_url, poolclass=NullPool)
-    session_factory = async_sessionmaker(engine, expire_on_commit=False, sync_session_class=RlsSession)
+    session_factory = async_sessionmaker(
+        engine, expire_on_commit=False, sync_session_class=RlsSession
+    )
     test_conn_id = "test-d6-groq-unit"
     jobs, sources, compute, cost = _sample_evidence()
     settings = Settings(
@@ -515,7 +517,9 @@ async def test_persistence_approval_gate_mocked_groq_and_cache() -> None:
 @pytest.mark.asyncio
 async def test_phase_d7_roadmap_and_non_fabrication() -> None:
     engine = create_async_engine(get_settings().database_url, poolclass=NullPool)
-    session_factory = async_sessionmaker(engine, expire_on_commit=False, sync_session_class=RlsSession)
+    session_factory = async_sessionmaker(
+        engine, expire_on_commit=False, sync_session_class=RlsSession
+    )
     test_conn_id = "test-d7-roadmap-unit"
     jobs, sources, compute, cost = _sample_evidence()
     service = DatabricksOptimizationService(

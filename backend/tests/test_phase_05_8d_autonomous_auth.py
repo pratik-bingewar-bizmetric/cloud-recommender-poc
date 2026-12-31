@@ -1,4 +1,4 @@
-﻿"""Phase 05.8-D: Autonomous Multicloud Auth, Vault Rotation, Multitenancy, Worker & CLI Independence tests."""
+"""Phase 05.8-D: Autonomous Multicloud Auth, Vault Rotation, Multitenancy, Worker & CLI Independence tests."""
 
 from __future__ import annotations
 
@@ -312,7 +312,9 @@ async def test_migration_0029_rls_worker_guard_and_financial_baseline_preserved(
     """Verify Migration 0029 RLS tables, disabled worker guard, and 80,475 billing baseline."""
     settings = get_settings()
     engine = create_async_engine(settings.database_url, echo=False)
-    sf: async_sessionmaker[AsyncSession] = async_sessionmaker(engine, expire_on_commit=False, sync_session_class=RlsSession)
+    sf: async_sessionmaker[AsyncSession] = async_sessionmaker(
+        engine, expire_on_commit=False, sync_session_class=RlsSession
+    )
 
     try:
         async with sf() as session:

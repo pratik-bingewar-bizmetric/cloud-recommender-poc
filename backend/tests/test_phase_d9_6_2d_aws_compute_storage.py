@@ -1,4 +1,4 @@
-﻿"""Phase D9.6.2D — AWS Compute, Storage, Lambda & Unified Governance Tests."""
+"""Phase D9.6.2D — AWS Compute, Storage, Lambda & Unified Governance Tests."""
 
 from __future__ import annotations
 
@@ -35,7 +35,9 @@ from cloud_recommender.services.aws.operation_validator import validate_outbound
 async def db_session() -> AsyncSession:  # type: ignore[misc]
     settings = get_settings()
     engine = create_async_engine(settings.database_url, poolclass=NullPool)
-    session_factory = async_sessionmaker(engine, expire_on_commit=False, sync_session_class=RlsSession)
+    session_factory = async_sessionmaker(
+        engine, expire_on_commit=False, sync_session_class=RlsSession
+    )
     async with session_factory() as session:
         await set_tenant_context(session, "tenant-a")
         yield session

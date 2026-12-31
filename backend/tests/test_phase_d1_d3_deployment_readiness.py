@@ -1,4 +1,4 @@
-﻿"""Targeted acceptance tests for D1 (Argon2id Auth), D2 (Renewal & Ownership Migration), and D3 (Prod Readiness)."""
+"""Targeted acceptance tests for D1 (Argon2id Auth), D2 (Renewal & Ownership Migration), and D3 (Prod Readiness)."""
 
 from __future__ import annotations
 
