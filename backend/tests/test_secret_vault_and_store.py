@@ -377,13 +377,13 @@ def test_sql_repository_against_a_real_isolated_database() -> None:  # pragma: n
     import uuid as _uuid
 
     from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-    from cloud_recommender.db.session import RlsSession
 
     from cloud_recommender.db.models import CloudConnectionModel
     from cloud_recommender.db.repositories.connection_repo import (
         SqlConnectionRepository,
         StoredConnection,
     )
+    from cloud_recommender.db.session import RlsSession
 
     url = os.environ["TEST_DATABASE_URL"]
     assert "test" in url.rsplit("/", 1)[-1].lower(), "refusing to touch a non-test database"

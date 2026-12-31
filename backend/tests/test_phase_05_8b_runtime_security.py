@@ -9,7 +9,11 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from cloud_recommender.core.config import get_settings
-from cloud_recommender.db.session import RlsSession, enforce_runtime_role, validate_runtime_db_identity
+from cloud_recommender.db.session import (
+    RlsSession,
+    enforce_runtime_role,
+    validate_runtime_db_identity,
+)
 
 
 @pytest.mark.asyncio

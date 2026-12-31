@@ -10,7 +10,6 @@ from httpx import ASGITransport, AsyncClient
 from pydantic import SecretStr
 from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-from cloud_recommender.db.session import RlsSession
 from sqlalchemy.pool import NullPool
 
 from cloud_recommender.core.app_user_auth import (
@@ -25,6 +24,7 @@ from cloud_recommender.db.repositories.connection_repo import (
     ConnectionRepository,
     StoredConnection,
 )
+from cloud_recommender.db.session import RlsSession
 from cloud_recommender.main import create_app
 from cloud_recommender.schemas.common import CloudProvider
 from cloud_recommender.services.billing.ownership_migration import migrate_demo_ownership

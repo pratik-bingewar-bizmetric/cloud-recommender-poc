@@ -7,9 +7,9 @@ from decimal import ROUND_HALF_UP, Decimal
 import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
-from cloud_recommender.db.session import RlsSession
 
 from cloud_recommender.core.config import get_settings
+from cloud_recommender.db.session import RlsSession
 
 
 @pytest.mark.asyncio

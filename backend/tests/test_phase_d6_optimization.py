@@ -10,7 +10,6 @@ import pytest
 from pydantic import SecretStr
 from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-from cloud_recommender.db.session import RlsSession, set_tenant_context
 from sqlalchemy.pool import NullPool
 
 from cloud_recommender.core.config import Settings, get_settings
@@ -20,6 +19,7 @@ from cloud_recommender.db.models import (
     DatabricksOptimizationRecommendationModel,
     DatabricksOptimizationRunModel,
 )
+from cloud_recommender.db.session import RlsSession, set_tenant_context
 from cloud_recommender.schemas.databricks_compute_cost import (
     ComputePerformanceResponse,
     CostAnalysisResponse,

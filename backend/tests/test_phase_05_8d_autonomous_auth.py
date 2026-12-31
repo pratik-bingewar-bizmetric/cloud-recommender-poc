@@ -15,7 +15,6 @@ import pytest
 from fastapi import HTTPException
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
-from cloud_recommender.db.session import RlsSession
 
 from cloud_recommender.core.config import get_settings
 from cloud_recommender.core.secret_vault import CredentialCipher, KeyRing
@@ -23,6 +22,7 @@ from cloud_recommender.db.repositories.connection_repo import (
     InMemoryConnectionRepository,
     StoredConnection,
 )
+from cloud_recommender.db.session import RlsSession
 from cloud_recommender.schemas.connection_lifecycle import (
     CapabilityState,
     ConnectionStatus,

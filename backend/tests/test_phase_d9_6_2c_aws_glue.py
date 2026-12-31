@@ -8,11 +8,11 @@ from datetime import UTC, datetime
 import pytest
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
-from cloud_recommender.db.session import RlsSession, set_tenant_context
 from sqlalchemy.pool import NullPool
 
 from cloud_recommender.core.config import get_settings
 from cloud_recommender.db.models import AwsGlueJobModel, AwsGlueWorkflowModel
+from cloud_recommender.db.session import RlsSession, set_tenant_context
 from cloud_recommender.schemas.aws_glue import (
     AwsGlueJobItem,
     AwsGlueWorkflowItem,

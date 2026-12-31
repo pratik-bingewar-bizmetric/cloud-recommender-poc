@@ -30,10 +30,10 @@ from sqlalchemy.ext.asyncio import (
     async_sessionmaker,
     create_async_engine,
 )
-from cloud_recommender.db.session import RlsSession
 
 from cloud_recommender.core.config import Settings
 from cloud_recommender.db.models import BillingApprovalTokenModel
+from cloud_recommender.db.session import RlsSession
 from cloud_recommender.services.databricks.billing_sql import build_usage_query
 from cloud_recommender.services.databricks.sql_client import (
     ApprovalLedgerError,

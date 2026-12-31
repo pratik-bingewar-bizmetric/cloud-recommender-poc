@@ -16,7 +16,6 @@ import pytest
 from alembic.config import Config
 from sqlalchemy.engine.url import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
-from cloud_recommender.db.session import RlsSession
 
 from alembic import command
 from cloud_recommender.catalog.seeds import seed_catalog
@@ -27,6 +26,7 @@ from cloud_recommender.db.repositories.configuration_repo import (
     ResourceConfigurationRepository,
 )
 from cloud_recommender.db.repositories.workload_repo import WorkloadRepository
+from cloud_recommender.db.session import RlsSession
 from cloud_recommender.schemas.catalog import CatalogServiceFilter
 from cloud_recommender.schemas.common import (
     CatalogRecordStatus,

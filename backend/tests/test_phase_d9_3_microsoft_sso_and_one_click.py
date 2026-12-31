@@ -11,7 +11,6 @@ import jwt
 import pytest
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
-from cloud_recommender.db.session import RlsSession, set_tenant_context
 from sqlalchemy.pool import NullPool
 
 from cloud_recommender.core.auth import AuthenticatedUser
@@ -24,6 +23,7 @@ from cloud_recommender.db.models import (
     MicrosoftAccountConnectionModel,
     MicrosoftOAuthStateModel,
 )
+from cloud_recommender.db.session import RlsSession, set_tenant_context
 from cloud_recommender.schemas.access_requests import (
     EmailDeliveryStatus,
     OneClickAccessRequestInput,
