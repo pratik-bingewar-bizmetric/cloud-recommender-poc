@@ -120,14 +120,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
 
     # Configure CORS Middleware
-    # Production: only the verbs/headers the API actually uses (routes are GET/POST/PATCH/DELETE; the SPA sends
-    # a Bearer token and JSON). Development keeps permissive behaviour for local tooling.
+    # Production: only the verbs/headers the API actually uses. Development keeps permissive behaviour for local tooling.
     is_production = settings.app_env == "production"
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
         allow_credentials=True,
-        allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"] if is_production else ["*"],
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
+        if is_production
+        else ["*"],
         allow_headers=["Authorization", "Content-Type", "Accept", "X-CSRF-Token"]
         if is_production
         else ["*"],
