@@ -1,4 +1,4 @@
-"""Targeted tests for Azure Historical Billing CSV, Cost Management API 2026-06-01, and Groq AI."""
+﻿"""Targeted tests for Azure Historical Billing CSV, Cost Management API 2026-06-01, and Groq AI."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from sqlalchemy.pool import NullPool
 
 from cloud_recommender.core.config import Settings, get_settings
 from cloud_recommender.db.models import AzureBillingSnapshotModel, AzureBillingSyncStateModel
-from cloud_recommender.db.session import set_tenant_context
+from cloud_recommender.db.session import RlsSession, set_tenant_context
 from cloud_recommender.services.azure_live.credentials import AzureToken
 from cloud_recommender.services.azure_live.data_service import API_COST, AzureLiveDataService
 from cloud_recommender.services.azure_live.session_store import AzureSession
@@ -91,7 +91,7 @@ def test_csv_importer_classifies_13_records_and_requires_subscription() -> None:
 @pytest.mark.asyncio
 async def test_db_persistence_date_filters_isolation_and_sync_failure_preservation() -> None:
     engine = create_async_engine(get_settings().database_url, poolclass=NullPool)
-    db = async_sessionmaker(engine, expire_on_commit=False)()
+    db = async_sessionmaker(engine, expire_on_commit=False, sync_session_class=RlsSession)()
     await ensure_azure_billing_tables(db)
     test_owner = "test-owner-c-azure-billing"
     await set_tenant_context(db, "test-owner-c-azure-billing")
@@ -299,7 +299,7 @@ async def test_june_to_november_reconciles_to_4129_49_and_token_csv_import() -> 
     )
 
     engine = create_async_engine(get_settings().database_url, poolclass=NullPool)
-    db = async_sessionmaker(engine, expire_on_commit=False)()
+    db = async_sessionmaker(engine, expire_on_commit=False, sync_session_class=RlsSession)()
     await ensure_azure_billing_tables(db)
     await ensure_azure_token_table(db)
     test_owner = "test-owner-c-azure-token"

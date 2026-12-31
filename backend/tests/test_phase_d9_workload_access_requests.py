@@ -1,4 +1,4 @@
-"""Phase D9 — Unified Multi-Cloud Workload Optimization, Permission Intelligence,
+﻿"""Phase D9 — Unified Multi-Cloud Workload Optimization, Permission Intelligence,
 Owner Resolution, Email Outbox, Approval, Revalidation & Tenant Isolation Tests.
 """
 
@@ -22,7 +22,7 @@ from cloud_recommender.db.models import (
     DatabricksJobTaskModel,
     DatabricksSourceRecordModel,
 )
-from cloud_recommender.db.session import get_db_session
+from cloud_recommender.db.session import RlsSession, get_db_session, set_tenant_context
 from cloud_recommender.main import create_app
 from cloud_recommender.schemas.workload_optimization import PermissionAvailabilityStatus
 from cloud_recommender.services.access_requests.email_service import (
@@ -45,11 +45,13 @@ from cloud_recommender.services.workload_optimization.permission_intelligence_se
 async def db_session() -> AsyncSession:  # type: ignore[misc]
     settings = get_settings()
     engine = create_async_engine(settings.database_url, poolclass=NullPool)
-    session_factory = async_sessionmaker(engine, expire_on_commit=False)
+    session_factory = async_sessionmaker(engine, expire_on_commit=False, sync_session_class=RlsSession)
     async with session_factory() as session:
+        await set_tenant_context(session, "tenant-d9")
         yield session
         await session.rollback()
     async with session_factory() as cleanup:
+        await set_tenant_context(cleanup, "tenant-d9")
         await cleanup.execute(
             delete(AccessRequestModel).where(AccessRequestModel.tenant_id == "tenant-d9")
         )

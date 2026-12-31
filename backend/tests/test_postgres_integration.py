@@ -1,4 +1,4 @@
-"""PostgreSQL integration tests against a live, isolated database.
+﻿"""PostgreSQL integration tests against a live, isolated database.
 
 Executes real database migrations, ORM persistence, JSONB/UUID types,
 catalog seeding, and verified record protection against PostgreSQL.
@@ -16,6 +16,7 @@ import pytest
 from alembic.config import Config
 from sqlalchemy.engine.url import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from cloud_recommender.db.session import RlsSession
 
 from alembic import command
 from cloud_recommender.catalog.seeds import seed_catalog
@@ -320,7 +321,7 @@ async def test_postgres_resource_configuration_persistence_and_versioning(
     engine = create_async_engine(isolated_pg_db, echo=False)
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
-    session_factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+    session_factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False, sync_session_class=RlsSession)
 
     conn_id = "conn-azure-pg-test-01"
 

@@ -1,4 +1,4 @@
-"""Phase T1.3F: bounded recovery (shared budget), trends, anomaly detection. Fake provider: no AWS calls."""
+﻿"""Phase T1.3F: bounded recovery (shared budget), trends, anomaly detection. Fake provider: no AWS calls."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from sqlalchemy.pool import NullPool
 
 from cloud_recommender.core.config import get_settings
 from cloud_recommender.db.models import AwsAiBillingQueryPeriodModel, AwsAiBillingSnapshotModel
-from cloud_recommender.db.session import set_tenant_context
+from cloud_recommender.db.session import RlsSession, set_tenant_context
 from cloud_recommender.services.aws.auth_service import AwsCredentials
 from cloud_recommender.services.aws.cost_explorer_service import AwsCostExplorerService
 from cloud_recommender.services.aws.token_finops_service import AwsAiTokenFinOpsService
@@ -167,7 +167,7 @@ class FakeCE:
 async def db():  # type: ignore[no-untyped-def]
     engine = create_async_engine(get_settings().database_url, poolclass=NullPool)
     conn = f"t13f-{uuid.uuid4().hex[:8]}"
-    async with async_sessionmaker(engine, expire_on_commit=False)() as s:
+    async with async_sessionmaker(engine, expire_on_commit=False, sync_session_class=RlsSession)() as s:
         await set_tenant_context(s, "t")
         yield s, conn
         await set_tenant_context(s, "t")
@@ -192,7 +192,7 @@ async def test_recovery_shares_one_budget_stops_at_limit_and_reports_partial(
     res = await AwsAiTokenFinOpsService().recover_historical_ai_billing(
         session,
         CREDS,
-        owner_key="o-t13f",
+        owner_key="t:o-t13f",
         tenant_id="t",
         connection_id=conn,
         account_id="435305479688",
@@ -231,7 +231,7 @@ async def test_recovery_requires_approval_clamps_caps_and_surfaces_provider_erro
         await svc.recover_historical_ai_billing(
             session,
             CREDS,
-            owner_key="o",
+            owner_key="t:o",
             tenant_id="t",
             connection_id=conn,
             account_id="1",
@@ -243,7 +243,7 @@ async def test_recovery_requires_approval_clamps_caps_and_surfaces_provider_erro
     res = await svc.recover_historical_ai_billing(
         session,
         CREDS,
-        owner_key="o",
+        owner_key="t:o",
         tenant_id="t",
         connection_id=conn,
         account_id="1",
@@ -259,7 +259,7 @@ async def test_recovery_requires_approval_clamps_caps_and_surfaces_provider_erro
     res2 = await svc.recover_historical_ai_billing(
         session,
         CREDS,
-        owner_key="o2",
+        owner_key="t:o2",
         tenant_id="t",
         connection_id=conn,
         account_id="1",

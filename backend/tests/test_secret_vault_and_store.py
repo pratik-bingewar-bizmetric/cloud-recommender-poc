@@ -1,4 +1,4 @@
-"""Credential encryption, key providers, repository isolation and migration consistency."""
+﻿"""Credential encryption, key providers, repository isolation and migration consistency."""
 
 import base64
 import importlib.util
@@ -377,6 +377,7 @@ def test_sql_repository_against_a_real_isolated_database() -> None:  # pragma: n
     import uuid as _uuid
 
     from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+    from cloud_recommender.db.session import RlsSession
 
     from cloud_recommender.db.models import CloudConnectionModel
     from cloud_recommender.db.repositories.connection_repo import (
@@ -393,7 +394,7 @@ def test_sql_repository_against_a_real_isolated_database() -> None:  # pragma: n
         try:
             async with engine.begin() as conn:
                 await conn.run_sync(lambda c: table.create(c, checkfirst=True))  # type: ignore[attr-defined]
-            sf = async_sessionmaker(engine, expire_on_commit=False)
+            sf = async_sessionmaker(engine, expire_on_commit=False, sync_session_class=RlsSession)
             cid = str(_uuid.uuid4())
             record = StoredConnection(
                 id=cid,

@@ -1,4 +1,4 @@
-"""Phase N1 automated regression tests for cross-platform Web Push notifications."""
+﻿"""Phase N1 automated regression tests for cross-platform Web Push notifications."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ from pydantic import SecretStr
 from pywebpush import WebPushException  # type: ignore[import-untyped]
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from cloud_recommender.db.session import RlsSession, set_tenant_context
 from sqlalchemy.pool import NullPool
 
 from cloud_recommender.core.config import Settings, get_settings
@@ -89,7 +90,7 @@ def test_vapid_public_config_ssrf_and_sanitization() -> None:
 @pytest.mark.asyncio
 async def test_subscription_isolation_outbox_delivery_retries_and_expiry() -> None:
     engine = create_async_engine(get_settings().database_url, poolclass=NullPool)
-    sf = async_sessionmaker(engine, expire_on_commit=False)
+    sf = async_sessionmaker(engine, expire_on_commit=False, sync_session_class=RlsSession)
     svc = WebPushNotificationService(settings=_test_settings())
 
     owner_a = f"tenant-a:user-{uuid.uuid4().hex[:8]}"
@@ -97,6 +98,7 @@ async def test_subscription_isolation_outbox_delivery_retries_and_expiry() -> No
 
     try:
         async with sf() as session:
+            await set_tenant_context(session, "tenant-a")
             sub_a = await svc.subscribe_device(
                 session,
                 tenant_id="tenant-a",
@@ -247,6 +249,7 @@ async def test_subscription_isolation_outbox_delivery_retries_and_expiry() -> No
             assert subs_after[0].last_push_status_code == 410
     finally:
         async with sf() as cl:
+            await set_tenant_context(cl, "tenant-a")
             ev_ids = (
                 (
                     await cl.execute(

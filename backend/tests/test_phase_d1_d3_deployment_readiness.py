@@ -1,4 +1,4 @@
-"""Targeted acceptance tests for D1 (Argon2id Auth), D2 (Renewal & Ownership Migration), and D3 (Prod Readiness)."""
+﻿"""Targeted acceptance tests for D1 (Argon2id Auth), D2 (Renewal & Ownership Migration), and D3 (Prod Readiness)."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ from httpx import ASGITransport, AsyncClient
 from pydantic import SecretStr
 from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from cloud_recommender.db.session import RlsSession
 from sqlalchemy.pool import NullPool
 
 from cloud_recommender.core.app_user_auth import (
@@ -121,7 +122,7 @@ async def test_d1_login_me_csrf_logout_and_protected_routes(
 
     await close_db_engine()
     engine = create_async_engine(get_settings().database_url, poolclass=NullPool)
-    db = async_sessionmaker(engine, expire_on_commit=False)()
+    db = async_sessionmaker(engine, expire_on_commit=False, sync_session_class=RlsSession)()
     await ensure_auth_tables(db)
     await db.execute(
         delete(AppUserSessionModel).where(AppUserSessionModel.username == "d1_test_admin")
@@ -249,7 +250,7 @@ async def test_d2_in_place_renewal_scope_mismatch_and_ownership_migration(
 
     await close_db_engine()
     engine = create_async_engine(get_settings().database_url, poolclass=NullPool)
-    db = async_sessionmaker(engine, expire_on_commit=False)()
+    db = async_sessionmaker(engine, expire_on_commit=False, sync_session_class=RlsSession)()
     try:
         mig = await migrate_demo_ownership(
             db,

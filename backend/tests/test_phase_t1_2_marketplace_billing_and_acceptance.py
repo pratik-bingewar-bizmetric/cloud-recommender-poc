@@ -1,4 +1,4 @@
-"""Phase T1.2 tests: Marketplace AI billing discovery, data quality, normalization, reconciliation & security."""
+﻿"""Phase T1.2 tests: Marketplace AI billing discovery, data quality, normalization, reconciliation & security."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from sqlalchemy.pool import NullPool
 
 from cloud_recommender.core.config import get_settings
 from cloud_recommender.db.models import AwsAiBillingSnapshotModel
-from cloud_recommender.db.session import set_tenant_context
+from cloud_recommender.db.session import RlsSession, set_tenant_context
 from cloud_recommender.schemas.ai_token_finops import AwsControlledInferenceAcceptancePlan
 from cloud_recommender.services.aws.operation_validator import (
     APPROVED_AWS_READ_ONLY_ACTIONS,
@@ -36,7 +36,7 @@ from cloud_recommender.services.aws.token_finops_service import (
 async def db_session() -> AsyncSession:  # type: ignore[misc]
     settings = get_settings()
     engine = create_async_engine(settings.database_url, poolclass=NullPool)
-    session_factory = async_sessionmaker(engine, expire_on_commit=False)
+    session_factory = async_sessionmaker(engine, expire_on_commit=False, sync_session_class=RlsSession)
     async with session_factory() as session:
         yield session
     await engine.dispose()

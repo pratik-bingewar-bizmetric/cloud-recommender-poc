@@ -1,4 +1,4 @@
-"""Phase 05.7 & 05.8 Verification: Export Reconciliation, PostgreSQL RLS, Concurrency, and Benchmarks.
+﻿"""Phase 05.7 & 05.8 Verification: Export Reconciliation, PostgreSQL RLS, Concurrency, and Benchmarks.
 
 Covers:
 1. Export parity (CSV, Excel XML, FOCUS 1.5 JSON/CSV) against FinOpsAnalyticsService
@@ -29,7 +29,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from cloud_recommender.core.config import Settings, get_settings
 from cloud_recommender.db.models import BillingUsageRecordModel
-from cloud_recommender.db.session import set_tenant_context
+from cloud_recommender.db.session import RlsSession, set_tenant_context
 from cloud_recommender.schemas.billing_ingestion import BillingUsageRecord
 from cloud_recommender.schemas.finops import FINOPS_CONTRACT_VERSION
 from cloud_recommender.services.databricks.billing_ingestion_service import (
@@ -61,7 +61,7 @@ def _test_settings() -> Settings:
 def _new_session_factory() -> tuple[Any, async_sessionmaker[Any]]:
     settings = get_settings()
     engine = create_async_engine(settings.database_url, pool_size=4, max_overflow=4)
-    return engine, async_sessionmaker(engine, expire_on_commit=False)
+    return engine, async_sessionmaker(engine, expire_on_commit=False, sync_session_class=RlsSession)
 
 
 async def _load_persisted_billing_rows() -> list[BillingUsageRecord]:
@@ -279,7 +279,7 @@ async def test_phase_05_8_postgres_rls_isolation_and_pool_reset() -> None:
     """Verify cross-tenant SELECT/INSERT/UPDATE isolation and pool reset under finops_app_runtime."""
     settings = get_settings()
     engine = create_async_engine(settings.database_url, pool_size=1, max_overflow=0)
-    sf = async_sessionmaker(engine, expire_on_commit=False)
+    sf = async_sessionmaker(engine, expire_on_commit=False, sync_session_class=RlsSession)
 
     t_a = f"rls-a-{uuid.uuid4().hex[:8]}"
     t_b = f"rls-b-{uuid.uuid4().hex[:8]}"

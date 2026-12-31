@@ -1,4 +1,4 @@
-"""Phase D9.6.2A — Verified AWS Observability & Network Intelligence Tests."""
+﻿"""Phase D9.6.2A — Verified AWS Observability & Network Intelligence Tests."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from cloud_recommender.db.session import RlsSession, set_tenant_context
 from sqlalchemy.pool import NullPool
 
 from cloud_recommender.core.auth import AuthenticatedUser, get_current_user
@@ -37,8 +38,9 @@ from cloud_recommender.services.aws.observability_service import (
 async def db_session() -> AsyncSession:  # type: ignore[misc]
     settings = get_settings()
     engine = create_async_engine(settings.database_url, poolclass=NullPool)
-    session_factory = async_sessionmaker(engine, expire_on_commit=False)
+    session_factory = async_sessionmaker(engine, expire_on_commit=False, sync_session_class=RlsSession)
     async with session_factory() as session:
+        await set_tenant_context(session, "tenant-a")
         yield session
     await engine.dispose()
 
@@ -296,8 +298,12 @@ async def test_observability_persistence_dedup_and_tenant_isolation(
         integration_config={"aws_profile": "finops-dev"},
         status="connected",
     )
-    db_session.add_all([conn_a, conn_b])
+    db_session.add(conn_a)
     await db_session.commit()
+    await set_tenant_context(db_session, "tenant-b")
+    db_session.add(conn_b)
+    await db_session.commit()
+    await set_tenant_context(db_session, "tenant-a")
 
     svc = AwsObservabilityService(get_settings())  # type: ignore[arg-type]
     ts = datetime(2026, 12, 3, 0, 0, tzinfo=UTC)
@@ -427,6 +433,7 @@ async def test_observability_persistence_dedup_and_tenant_isolation(
             )
             assert cached_b is None
     finally:
+        await set_tenant_context(db_session, "tenant-a")
         await db_session.execute(
             delete(AwsObservabilityMetricPointModel).where(
                 AwsObservabilityMetricPointModel.connection_id.in_([str(conn_a_id), str(conn_b_id)])
@@ -438,6 +445,11 @@ async def test_observability_persistence_dedup_and_tenant_isolation(
             )
         )
         await db_session.execute(
-            delete(CloudConnectionModel).where(CloudConnectionModel.id.in_([conn_a_id, conn_b_id]))
+            delete(CloudConnectionModel).where(CloudConnectionModel.id.in_([conn_a_id]))
+        )
+        await db_session.commit()
+        await set_tenant_context(db_session, "tenant-b")
+        await db_session.execute(
+            delete(CloudConnectionModel).where(CloudConnectionModel.id.in_([conn_b_id]))
         )
         await db_session.commit()

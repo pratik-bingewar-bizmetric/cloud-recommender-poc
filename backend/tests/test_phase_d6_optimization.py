@@ -1,4 +1,4 @@
-"""Phase D6 unit & integration tests: Groq provider, complexity scoring, deterministic engine & persistence."""
+﻿"""Phase D6 unit & integration tests: Groq provider, complexity scoring, deterministic engine & persistence."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ import pytest
 from pydantic import SecretStr
 from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from cloud_recommender.db.session import RlsSession, set_tenant_context
 from sqlalchemy.pool import NullPool
 
 from cloud_recommender.core.config import Settings, get_settings
@@ -326,7 +327,7 @@ def test_complexity_scoring_and_deterministic_rules() -> None:
 @pytest.mark.asyncio
 async def test_persistence_approval_gate_mocked_groq_and_cache() -> None:
     engine = create_async_engine(get_settings().database_url, poolclass=NullPool)
-    session_factory = async_sessionmaker(engine, expire_on_commit=False)
+    session_factory = async_sessionmaker(engine, expire_on_commit=False, sync_session_class=RlsSession)
     test_conn_id = "test-d6-groq-unit"
     jobs, sources, compute, cost = _sample_evidence()
     settings = Settings(
@@ -340,6 +341,7 @@ async def test_persistence_approval_gate_mocked_groq_and_cache() -> None:
 
     try:
         async with session_factory() as session:
+            await set_tenant_context(session, "default")
             generated = await service.generate_and_persist(
                 session,
                 tenant_id="default",
@@ -513,7 +515,7 @@ async def test_persistence_approval_gate_mocked_groq_and_cache() -> None:
 @pytest.mark.asyncio
 async def test_phase_d7_roadmap_and_non_fabrication() -> None:
     engine = create_async_engine(get_settings().database_url, poolclass=NullPool)
-    session_factory = async_sessionmaker(engine, expire_on_commit=False)
+    session_factory = async_sessionmaker(engine, expire_on_commit=False, sync_session_class=RlsSession)
     test_conn_id = "test-d7-roadmap-unit"
     jobs, sources, compute, cost = _sample_evidence()
     service = DatabricksOptimizationService(
@@ -522,6 +524,7 @@ async def test_phase_d7_roadmap_and_non_fabrication() -> None:
 
     try:
         async with session_factory() as session:
+            await set_tenant_context(session, "default")
             await service.generate_and_persist(
                 session,
                 tenant_id="default",

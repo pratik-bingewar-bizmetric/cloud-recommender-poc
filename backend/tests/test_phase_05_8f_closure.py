@@ -1,4 +1,4 @@
-"""Phase 05.8-F: Financial Rounding Policy, Rollup Parity & Closure Verification tests."""
+﻿"""Phase 05.8-F: Financial Rounding Policy, Rollup Parity & Closure Verification tests."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ from decimal import ROUND_HALF_UP, Decimal
 import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from cloud_recommender.db.session import RlsSession
 
 from cloud_recommender.core.config import get_settings
 
@@ -20,7 +21,7 @@ async def test_phase_05_8f_canonical_rounding_policy_and_rollup_precision() -> N
     """
     settings = get_settings()
     engine = create_async_engine(settings.database_url, echo=False)
-    sf: async_sessionmaker[AsyncSession] = async_sessionmaker(engine, expire_on_commit=False)
+    sf: async_sessionmaker[AsyncSession] = async_sessionmaker(engine, expire_on_commit=False, sync_session_class=RlsSession)
 
     try:
         async with sf() as session:

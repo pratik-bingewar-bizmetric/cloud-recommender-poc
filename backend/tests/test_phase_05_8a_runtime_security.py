@@ -1,4 +1,4 @@
-"""Phase 05.8A: Runtime Database Security & Tenant Isolation tests against real PostgreSQL."""
+﻿"""Phase 05.8A: Runtime Database Security & Tenant Isolation tests against real PostgreSQL."""
 
 from __future__ import annotations
 
@@ -21,6 +21,7 @@ from cloud_recommender.core.config import get_settings
 from cloud_recommender.db import session as db_session_mod
 from cloud_recommender.db.models import BillingUsageRecordModel
 from cloud_recommender.db.session import (
+    RlsSession,
     enforce_runtime_role,
     get_db_session,
     get_runtime_db_session,
@@ -48,7 +49,7 @@ async def test_phase_05_8a_all_11_tables_have_rls_and_runtime_role() -> None:
     """Verify all 11 tenant-scoped tables have RLS enabled, forced, and tenant_isolation_policy."""
     settings = get_settings()
     engine = create_async_engine(settings.database_url)
-    sf = async_sessionmaker(engine, expire_on_commit=False)
+    sf = async_sessionmaker(engine, expire_on_commit=False, sync_session_class=RlsSession)
 
     try:
         async with sf() as s:
@@ -104,7 +105,7 @@ async def test_phase_05_8a_runtime_role_session_and_pool_reset(
     """Verify get_runtime_db_session, db_enforce_runtime_role, and pool_size=1 SET LOCAL reset."""
     settings = get_settings()
     engine = create_async_engine(settings.database_url, pool_size=1, max_overflow=0)
-    sf = async_sessionmaker(engine, expire_on_commit=False)
+    sf = async_sessionmaker(engine, expire_on_commit=False, sync_session_class=RlsSession)
 
     monkeypatch.setattr(db_session_mod, "_engine", engine)
     monkeypatch.setattr(db_session_mod, "_session_factory", sf)
@@ -163,7 +164,7 @@ async def test_phase_05_8a_cross_tenant_isolation_jobs_and_billing() -> None:
     """Verify cross-tenant SELECT/UPDATE/INSERT isolation on finops_ingestion_jobs and billing_usage_records."""
     settings = get_settings()
     engine = create_async_engine(settings.database_url, pool_size=1, max_overflow=0)
-    sf = async_sessionmaker(engine, expire_on_commit=False)
+    sf = async_sessionmaker(engine, expire_on_commit=False, sync_session_class=RlsSession)
 
     t_a = f"sec-a-{uuid.uuid4().hex[:8]}"
     t_b = f"sec-b-{uuid.uuid4().hex[:8]}"
@@ -298,7 +299,7 @@ async def test_phase_05_8a_fail_closed_when_tenant_context_missing_or_empty() ->
     """Verify missing or empty app.current_tenant_id fails closed when app.require_tenant_context='on'."""
     settings = get_settings()
     engine = create_async_engine(settings.database_url, pool_size=1, max_overflow=0)
-    sf = async_sessionmaker(engine, expire_on_commit=False)
+    sf = async_sessionmaker(engine, expire_on_commit=False, sync_session_class=RlsSession)
 
     default_job_id = uuid.uuid4()
     try:
@@ -375,7 +376,7 @@ async def test_phase_05_8a_http_cross_tenant_denial_via_enforce_finops_tenant_sc
     """Verify cross-tenant HTTP denial via enforce_finops_tenant_scope and FastAPI test client."""
     settings = get_settings()
     engine = create_async_engine(settings.database_url)
-    sf = async_sessionmaker(engine, expire_on_commit=False)
+    sf = async_sessionmaker(engine, expire_on_commit=False, sync_session_class=RlsSession)
 
     user_a = AuthenticatedUser(sub="user-a", oid="oid-a", tid="tid-a")
     user_b = AuthenticatedUser(sub="user-b", oid="oid-b", tid="tid-b")

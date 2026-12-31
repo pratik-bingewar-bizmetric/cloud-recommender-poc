@@ -1,4 +1,4 @@
-"""Phase D9.3: Microsoft SSO, Delegated Graph Mail, OAuth Security & One-Click Tests."""
+﻿"""Phase D9.3: Microsoft SSO, Delegated Graph Mail, OAuth Security & One-Click Tests."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ import jwt
 import pytest
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from cloud_recommender.db.session import RlsSession, set_tenant_context
 from sqlalchemy.pool import NullPool
 
 from cloud_recommender.core.auth import AuthenticatedUser
@@ -42,11 +43,13 @@ from cloud_recommender.services.workload_optimization.adapters import (
 async def db_session() -> AsyncGenerator[AsyncSession, None]:
     settings = get_settings()
     engine = create_async_engine(settings.database_url, poolclass=NullPool)
-    session_factory = async_sessionmaker(engine, expire_on_commit=False, class_=AsyncSession)
+    session_factory = async_sessionmaker(engine, expire_on_commit=False, class_=AsyncSession, sync_session_class=RlsSession)
     async with session_factory() as session:
+        await set_tenant_context(session, "tenant-d93")
         yield session
         await session.rollback()
     async with session_factory() as cleanup:
+        await set_tenant_context(cleanup, "tenant-d93")
         await cleanup.execute(
             delete(AccessRequestModel).where(AccessRequestModel.tenant_id == "tenant-d93")
         )

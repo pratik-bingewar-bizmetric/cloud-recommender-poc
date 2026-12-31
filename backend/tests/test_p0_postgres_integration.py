@@ -1,4 +1,4 @@
-"""PostgreSQL integration tests for the approval-token ledger and migration 0004.
+﻿"""PostgreSQL integration tests for the approval-token ledger and migration 0004.
 
 These run ONLY against a disposable PostgreSQL that the operator names explicitly:
 
@@ -30,6 +30,7 @@ from sqlalchemy.ext.asyncio import (
     async_sessionmaker,
     create_async_engine,
 )
+from cloud_recommender.db.session import RlsSession
 
 from cloud_recommender.core.config import Settings
 from cloud_recommender.db.models import BillingApprovalTokenModel
@@ -108,7 +109,7 @@ async def engine() -> AsyncGenerator[AsyncEngine, None]:
 
 
 def _handle(engine: AsyncEngine) -> tuple[AsyncSession, LedgerHandle]:
-    session = async_sessionmaker(engine, expire_on_commit=False)()
+    session = async_sessionmaker(engine, expire_on_commit=False, sync_session_class=RlsSession)()
     return session, LedgerHandle(session=session, loop=asyncio.get_running_loop())
 
 
