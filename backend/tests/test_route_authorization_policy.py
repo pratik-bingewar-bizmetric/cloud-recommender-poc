@@ -27,13 +27,13 @@ import pytest
 from fastapi import APIRouter, Depends, FastAPI
 from fastapi.routing import APIRoute
 from httpx import ASGITransport, AsyncClient
-from route_authorization_classification import (
+from route_authorization_classification import (  # type: ignore[import-not-found]
     CATEGORIES,
     PUBLIC_CATEGORIES,
     ROUTE_CLASSIFICATION,
     USER_CATEGORIES,
 )
-from security_fixtures import (
+from security_fixtures import (  # type: ignore[import-not-found]
     APPROVED_CLIENT_ID,
     AUDIENCE,
     TENANT_ID,
@@ -117,7 +117,7 @@ def key_pair() -> Any:
 
 @pytest.fixture
 def app(key_pair: Any) -> FastAPI:
-    return build_app(policy_settings(), key_pair[1])
+    return build_app(policy_settings(), key_pair[1])  # type: ignore[no-any-return]
 
 
 def _mock_db() -> Any:
@@ -169,7 +169,7 @@ def registered_operations(app: FastAPI) -> set[tuple[str, str]]:
                 if isinstance(ctx.original_route, APIRoute):
                     add(ctx.path_format or ctx.path, ctx.methods)
         elif isinstance(route, APIRoute):
-            add(route.path, route.methods)
+            add(route.path, route.methods)  # type: ignore[arg-type]
     return ops
 
 
@@ -319,7 +319,7 @@ def _endpoint_index(app: FastAPI) -> dict[tuple[str, str], str]:
             else []
         )
         for path, methods, endpoint in contexts:
-            for method in set(methods) - {"HEAD", "OPTIONS"}:
+            for method in set(methods) - {"HEAD", "OPTIONS"}:  # type: ignore[arg-type]
                 index[(method, path)] = f"{endpoint.__module__}.{endpoint.__qualname__}"
     return index
 

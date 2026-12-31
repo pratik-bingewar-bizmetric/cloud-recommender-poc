@@ -10,10 +10,11 @@ Forensic verification covering:
 """
 
 from collections.abc import Generator
+from typing import Any
 
 import pytest
 from fastapi import HTTPException
-from sqlalchemy import create_engine
+from sqlalchemy import Engine, create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from cloud_recommender.api.routes.finops import issue_approval_token
@@ -54,7 +55,7 @@ def sql_service(signing_settings: Settings) -> DatabricksSqlService:
 
 
 @pytest.fixture
-def sqlite_engine():
+def sqlite_engine() -> Engine:
     from sqlalchemy.pool import StaticPool
 
     engine = create_engine(
@@ -67,12 +68,12 @@ def sqlite_engine():
 
 
 @pytest.fixture
-def sqlite_session_factory(sqlite_engine):
+def sqlite_session_factory(sqlite_engine: Engine) -> sessionmaker[Session]:
     return sessionmaker(bind=sqlite_engine)
 
 
 @pytest.fixture
-def sqlite_session(sqlite_session_factory) -> Generator[Session, None, None]:
+def sqlite_session(sqlite_session_factory: sessionmaker[Session]) -> Generator[Session, None, None]:
     """In-memory SQLite session for testing token persistence and atomic single-use."""
     session = sqlite_session_factory()
     yield session
@@ -419,7 +420,7 @@ def test_atomic_token_consumption_and_replay_prevention(
 
 
 def test_concurrent_token_consumption(
-    sql_service: DatabricksSqlService, sqlite_session_factory: sessionmaker
+    sql_service: DatabricksSqlService, sqlite_session_factory: sessionmaker[Any]
 ) -> None:
     """Verify that under concurrent requests, exactly ONE thread succeeds in consuming the token."""
     main_session = sqlite_session_factory()

@@ -4,6 +4,7 @@ These rows are synthetic. They must never be loaded by the application at runtim
 tests opt in explicitly via ``load_baseline_usage(service)``.
 """
 
+from decimal import Decimal
 from typing import Any
 
 from cloud_recommender.schemas.billing_ingestion import (
@@ -342,7 +343,7 @@ def add_synthetic_history(
                 usage_end_time=f"2026-11-{d:02d}T23:59:59Z",
                 usage_date=f"2026-11-{d:02d}",
                 usage_unit="DBU",
-                usage_quantity=qty,
+                usage_quantity=Decimal(str(qty)),
                 billing_origin_product="SQL",
                 usage_metadata={"warehouse_id": "05ed10a52697a344"},
                 custom_tags={"Owner": "Analytics"},

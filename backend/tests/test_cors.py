@@ -24,7 +24,7 @@ def default_app() -> FastAPI:
 def test_cors_origins_env_string_parsing() -> None:
     """Verify comma-separated CORS_ORIGINS string is parsed and stripped into clean list."""
     s = Settings(
-        cors_origins="https://portal.fabric.microsoft.com, https://my-custom-app.com , http://localhost:8080"
+        cors_origins="https://portal.fabric.microsoft.com, https://my-custom-app.com , http://localhost:8080"  # type: ignore[arg-type]
     )
     assert s.cors_origins == [
         "https://portal.fabric.microsoft.com",

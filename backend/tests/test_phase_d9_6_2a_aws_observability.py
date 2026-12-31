@@ -19,6 +19,7 @@ from cloud_recommender.db.models import (
     AwsObservabilityMetricPointModel,
     CloudConnectionModel,
 )
+from cloud_recommender.db.session import RlsSession, set_tenant_context
 from cloud_recommender.schemas.aws_observability import (
     AwsFlowLogStatusItem,
     AwsMetricPointOut,
@@ -37,14 +38,17 @@ from cloud_recommender.services.aws.observability_service import (
 async def db_session() -> AsyncSession:  # type: ignore[misc]
     settings = get_settings()
     engine = create_async_engine(settings.database_url, poolclass=NullPool)
-    session_factory = async_sessionmaker(engine, expire_on_commit=False)
+    session_factory = async_sessionmaker(
+        engine, expire_on_commit=False, sync_session_class=RlsSession
+    )
     async with session_factory() as session:
+        await set_tenant_context(session, "tenant-a")
         yield session
     await engine.dispose()
 
 
 def test_nat_gateway_classification_intermittent_vs_idle() -> None:
-    svc = AwsObservabilityService(get_settings())
+    svc = AwsObservabilityService(get_settings())  # type: ignore[arg-type]
     now = datetime(2026, 12, 3, 12, 0, tzinfo=UTC)
 
     # Intermittent: 2 non-zero days out of 4
@@ -110,7 +114,7 @@ def test_nat_gateway_classification_intermittent_vs_idle() -> None:
 
 
 def test_privatelink_and_gateway_endpoint_separation_and_recommendations() -> None:
-    svc = AwsObservabilityService(get_settings())
+    svc = AwsObservabilityService(get_settings())  # type: ignore[arg-type]
     now = datetime(2026, 12, 3, 12, 0, tzinfo=UTC)
 
     nats = [
@@ -220,7 +224,7 @@ def test_vpc_flow_log_parsing_and_log_redaction() -> None:
 
 
 def test_bedrock_operational_extraction_ignores_validation_and_never_stores_prompts() -> None:
-    svc = AwsObservabilityService(get_settings())
+    svc = AwsObservabilityService(get_settings())  # type: ignore[arg-type]
     validation_event = json.dumps(
         {
             "schemaType": "ModelInvocationLogTest",
@@ -296,10 +300,14 @@ async def test_observability_persistence_dedup_and_tenant_isolation(
         integration_config={"aws_profile": "finops-dev"},
         status="connected",
     )
-    db_session.add_all([conn_a, conn_b])
+    db_session.add(conn_a)
     await db_session.commit()
+    await set_tenant_context(db_session, "tenant-b")
+    db_session.add(conn_b)
+    await db_session.commit()
+    await set_tenant_context(db_session, "tenant-a")
 
-    svc = AwsObservabilityService(get_settings())
+    svc = AwsObservabilityService(get_settings())  # type: ignore[arg-type]
     ts = datetime(2026, 12, 3, 0, 0, tzinfo=UTC)
     series = AwsNetworkMetricSeries(
         resource_id="nat-dedup-test",
@@ -427,6 +435,7 @@ async def test_observability_persistence_dedup_and_tenant_isolation(
             )
             assert cached_b is None
     finally:
+        await set_tenant_context(db_session, "tenant-a")
         await db_session.execute(
             delete(AwsObservabilityMetricPointModel).where(
                 AwsObservabilityMetricPointModel.connection_id.in_([str(conn_a_id), str(conn_b_id)])
@@ -438,6 +447,11 @@ async def test_observability_persistence_dedup_and_tenant_isolation(
             )
         )
         await db_session.execute(
-            delete(CloudConnectionModel).where(CloudConnectionModel.id.in_([conn_a_id, conn_b_id]))
+            delete(CloudConnectionModel).where(CloudConnectionModel.id.in_([conn_a_id]))
+        )
+        await db_session.commit()
+        await set_tenant_context(db_session, "tenant-b")
+        await db_session.execute(
+            delete(CloudConnectionModel).where(CloudConnectionModel.id.in_([conn_b_id]))
         )
         await db_session.commit()

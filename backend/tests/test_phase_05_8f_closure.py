@@ -9,6 +9,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from cloud_recommender.core.config import get_settings
+from cloud_recommender.db.session import RlsSession
 
 
 @pytest.mark.asyncio
@@ -20,7 +21,9 @@ async def test_phase_05_8f_canonical_rounding_policy_and_rollup_precision() -> N
     """
     settings = get_settings()
     engine = create_async_engine(settings.database_url, echo=False)
-    sf: async_sessionmaker[AsyncSession] = async_sessionmaker(engine, expire_on_commit=False)
+    sf: async_sessionmaker[AsyncSession] = async_sessionmaker(
+        engine, expire_on_commit=False, sync_session_class=RlsSession
+    )
 
     try:
         async with sf() as session:

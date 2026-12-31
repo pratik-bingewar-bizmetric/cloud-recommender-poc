@@ -50,8 +50,8 @@ def test_canonical_billing_record_creation_and_focus_alignment() -> None:
         service_category="Compute",
         service_name="Azure Databricks",
         sku_name="SERVERLESS_SQL_COMPUTE",
-        usage_start_time="2026-11-01T00:00:00Z",
-        usage_end_time="2026-11-01T23:59:59Z",
+        usage_start_time="2026-11-01T00:00:00Z",  # type: ignore[arg-type]
+        usage_end_time="2026-11-01T23:59:59Z",  # type: ignore[arg-type]
         usage_date="2026-11-01",
         usage_quantity=Decimal("4793.0000"),
         usage_unit="DBU",
@@ -98,8 +98,8 @@ def test_azure_cost_management_seeded_decimal_calculation() -> None:
             service_category="Storage",
             service_name="Storage",
             sku_name="Standard Hot",
-            usage_start_time="2026-11-01T00:00:00Z",
-            usage_end_time="2026-11-01T23:59:59Z",
+            usage_start_time="2026-11-01T00:00:00Z",  # type: ignore[arg-type]
+            usage_end_time="2026-11-01T23:59:59Z",  # type: ignore[arg-type]
             usage_date="2026-11-01",
             usage_quantity=Decimal("100.0"),
             usage_unit="GB",
@@ -113,8 +113,8 @@ def test_azure_cost_management_seeded_decimal_calculation() -> None:
             service_category="Network",
             service_name="Virtual Network",
             sku_name="Egress Bandwidth",
-            usage_start_time="2026-11-01T00:00:00Z",
-            usage_end_time="2026-11-01T23:59:59Z",
+            usage_start_time="2026-11-01T00:00:00Z",  # type: ignore[arg-type]
+            usage_end_time="2026-11-01T23:59:59Z",  # type: ignore[arg-type]
             usage_date="2026-11-01",
             usage_quantity=Decimal("42.8"),
             usage_unit="TB",
@@ -168,6 +168,9 @@ def test_ai_spend_double_counting_safeguard() -> None:
     dbx_kpi = overview.kpis["databricks_spend"]
     tot_kpi = overview.kpis["total_spend"]
 
+    assert ai_kpi.value is not None
+    assert dbx_kpi.value is not None
+    assert tot_kpi.value is not None
     assert ai_kpi.value == pytest.approx(exp["by_product"]["MODEL_SERVING"])
     assert dbx_kpi.value == pytest.approx(exp["total_cost"])
     assert tot_kpi.value == dbx_kpi.value  # no Azure infra is added without Cost Management data
@@ -231,7 +234,7 @@ def test_identical_legitimate_records_with_different_source_ids_preserved() -> N
         usage_end_time="2026-11-04T12:00:00Z",
         usage_date="2026-11-04",
         usage_unit="DBU",
-        usage_quantity=10.0,
+        usage_quantity=Decimal("10.0"),
         record_type="original",
         ingestion_date="2026-11-05",
         billing_origin_product="SQL",
@@ -247,7 +250,7 @@ def test_identical_legitimate_records_with_different_source_ids_preserved() -> N
         usage_end_time="2026-11-04T12:00:00Z",
         usage_date="2026-11-04",
         usage_unit="DBU",
-        usage_quantity=10.0,
+        usage_quantity=Decimal("10.0"),
         record_type="original",
         ingestion_date="2026-11-05",
         billing_origin_product="SQL",
@@ -280,7 +283,7 @@ def test_repeated_ingestion_of_same_source_record() -> None:
         usage_end_time="2026-11-04T23:59:59Z",
         usage_date="2026-11-04",
         usage_unit="DBU",
-        usage_quantity=25.0,
+        usage_quantity=Decimal("25.0"),
         record_type="original",
         ingestion_date="2026-11-05",
         billing_origin_product="ALL_PURPOSE",
@@ -315,7 +318,7 @@ def test_negative_retractions_and_sla_adjustments() -> None:
         usage_end_time="2026-11-04T23:59:59Z",
         usage_date="2026-11-04",
         usage_unit="DBU",
-        usage_quantity=-500.0,  # Negative usage
+        usage_quantity=Decimal("-500.0"),  # Negative usage
         record_type="retraction",
         ingestion_date="2026-11-05",
         billing_origin_product="SQL",
@@ -326,7 +329,7 @@ def test_negative_retractions_and_sla_adjustments() -> None:
     assert res["retraction_count"] == 1
 
     new_dbu = sum(r.usage_quantity for r in service._usage_store.values())
-    assert new_dbu == initial_dbu - 500.0
+    assert new_dbu == initial_dbu - Decimal("500.0")
     # Effective cost is negative
     assert service._usage_store["rec-retract-001"].effective_cost == -1100.0
 
@@ -346,7 +349,7 @@ def test_revised_billing_records_accounting() -> None:
         usage_end_time="2026-11-01T23:59:59Z",
         usage_date="2026-11-01",
         usage_unit="DBU",
-        usage_quantity=100.0,
+        usage_quantity=Decimal("100.0"),
         record_type="original",
         ingestion_date="2026-11-02",
         billing_origin_product="SQL",
@@ -364,7 +367,7 @@ def test_revised_billing_records_accounting() -> None:
         usage_end_time="2026-11-01T23:59:59Z",
         usage_date="2026-11-01",
         usage_unit="DBU",
-        usage_quantity=-100.0,
+        usage_quantity=Decimal("-100.0"),
         record_type="retraction",
         ingestion_date="2026-11-04",
         billing_origin_product="SQL",
@@ -379,7 +382,7 @@ def test_revised_billing_records_accounting() -> None:
         usage_end_time="2026-11-01T23:59:59Z",
         usage_date="2026-11-01",
         usage_unit="DBU",
-        usage_quantity=80.0,  # Revised quantity
+        usage_quantity=Decimal("80.0"),  # Revised quantity
         record_type="restatement",
         ingestion_date="2026-11-04",
         billing_origin_product="SQL",
@@ -413,7 +416,7 @@ def test_duplicate_pagination_handling() -> None:
             usage_end_time="2026-11-01T23:59:59Z",
             usage_date="2026-11-01",
             usage_unit="DBU",
-            usage_quantity=10.0,
+            usage_quantity=Decimal("10.0"),
             record_type="original",
             ingestion_date="2026-11-02",
             billing_origin_product="SQL",
@@ -432,7 +435,7 @@ def test_duplicate_pagination_handling() -> None:
             usage_end_time="2026-11-01T23:59:59Z",
             usage_date="2026-11-01",
             usage_unit="DBU",
-            usage_quantity=10.0,
+            usage_quantity=Decimal("10.0"),
             record_type="original",
             ingestion_date="2026-11-02",
             billing_origin_product="SQL",
@@ -466,7 +469,7 @@ def test_overlapping_ingestion_windows() -> None:
             usage_end_time="2026-11-01T23:59:59Z",
             usage_date="2026-11-01",
             usage_unit="DBU",
-            usage_quantity=10.0,
+            usage_quantity=Decimal("10.0"),
             record_type="original",
             ingestion_date="2026-11-02",
             billing_origin_product="SQL",
@@ -481,7 +484,7 @@ def test_overlapping_ingestion_windows() -> None:
             usage_end_time="2026-11-02T23:59:59Z",
             usage_date="2026-11-02",
             usage_unit="DBU",
-            usage_quantity=10.0,
+            usage_quantity=Decimal("10.0"),
             record_type="original",
             ingestion_date="2026-11-03",
             billing_origin_product="SQL",
@@ -499,7 +502,7 @@ def test_overlapping_ingestion_windows() -> None:
             usage_end_time="2026-11-02T23:59:59Z",
             usage_date="2026-11-02",
             usage_unit="DBU",
-            usage_quantity=10.0,
+            usage_quantity=Decimal("10.0"),
             record_type="original",
             ingestion_date="2026-11-03",
             billing_origin_product="SQL",
@@ -514,7 +517,7 @@ def test_overlapping_ingestion_windows() -> None:
             usage_end_time="2026-11-03T23:59:59Z",
             usage_date="2026-11-03",
             usage_unit="DBU",
-            usage_quantity=10.0,
+            usage_quantity=Decimal("10.0"),
             record_type="original",
             ingestion_date="2026-11-04",
             billing_origin_product="SQL",

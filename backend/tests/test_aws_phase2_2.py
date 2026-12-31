@@ -26,7 +26,7 @@ from cloud_recommender.services.aws.sync_approval_service import (
 )
 
 
-def test_operation_validator_rejects_conflicting_action_parameters():
+def test_operation_validator_rejects_conflicting_action_parameters() -> None:
     """Verify that multiple contradictory Action parameters in query or body trigger ValueError."""
     # 1. Conflicting Action parameters within URL query
     with pytest.raises(ValueError, match="Conflicting Action parameters"):
@@ -46,7 +46,7 @@ def test_operation_validator_rejects_conflicting_action_parameters():
         )
 
 
-def test_operation_validator_rejects_conflicting_amz_target_headers():
+def test_operation_validator_rejects_conflicting_amz_target_headers() -> None:
     """Verify that contradictory X-Amz-Target headers trigger ValueError."""
     with pytest.raises(ValueError, match="Conflicting X-Amz-Target headers"):
         validate_outbound_aws_request(
@@ -60,7 +60,7 @@ def test_operation_validator_rejects_conflicting_amz_target_headers():
         )
 
 
-def test_operation_validator_enforces_approved_plan_scope():
+def test_operation_validator_enforces_approved_plan_scope() -> None:
     """Verify that operations outside the approved plan scope are rejected with PermissionError."""
     approved = frozenset({"ce:GetCostAndUsage", "sts:GetCallerIdentity"})
 
@@ -83,7 +83,7 @@ def test_operation_validator_enforces_approved_plan_scope():
         )
 
 
-def test_eks_rest_api_architecture_action_extraction():
+def test_eks_rest_api_architecture_action_extraction() -> None:
     """Verify that EKS REST API endpoints are correctly extracted as REST operations."""
     # ListClusters
     action_list = validate_outbound_aws_request(
@@ -116,7 +116,7 @@ def test_eks_rest_api_architecture_action_extraction():
 
 
 @pytest.mark.asyncio
-async def test_phase2_2_canonical_synchronization_plan():
+async def test_phase2_2_canonical_synchronization_plan() -> None:
     """Verify the Phase 2.2 canonical synchronization plan parameters and budget calculation."""
     from cloud_recommender.services.aws.sync_approval_service import AwsSyncPreviewRequest
 
@@ -166,7 +166,7 @@ async def test_phase2_2_canonical_synchronization_plan():
         )
 
 
-def test_phase2_2_exact_cost_breakdown_formula():
+def test_phase2_2_exact_cost_breakdown_formula() -> None:
     """Verify the exact arithmetic breakdown for the 5-operation Phase 2.2 plan."""
     ce_unit_cost = Decimal("0.0100")
     cw_metric_unit_cost = Decimal("0.00001")
@@ -190,7 +190,7 @@ def test_phase2_2_exact_cost_breakdown_formula():
     assert total_estimated <= reservation_cap
 
 
-def test_budget_override_safety_guardrails():
+def test_budget_override_safety_guardrails() -> None:
     """Verify that client-controlled budget overrides cannot exceed server caps or use invalid numbers."""
     from cloud_recommender.services.aws.sync_approval_service import (
         AwsSyncApprovalService,
@@ -234,7 +234,7 @@ def test_budget_override_safety_guardrails():
 
 
 @pytest.mark.asyncio
-async def test_durable_postgresql_persistence_and_replay_protection():
+async def test_durable_postgresql_persistence_and_replay_protection() -> None:
     """Verify durable token persistence, atomic consumption, cross-worker replay, and idempotency."""
     from datetime import UTC, datetime
 

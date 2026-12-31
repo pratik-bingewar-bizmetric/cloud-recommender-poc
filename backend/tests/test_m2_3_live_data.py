@@ -8,6 +8,7 @@ claims live Databricks verification.
 
 import json
 from datetime import UTC, datetime
+from decimal import Decimal
 
 import httpx
 import pytest
@@ -171,10 +172,10 @@ def test_approved_ingestion_run_populates_store_and_is_idempotent() -> None:
 
         def execute_read_only_statement(self, **_: object) -> list[dict[str, object]]:
             self.calls += 1
-            return rows
+            return rows  # type: ignore[return-value]
 
     stub = _Sql()
-    svc._get_sql_service_for_workspace = lambda _w: stub  # type: ignore[method-assign,assignment]
+    svc._get_sql_service_for_workspace = lambda _w: stub  # type: ignore[method-assign,assignment,return-value]
     from cloud_recommender.schemas.billing_ingestion import IngestionRunCreateRequest
 
     req = IngestionRunCreateRequest(is_approved=True, approval_token="TEST-APPROVED-TOKEN")
@@ -209,7 +210,7 @@ def test_allocation_keeps_untagged_spend_unallocated_and_never_distributes_it() 
                 usage_end_time="2026-11-01T01:00:00Z",
                 usage_date="2026-11-01",
                 usage_unit="DBU",
-                usage_quantity=100.0,
+                usage_quantity=Decimal("100.0"),
                 billing_origin_product="SQL",
                 custom_tags={"team": "Growth"},
             ),
@@ -221,7 +222,7 @@ def test_allocation_keeps_untagged_spend_unallocated_and_never_distributes_it() 
                 usage_end_time="2026-11-01T01:00:00Z",
                 usage_date="2026-11-01",
                 usage_unit="DBU",
-                usage_quantity=50.0,
+                usage_quantity=Decimal("50.0"),
                 billing_origin_product="SQL",
                 custom_tags={},
             ),
@@ -260,7 +261,7 @@ def test_retractions_reduce_spend_and_are_not_dropped() -> None:
                 usage_end_time="2026-11-01T01:00:00Z",
                 usage_date="2026-11-01",
                 usage_unit="DBU",
-                usage_quantity=q,
+                usage_quantity=Decimal(str(q)),
                 record_type=rt,
                 billing_origin_product="SQL",
             )

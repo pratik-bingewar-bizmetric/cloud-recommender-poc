@@ -9,7 +9,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 from decimal import Decimal
 
-from cloud_recommender.schemas.billing_ingestion import (
+from cloud_recommender.schemas.billing_ingestion import (  # type: ignore[attr-defined]
     BillingUsageRecord,
     CostBasis,
     MatchStatus,

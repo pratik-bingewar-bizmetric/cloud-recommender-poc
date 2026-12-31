@@ -162,6 +162,14 @@ class Settings(BaseSettings):
     )
     session_cookie_name: str = Field(default="finops_session")
     csrf_cookie_name: str = Field(default="finops_csrf")
+    cookie_samesite: Literal["lax", "none", "strict"] = Field(
+        default="lax",
+        description=(
+            "SameSite attribute for session and CSRF cookies. "
+            "Set to 'none' when frontend and backend are on different registrable domains "
+            "(requires Secure=true). Keep 'lax' for same-site deployments and local dev."
+        ),
+    )
     session_ttl_hours: int = Field(default=12, ge=1, le=168)
     remember_me_days: int = Field(default=14, ge=1, le=90)
 
@@ -1138,8 +1146,7 @@ def get_settings() -> Settings:
     developer ``.env`` in tests. ``_env_file=None`` disables dotenv for the empty (testing) case.
     """
     files = default_env_files()  # module-level name so tests may monkeypatch it
-    # `_env_file` is a pydantic-settings init option that the type stubs do not declare.
-    return Settings(_env_file=files or None)  # type: ignore[call-arg]
+    return Settings(_env_file=files or None)
 
 
 def get_operational_settings() -> Settings:

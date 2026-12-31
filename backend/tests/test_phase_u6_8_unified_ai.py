@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -44,7 +45,7 @@ class _FakeGroqClient:
             generations_remaining_this_hour=10,
         )
 
-    async def complete_structured(self, **_kwargs):
+    async def complete_structured(self, **_kwargs: Any) -> Any:
         self.calls += 1
         return _FakeGroqResult(
             payload=UnifiedAiOutputPayload(
@@ -81,7 +82,7 @@ class _FakeGroqClient:
 async def test_unified_ai_approval_cache_dedup_and_isolation() -> None:
     fake = _FakeGroqClient()
     svc = UnifiedAiIntelligenceService(
-        settings=Settings(groq_enabled=True, groq_api_key="test-key"),
+        settings=Settings(groq_enabled=True, groq_api_key="test-key"),  # type: ignore[arg-type]
         groq_client=fake,  # type: ignore[arg-type]
         max_calls_per_hour=2,
     )

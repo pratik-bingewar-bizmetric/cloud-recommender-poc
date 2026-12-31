@@ -12,7 +12,7 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi import FastAPI, HTTPException
 from httpx import ASGITransport, AsyncClient
-from security_fixtures import PRODUCTION_SECURITY, build_app, make_token, new_rsa_key
+from security_fixtures import PRODUCTION_SECURITY, build_app, make_token, new_rsa_key  # type: ignore[import-not-found]
 
 from cloud_recommender.api.routes.finops import get_finops_service
 from cloud_recommender.api.routes.pricing import get_pricing_engine
@@ -24,7 +24,7 @@ from cloud_recommender.services.databricks.finops_analytics_service import FinOp
 
 @pytest.fixture(scope="module")
 def keys() -> tuple[rsa.RSAPrivateKey, rsa.RSAPublicKey]:
-    return new_rsa_key()
+    return new_rsa_key()  # type: ignore[no-any-return]
 
 
 def make_app(keys: tuple[rsa.RSAPrivateKey, rsa.RSAPublicKey], **settings_kw: Any) -> FastAPI:
@@ -34,7 +34,7 @@ def make_app(keys: tuple[rsa.RSAPrivateKey, rsa.RSAPublicKey], **settings_kw: An
         catalog_offline_mode=True,
         **{**PRODUCTION_SECURITY, **settings_kw},
     )
-    return build_app(settings, keys[1])
+    return build_app(settings, keys[1])  # type: ignore[no-any-return]
 
 
 async def post(app: FastAPI, path: str, token: str, **kwargs: Any) -> Any:

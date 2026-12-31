@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Generator
 from decimal import Decimal
 from unittest.mock import MagicMock, patch
 
@@ -17,7 +18,7 @@ from cloud_recommender.services.databricks.auth import (
     DatabricksAuthError,
     DatabricksAuthService,
 )
-from cloud_recommender.services.databricks.billing_ingestion_service import (
+from cloud_recommender.services.databricks.billing_ingestion_service import (  # type: ignore[attr-defined]
     BillingIngestionService,
     BillingPriceRecord,
     BillingUsageRecord,
@@ -26,7 +27,7 @@ from cloud_recommender.services.databricks.workspace_service import DatabricksWo
 
 
 @pytest.fixture(autouse=True)
-def _reset_workspace_class_state():
+def _reset_workspace_class_state() -> Generator[None, None, None]:
     DatabricksWorkspaceService._shared_workspaces.clear()
     DatabricksWorkspaceService._pat_credentials.clear()
     yield
@@ -105,7 +106,9 @@ def test_cli_auth_backward_compatibility() -> None:
 
 
 @pytest.mark.asyncio
-async def test_encrypted_pat_storage_and_auth_method_switch(monkeypatch) -> None:
+async def test_encrypted_pat_storage_and_auth_method_switch(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.setenv("CONNECTION_KEY_PROVIDER", "local_file")
     DatabricksWorkspaceService._shared_workspaces.clear()
     DatabricksWorkspaceService._pat_credentials.clear()
@@ -121,7 +124,7 @@ async def test_encrypted_pat_storage_and_auth_method_switch(monkeypatch) -> None
                 cloud=DatabricksCloud.AWS,
                 auth_method="pat",
                 warehouse_id="49b83e4b7b4b75f2",
-                pat_token="dapi_secret_pat_987654321",
+                pat_token="dapi_secret_pat_987654321",  # type: ignore[arg-type]
                 save_preference="session",
             ),
             owner_tid="bizmetric",
@@ -294,7 +297,9 @@ async def test_mixed_cloud_and_databricks_records_do_not_break_cloud_listing() -
 
 
 @pytest.mark.asyncio
-async def test_pat_auth_method_not_overwritten_by_new_service_instance(monkeypatch) -> None:
+async def test_pat_auth_method_not_overwritten_by_new_service_instance(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.setenv("CONNECTION_KEY_PROVIDER", "local_file")
     DatabricksWorkspaceService._shared_workspaces.clear()
     DatabricksWorkspaceService._pat_credentials.clear()
@@ -305,7 +310,7 @@ async def test_pat_auth_method_not_overwritten_by_new_service_instance(monkeypat
             "databricks-finops-dev",
             DatabricksCredentialUpdateRequest(
                 auth_method="pat",
-                pat_token="dapi_persisted_test_token_123456",
+                pat_token="dapi_persisted_test_token_123456",  # type: ignore[arg-type]
                 warehouse_id="49b83e4b7b4b75f2",
                 save_preference="session",
             ),
@@ -325,7 +330,9 @@ async def test_pat_auth_method_not_overwritten_by_new_service_instance(monkeypat
 
 
 @pytest.mark.asyncio
-async def test_cross_tenant_pat_isolation_refuses_other_owner_decrypt(monkeypatch) -> None:
+async def test_cross_tenant_pat_isolation_refuses_other_owner_decrypt(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.setenv("CONNECTION_KEY_PROVIDER", "local_file")
     svc_a = DatabricksWorkspaceService(settings=_dev_settings())
     svc_a._owner_key = "tenant-a:user-a"
@@ -334,7 +341,7 @@ async def test_cross_tenant_pat_isolation_refuses_other_owner_decrypt(monkeypatc
             "databricks-finops-dev",
             DatabricksCredentialUpdateRequest(
                 auth_method="pat",
-                pat_token="dapi_tenant_a_secret_token_999",
+                pat_token="dapi_tenant_a_secret_token_999",  # type: ignore[arg-type]
                 warehouse_id="49b83e4b7b4b75f2",
                 save_preference="session",
             ),
@@ -353,7 +360,9 @@ async def test_cross_tenant_pat_isolation_refuses_other_owner_decrypt(monkeypatc
 
 
 @pytest.mark.asyncio
-async def test_editing_unrelated_field_preserves_encrypted_pat(monkeypatch) -> None:
+async def test_editing_unrelated_field_preserves_encrypted_pat(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.setenv("CONNECTION_KEY_PROVIDER", "local_file")
     svc = DatabricksWorkspaceService(settings=_dev_settings())
     svc._owner_key = "bizmetric:admin"
@@ -362,7 +371,7 @@ async def test_editing_unrelated_field_preserves_encrypted_pat(monkeypatch) -> N
             "databricks-finops-dev",
             DatabricksCredentialUpdateRequest(
                 auth_method="pat",
-                pat_token="dapi_original_pat_token_12345",
+                pat_token="dapi_original_pat_token_12345",  # type: ignore[arg-type]
                 warehouse_id="49b83e4b7b4b75f2",
                 save_preference="session",
             ),

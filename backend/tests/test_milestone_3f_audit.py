@@ -114,10 +114,15 @@ def test_audit_kpi_mathematical_reconciliation(service: FinOpsAnalyticsService) 
     spend = overview.kpis["databricks_spend"].value
     dbu = overview.kpis["dbu_consumption"].value
     rate = cost.kpis["effective_rate"].value
+    assert spend is not None
+    assert dbu is not None
+    assert rate is not None
     assert abs(spend - dbu * rate) <= 0.01 * max(1.0, dbu)  # rate is rounded to 4 dp
 
     ledger_sum = sum(item.effective_cost for item in cost.billing_ledger)
-    assert abs(cost.kpis["gross_consumption"].value - ledger_sum) <= 0.01
+    gross = cost.kpis["gross_consumption"].value
+    assert gross is not None
+    assert abs(gross - ledger_sum) <= 0.01
 
 
 def test_audit_spend_composition_vs_kpis(service: FinOpsAnalyticsService) -> None:

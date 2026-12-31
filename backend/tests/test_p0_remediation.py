@@ -134,8 +134,8 @@ def test_d5_app_filter_uses_app_id_only() -> None:
 
 def _analytics(svc: BillingIngestionService) -> FinOpsAnalyticsService:
     analytics = FinOpsAnalyticsService.__new__(FinOpsAnalyticsService)
-    analytics._billing_service = svc  # type: ignore[attr-defined]
-    analytics.validate_scope = lambda _w, **_kw: ["all"]  # type: ignore[method-assign,assignment]
+    analytics._billing_service = svc
+    analytics.validate_scope = lambda _w, **_kw: ["all"]  # type: ignore[method-assign]
     return analytics
 
 
@@ -224,7 +224,7 @@ def test_currency_analytics_leaves_single_currency_rows_alone() -> None:
 
 @pytest.fixture(autouse=True)
 def _no_sleep(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(sql_client_module.time, "sleep", lambda _s: None)
+    monkeypatch.setattr(sql_client_module.time, "sleep", lambda _s: None)  # type: ignore[attr-defined]
 
 
 def _running_service(api: Any) -> DatabricksSqlService:
@@ -272,7 +272,7 @@ def test_c1_statement_that_never_finishes_times_out_cancels_and_raises(
 ) -> None:
     cancelled: list[str] = []
     clock = iter(range(0, 10_000, 20))
-    monkeypatch.setattr(sql_client_module.time, "monotonic", lambda: float(next(clock)))
+    monkeypatch.setattr(sql_client_module.time, "monotonic", lambda: float(next(clock)))  # type: ignore[attr-defined]
     api = _api(
         _statement_response(COLS, [], state="RUNNING"),
         get_statement=lambda _id: _statement_response(COLS, [], state="RUNNING"),
@@ -480,7 +480,7 @@ def test_c2_rate_card_at_its_bound_is_incomplete_and_flagged_on_the_summary(
     monkeypatch.setattr(bis, "PRICE_ROW_LIMIT", 3)
     svc = _running_service(_api(_statement_response(PRICE_COLS, [_price_row(i) for i in range(3)])))
     billing = BillingIngestionService(sql_service=svc)
-    q = bis.build_list_prices_query(limit=3)
+    q = bis.build_list_prices_query(limit=3)  # type: ignore[attr-defined]
     tok = svc.issue_approval_token(
         query=q, warehouse_id=WH, approver_roles=["FinOpsAdmin"], max_rows=3
     )
@@ -729,7 +729,7 @@ async def test_p1_authenticated_discovery_is_unchanged() -> None:
     from unittest.mock import AsyncMock
 
     from cloud_recommender.core.config import Settings
-    from cloud_recommender.schemas.inventory import CloudProvider, CloudScopeSummary
+    from cloud_recommender.schemas.inventory import CloudProvider, CloudScopeSummary  # type: ignore[attr-defined]
     from cloud_recommender.services.configuration.configuration_service import (
         ConfigurationService,
     )
@@ -803,5 +803,5 @@ def test_migration_0004_matches_the_orm_for_run_and_price_identity() -> None:
 
     run_cols = {c.name for c in inspect(BillingIngestionRunModel).columns}
     assert {"error_count", "shared_record_id_count", "result_complete", "error_code"} <= run_cols
-    index_names = {i.name for i in BillingPriceRecordModel.__table__.indexes}
+    index_names = {i.name for i in BillingPriceRecordModel.__table__.indexes}  # type: ignore[attr-defined]
     assert "uq_billing_price_identity" in index_names

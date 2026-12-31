@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
-from security_fixtures import PRODUCTION_SECURITY, build_app, new_rsa_key
+from security_fixtures import PRODUCTION_SECURITY, build_app, new_rsa_key  # type: ignore[import-not-found]
 
 from cloud_recommender.core.config import Settings
 from cloud_recommender.main import lifespan

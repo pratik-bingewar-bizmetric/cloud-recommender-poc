@@ -27,6 +27,7 @@
 
 from datetime import UTC, datetime
 from decimal import Decimal
+from typing import Any
 from unittest.mock import AsyncMock, patch
 
 import httpx
@@ -53,7 +54,7 @@ from cloud_recommender.services.aws.sync_approval_service import (
 
 
 @pytest.fixture
-def mock_creds():
+def mock_creds() -> AwsCredentials:
     return AwsCredentials(
         account_id="435305479688",
         access_key_id="ASIATESTEXAMPLEDUMMY",
@@ -69,7 +70,7 @@ def mock_creds():
 # =============================================================================
 
 
-def test_decimal_conversion_and_rounding():
+def test_decimal_conversion_and_rounding() -> None:
     d1 = _to_decimal("14.2567")
     d2 = _to_decimal("-3.50")
     d3 = _to_decimal(None)
@@ -83,7 +84,7 @@ def test_decimal_conversion_and_rounding():
 
 
 @pytest.mark.asyncio
-async def test_cost_explorer_pagination(mock_creds):
+async def test_cost_explorer_pagination(mock_creds: Any) -> None:
     service = AwsCostExplorerService()
 
     page1 = {
@@ -121,7 +122,7 @@ async def test_cost_explorer_pagination(mock_creds):
 
 
 @pytest.mark.asyncio
-async def test_cost_forecast_projection_formula(mock_creds):
+async def test_cost_forecast_projection_formula(mock_creds: Any) -> None:
     service = AwsCostExplorerService()
 
     mock_forecast_resp = {
@@ -157,7 +158,7 @@ async def test_cost_forecast_projection_formula(mock_creds):
             assert forecast.prediction_interval_upper_bound == 80.00  # 50 + 30
 
 
-def test_negative_adjustments_and_credits():
+def test_negative_adjustments_and_credits() -> None:
     service = AwsCostExplorerService()
     mock_resp = {
         "ResultsByTime": [
@@ -192,7 +193,7 @@ def test_negative_adjustments_and_credits():
 # =============================================================================
 
 
-def test_sync_preview_generation():
+def test_sync_preview_generation() -> None:
     svc = AwsSyncApprovalService()
     req = AwsSyncPreviewRequest(
         account_id="435305479688",
@@ -207,7 +208,7 @@ def test_sync_preview_generation():
     assert preview.recommended_budget_usd == 0.05
 
 
-def test_sync_token_lifecycle_and_single_use():
+def test_sync_token_lifecycle_and_single_use() -> None:
     svc = AwsSyncApprovalService()
     preview = svc.generate_preview(
         AwsSyncPreviewRequest(start_date="2026-11-01", end_date="2026-11-26")
@@ -229,7 +230,7 @@ def test_sync_token_lifecycle_and_single_use():
     assert "already been consumed" in str(exc_info.value)
 
 
-def test_sync_token_cross_tenant_rejection():
+def test_sync_token_cross_tenant_rejection() -> None:
     svc = AwsSyncApprovalService()
     preview = svc.generate_preview(
         AwsSyncPreviewRequest(start_date="2026-11-01", end_date="2026-11-26")
@@ -246,7 +247,7 @@ def test_sync_token_cross_tenant_rejection():
     assert "Cross-tenant" in str(exc_info.value)
 
 
-def test_budget_guard_limit_enforcement():
+def test_budget_guard_limit_enforcement() -> None:
     guard = AwsBudgetGuard(max_requests=3, approved_budget_usd=Decimal("0.05"))
     guard.check_and_increment("cost_explorer", count=2)
     assert guard.executed_requests == 2
@@ -262,7 +263,7 @@ def test_budget_guard_limit_enforcement():
 # =============================================================================
 
 
-def test_sigv4_outbound_allowlist_enforcement():
+def test_sigv4_outbound_allowlist_enforcement() -> None:
     # 1. Approved amazonaws.com domain passes
     headers = sign_aws_request(
         method="GET",
@@ -283,7 +284,7 @@ def test_sigv4_outbound_allowlist_enforcement():
     assert "allowlist" in str(exc_info.value)
 
     # 3. Mutating action (DELETE) is rejected
-    with pytest.raises(PermissionError) as exc_info:
+    with pytest.raises(PermissionError) as exc_info:  # type: ignore[assignment]
         sign_aws_request(
             method="DELETE",
             url="https://ec2.eu-north-1.amazonaws.com/?Action=TerminateInstances",
@@ -298,7 +299,7 @@ def test_sigv4_outbound_allowlist_enforcement():
 # =============================================================================
 
 
-def test_pricing_canonical_cache_key():
+def test_pricing_canonical_cache_key() -> None:
     svc = AwsPricingService()
     key1 = svc._build_canonical_cache_key(
         "AmazonEC2", "eu-north-1", "AWS::EC2::Instance", "t3.micro", "gp3"
@@ -312,7 +313,7 @@ def test_pricing_canonical_cache_key():
 
 
 @pytest.mark.asyncio
-async def test_pricing_source_classification(mock_creds):
+async def test_pricing_source_classification(mock_creds: Any) -> None:
     svc = AwsPricingService()
     res = AwsResourceItem(
         resource_id="i-test-vm",
@@ -337,7 +338,7 @@ async def test_pricing_source_classification(mock_creds):
 
 
 @pytest.mark.asyncio
-async def test_cur_readiness_manifest_detection(mock_creds):
+async def test_cur_readiness_manifest_detection(mock_creds: Any) -> None:
     svc = AwsCurService()
     loc_xml = "<LocationConstraint>eu-north-1</LocationConstraint>"
     list_xml = """
@@ -349,10 +350,10 @@ async def test_cur_readiness_manifest_detection(mock_creds):
     class MockResp:
         status_code = 200
 
-        def __init__(self, text):
+        def __init__(self, text: Any) -> None:
             self.text = text
 
-    async def mock_s3_get(url, **_kwargs):
+    async def mock_s3_get(url: Any, **_kwargs: Any) -> Any:
         if "location" in str(url):
             return MockResp(loc_xml)
         return MockResp(list_xml)

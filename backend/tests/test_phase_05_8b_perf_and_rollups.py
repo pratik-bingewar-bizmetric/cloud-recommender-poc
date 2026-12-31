@@ -117,8 +117,8 @@ def _make_record(
         record_type=record_type,
         billing_origin_product=billing_origin_product,
         effective_cost=Decimal(effective_cost) if effective_cost is not None else None,
-        cost_basis=cost_basis,
-        match_status=match_status,
+        cost_basis=cost_basis,  # type: ignore[arg-type]
+        match_status=match_status,  # type: ignore[arg-type]
         pricing_matched=pricing_matched,
         currency=currency,
     )
@@ -396,8 +396,8 @@ async def test_tenant_safe_finops_cache_isolation_and_single_flight() -> None:
         await asyncio.sleep(0.02)
         return {"computed": calls}
 
-    results = await asyncio.gather(
-        *(cache.get_or_compute(key_a_ws1, expensive_compute) for _ in range(10))
+    results: list[dict[str, int]] = await asyncio.gather(
+        *(cache.get_or_compute(key_a_ws1, expensive_compute) for _ in range(10))  # type: ignore[arg-type]
     )
     assert calls == 1
     assert all(r == {"computed": 1} for r in results)

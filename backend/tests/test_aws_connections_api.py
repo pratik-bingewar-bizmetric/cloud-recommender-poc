@@ -11,6 +11,7 @@ Covers:
 
 from __future__ import annotations
 
+from collections.abc import Generator
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
@@ -39,7 +40,7 @@ def mock_user() -> AuthenticatedUser:
 
 
 @pytest.fixture
-def app(mock_user: AuthenticatedUser):
+def app(mock_user: AuthenticatedUser) -> Generator[Any, None, None]:
     app = create_app()
     app.dependency_overrides[get_current_user] = lambda: mock_user
     yield app
@@ -47,7 +48,7 @@ def app(mock_user: AuthenticatedUser):
 
 
 @pytest.mark.asyncio
-async def test_create_aws_connection_via_central_api(app: Any):
+async def test_create_aws_connection_via_central_api(app: Any) -> None:
     """Verify POST /api/v1/connections accepts provider='aws' and registers successfully."""
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
@@ -103,7 +104,7 @@ async def test_create_aws_connection_via_central_api(app: Any):
 
 
 @pytest.mark.asyncio
-async def test_create_connection_rejects_unsupported_provider(app: Any):
+async def test_create_connection_rejects_unsupported_provider(app: Any) -> None:
     """Verify POST /api/v1/connections still cleanly rejects actually invalid providers with 400."""
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
@@ -117,7 +118,7 @@ async def test_create_connection_rejects_unsupported_provider(app: Any):
 
 
 @pytest.mark.asyncio
-async def test_create_aws_connection_auth_failure_handling(app: Any):
+async def test_create_aws_connection_auth_failure_handling(app: Any) -> None:
     """Verify POST /api/v1/connections surfaces validation error when AWS authentication fails."""
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:

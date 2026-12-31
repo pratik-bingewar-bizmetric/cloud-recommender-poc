@@ -9,7 +9,11 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from cloud_recommender.core.config import get_settings
-from cloud_recommender.db.session import enforce_runtime_role, validate_runtime_db_identity
+from cloud_recommender.db.session import (
+    RlsSession,
+    enforce_runtime_role,
+    validate_runtime_db_identity,
+)
 
 
 @pytest.mark.asyncio
@@ -17,7 +21,9 @@ async def test_phase_05_8b_migration_0028_rollups_and_rls_reconcile() -> None:
     """Verify finops_daily_cost_rollups has RLS forced and reconciles to billing_usage_records."""
     settings = get_settings()
     engine = create_async_engine(settings.database_url, echo=False)
-    sf: async_sessionmaker[AsyncSession] = async_sessionmaker(engine, expire_on_commit=False)
+    sf: async_sessionmaker[AsyncSession] = async_sessionmaker(
+        engine, expire_on_commit=False, sync_session_class=RlsSession
+    )
 
     try:
         async with sf() as session:
@@ -105,12 +111,15 @@ async def test_phase_05_8b_migration_0028_rollups_and_rls_reconcile() -> None:
         await engine.dispose()
 
 
+@pytest.mark.live("RUN_LIVE_DB_TESTS")
 @pytest.mark.asyncio
 async def test_phase_05_8b_validate_runtime_db_identity_fails_closed_for_superuser() -> None:
     """Verify validate_runtime_db_identity rejects superuser in production and passes under finops_app_runtime."""
     settings = get_settings()
     engine = create_async_engine(settings.database_url, echo=False)
-    sf: async_sessionmaker[AsyncSession] = async_sessionmaker(engine, expire_on_commit=False)
+    sf: async_sessionmaker[AsyncSession] = async_sessionmaker(
+        engine, expire_on_commit=False, sync_session_class=RlsSession
+    )
 
     try:
         async with sf() as session:

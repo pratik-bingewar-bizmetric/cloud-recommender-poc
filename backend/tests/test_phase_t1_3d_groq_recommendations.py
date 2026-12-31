@@ -17,6 +17,7 @@ from sqlalchemy.pool import NullPool
 
 from cloud_recommender.core.config import Settings, get_settings
 from cloud_recommender.db.models import AwsAiBillingSnapshotModel, AwsAiRecommendationSetModel
+from cloud_recommender.db.session import RlsSession, set_tenant_context
 from cloud_recommender.schemas.aws_ai_recommendations import GroqNarrativeSet
 from cloud_recommender.services.ai.groq_shared import SharedGroqClient
 from cloud_recommender.services.aws.token_recommendations import (
@@ -109,8 +110,11 @@ def groq_transport(
 @pytest.fixture
 async def db():  # type: ignore[no-untyped-def]
     engine = create_async_engine(get_settings().database_url, poolclass=NullPool)
-    async with async_sessionmaker(engine, expire_on_commit=False)() as session:
+    async with async_sessionmaker(
+        engine, expire_on_commit=False, sync_session_class=RlsSession
+    )() as session:
         conn, owner = f"t13d-{uuid.uuid4().hex[:8]}", f"owner-{uuid.uuid4().hex[:8]}"
+        await set_tenant_context(session, "t")
         session.add_all(
             [
                 snap(

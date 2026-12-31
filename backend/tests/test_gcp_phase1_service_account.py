@@ -586,7 +586,7 @@ def test_transport_error_classification_in_token_refresh() -> None:
 
     svc = GcpAuthService()
     mock_c = MagicMock()
-    mock_c.refresh.side_effect = TransportError(
+    mock_c.refresh.side_effect = TransportError(  # type: ignore[no-untyped-call]
         "Network timeout connecting to oauth2.googleapis.com"
     )
 
@@ -676,11 +676,13 @@ async def test_empty_monitoring_and_recommender_success() -> None:
         mon_status, mon_sum = await conn_svc.check_monitoring(client, "tok", "proj")
         assert mon_status.status == GcpServiceConnectivityState.SUCCESS
         assert mon_sum.metric_descriptors_count == 0
+        assert mon_status.message is not None
         assert "0 metric descriptors found" in mon_status.message
 
         rec_status, recs = await conn_svc.check_recommender(client, "tok", "proj")
         assert rec_status.status == GcpServiceConnectivityState.SUCCESS
         assert len(recs) == 0
+        assert rec_status.message is not None
         assert "0 recommendations found" in rec_status.message
 
 

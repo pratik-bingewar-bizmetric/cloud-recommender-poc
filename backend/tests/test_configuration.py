@@ -27,11 +27,11 @@ from cloud_recommender.services.inventory.azure_inventory import AzureInventoryS
 
 def test_configuration_schemas_validation() -> None:
     """Verify enum types and Pydantic validation on configuration schemas."""
-    assert ScopeType.DATABRICKS_WORKSPACE == "databricks_workspace"
-    assert ScopeType.SUBSCRIPTION == "subscription"
-    assert SelectionState.INCLUDED == "included"
-    assert SelectionState.EXCLUDED == "excluded"
-    assert SelectionState.ALL_CHILDREN == "all_children"
+    assert ScopeType.DATABRICKS_WORKSPACE.value == "databricks_workspace"
+    assert ScopeType.SUBSCRIPTION.value == "subscription"
+    assert SelectionState.INCLUDED.value == "included"
+    assert SelectionState.EXCLUDED.value == "excluded"
+    assert SelectionState.ALL_CHILDREN.value == "all_children"
 
     item = ConfiguredScopeItemCreate(
         scope_type="databricks_workspace",
@@ -125,7 +125,7 @@ async def test_configuration_service_azure_discovery_live_with_databricks() -> N
     mock_azure.get_access_token.return_value = ("mock-bearer-token", "sp_oauth2")
     mock_azure.list_subscriptions.return_value = [
         CloudScopeSummary(
-            provider="azure",
+            provider="azure",  # type: ignore[arg-type]
             scope_id="sub-live-01",
             display_name="Enterprise Production",
             tenant_or_org_id="tenant-live-01",
@@ -521,7 +521,7 @@ async def test_invalid_scope_item_validation_error() -> None:
 
 
 @pytest.mark.asyncio
-async def test_api_configuration_endpoints_lifecycle(client: "AsyncClient") -> None:  # type: ignore[name-defined]
+async def test_api_configuration_endpoints_lifecycle(client: "AsyncClient") -> None:
     """Verify end-to-end FastAPI configuration endpoints (discovery, save, fetch, selected, workspaces, status)."""
     conn_id = f"api-test-conn-{uuid.uuid4().hex[:6]}"
 

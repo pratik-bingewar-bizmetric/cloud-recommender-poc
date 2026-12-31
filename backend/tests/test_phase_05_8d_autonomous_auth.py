@@ -22,6 +22,7 @@ from cloud_recommender.db.repositories.connection_repo import (
     InMemoryConnectionRepository,
     StoredConnection,
 )
+from cloud_recommender.db.session import RlsSession
 from cloud_recommender.schemas.connection_lifecycle import (
     CapabilityState,
     ConnectionStatus,
@@ -305,12 +306,15 @@ def test_cli_executables_absent_subprocess_isolation(tmp_path: Path) -> None:
     assert "CLI_ISOLATED_OK" in proc.stdout
 
 
+@pytest.mark.live("RUN_LIVE_DB_TESTS")
 @pytest.mark.asyncio
 async def test_migration_0029_rls_worker_guard_and_financial_baseline_preserved() -> None:
     """Verify Migration 0029 RLS tables, disabled worker guard, and 80,475 billing baseline."""
     settings = get_settings()
     engine = create_async_engine(settings.database_url, echo=False)
-    sf: async_sessionmaker[AsyncSession] = async_sessionmaker(engine, expire_on_commit=False)
+    sf: async_sessionmaker[AsyncSession] = async_sessionmaker(
+        engine, expire_on_commit=False, sync_session_class=RlsSession
+    )
 
     try:
         async with sf() as session:

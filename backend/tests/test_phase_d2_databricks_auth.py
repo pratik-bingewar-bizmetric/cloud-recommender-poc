@@ -1,6 +1,7 @@
 """Automated tests for Phase D2 Databricks backend authentication and workspace isolation."""
 
 import os
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -16,15 +17,18 @@ from cloud_recommender.services.databricks.auth import (
 from cloud_recommender.services.databricks.workspace_service import DatabricksWorkspaceService
 
 
-def test_find_databricks_cli_executable():
-    """Verify dynamic discovery of databricks CLI executable."""
-    found = find_databricks_cli_executable()
-    # On this machine, databricks.exe is present in Downloads or PATH
+def test_find_databricks_cli_executable(tmp_path: Path) -> None:
+    """Verify dynamic discovery of databricks CLI executable via DATABRICKS_CLI_PATH."""
+    fake_bin = tmp_path / "databricks"
+    fake_bin.write_text("#!/bin/sh\n", encoding="utf-8")
+    fake_bin.chmod(0o755)
+    with patch.dict(os.environ, {"DATABRICKS_CLI_PATH": str(fake_bin)}, clear=False):
+        found = find_databricks_cli_executable()
     assert found is not None
     assert "databricks" in found.lower()
 
 
-def test_aws_databricks_uses_cli_oauth_and_isolates_ambient_sp():
+def test_aws_databricks_uses_cli_oauth_and_isolates_ambient_sp() -> None:
     """Verify AWS Databricks forces CLI OAuth and passes Config without ambient SP infection."""
     auth_service = DatabricksAuthService()
 
@@ -40,6 +44,10 @@ def test_aws_databricks_uses_cli_oauth_and_isolates_ambient_sp():
         with (
             patch("cloud_recommender.services.databricks.auth.WorkspaceClient") as mock_wc,
             patch("cloud_recommender.services.databricks.auth.Config") as mock_config_cls,
+            patch(
+                "cloud_recommender.services.databricks.auth.find_databricks_cli_executable",
+                return_value="/usr/local/bin/databricks",
+            ),
         ):
             mock_wc.return_value = MagicMock()
             mock_cfg = MagicMock(spec=Config)
@@ -66,7 +74,7 @@ def test_aws_databricks_uses_cli_oauth_and_isolates_ambient_sp():
             assert mock_wc.call_args.kwargs["config"] is mock_cfg
 
 
-def test_cloud_host_mismatch_rejection():
+def test_cloud_host_mismatch_rejection() -> None:
     """Verify cloud provider host mismatch throws DatabricksAuthError."""
     auth_service = DatabricksAuthService()
 
@@ -85,7 +93,7 @@ def test_cloud_host_mismatch_rejection():
         )
 
 
-def test_production_fails_closed_without_sp():
+def test_production_fails_closed_without_sp() -> None:
     """Verify production environment refuses fallback to Azure CLI without SP credentials."""
     dummy_settings = Settings(
         databricks_client_id="",
@@ -115,7 +123,7 @@ def test_production_fails_closed_without_sp():
             )
 
 
-def test_workspace_registry_aws_profile():
+def test_workspace_registry_aws_profile() -> None:
     """Verify workspace registry correctly associates aws-databricks-finops profile."""
     svc = DatabricksWorkspaceService()
     conns = svc.list_connections()
@@ -133,7 +141,7 @@ def test_workspace_registry_aws_profile():
     reason="Live Databricks workspace test; opt in with RUN_LIVE_DATABRICKS_TESTS=1 (external network, real identity).",
 )
 @pytest.mark.asyncio
-async def test_live_aws_databricks_connection_and_discovery():
+async def test_live_aws_databricks_connection_and_discovery() -> None:
     """Live verification of test_connection and discovery for databricks-finops-dev."""
     svc = DatabricksWorkspaceService()
 

@@ -33,6 +33,7 @@ from sqlalchemy.ext.asyncio import (
 
 from cloud_recommender.core.config import Settings
 from cloud_recommender.db.models import BillingApprovalTokenModel
+from cloud_recommender.db.session import RlsSession
 from cloud_recommender.services.databricks.billing_sql import build_usage_query
 from cloud_recommender.services.databricks.sql_client import (
     ApprovalLedgerError,
@@ -108,7 +109,7 @@ async def engine() -> AsyncGenerator[AsyncEngine, None]:
 
 
 def _handle(engine: AsyncEngine) -> tuple[AsyncSession, LedgerHandle]:
-    session = async_sessionmaker(engine, expire_on_commit=False)()
+    session = async_sessionmaker(engine, expire_on_commit=False, sync_session_class=RlsSession)()
     return session, LedgerHandle(session=session, loop=asyncio.get_running_loop())
 
 

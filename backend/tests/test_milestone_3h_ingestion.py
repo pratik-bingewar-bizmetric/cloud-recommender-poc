@@ -12,6 +12,8 @@ Verifies:
 8. Complete REST API contract validation for all 9 /api/v1/finops/ endpoints.
 """
 
+from decimal import Decimal
+
 import pytest
 
 from cloud_recommender.api.routes.finops import (
@@ -215,7 +217,7 @@ def test_idempotent_deduplication(
         usage_end_time="2026-11-01T23:59:59Z",
         usage_date="2026-11-01",
         usage_unit="DBU",
-        usage_quantity=4793.0,
+        usage_quantity=Decimal("4793.0"),
         record_type="original",
     )
 
@@ -243,7 +245,7 @@ def test_retraction_preservation(
         usage_end_time="2026-11-01T23:59:59Z",
         usage_date="2026-11-01",
         usage_unit="DBU",
-        usage_quantity=-20.0,
+        usage_quantity=Decimal("-20.0"),
         record_type="retraction",
     )
     ingestion_service.ingest_records([retraction_rec])
@@ -280,7 +282,7 @@ def test_strict_unit_separation(
         usage_end_time="2026-11-01T01:00:00Z",
         usage_date="2026-11-01",
         usage_unit="BYTE_HOURS",
-        usage_quantity=10000000.0,
+        usage_quantity=Decimal("10000000.0"),
         record_type="original",
     )
     ingestion_service.ingest_records([storage_rec])

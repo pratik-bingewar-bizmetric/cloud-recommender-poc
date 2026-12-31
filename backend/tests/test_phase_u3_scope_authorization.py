@@ -20,7 +20,7 @@ from cloud_recommender.schemas.canonical_models import (
 )
 
 
-def test_urn_segment_rfc3986_encoding_lossless():
+def test_urn_segment_rfc3986_encoding_lossless() -> None:
     """Ensure RFC 3986 percent-encoding is lossless and handles all special characters."""
     special_cases = [
         "arn:aws:iam::123456789012:role/service-role/my-role",
@@ -39,7 +39,7 @@ def test_urn_segment_rfc3986_encoding_lossless():
         assert decoded == original
 
 
-def test_canonical_resource_urn_generation():
+def test_canonical_resource_urn_generation() -> None:
     """Verify canonical URN formatting with percent-encoded segments."""
     urn = build_canonical_resource_urn(
         provider="aws",
@@ -51,7 +51,7 @@ def test_canonical_resource_urn_generation():
     assert urn == "urn:finops:res:aws:435305479688:eu-north-1:compute:databricks-s3-ingest-func"
 
 
-def test_build_cache_isolation_key_structure():
+def test_build_cache_isolation_key_structure() -> None:
     """Verify cache isolation key generates strict tenant-bounded keys."""
     key = build_cache_isolation_key(
         app_tenant_id="tenant-alpha",
@@ -65,7 +65,7 @@ def test_build_cache_isolation_key_structure():
 
 
 @pytest.mark.asyncio
-async def test_backend_scope_authorization_valid_connection():
+async def test_backend_scope_authorization_valid_connection() -> None:
     """Verify get_authorized_scope_context resolves successfully for matching tenant/owner."""
     mock_manager = MagicMock()
     mock_record = MagicMock()
@@ -109,7 +109,7 @@ async def test_backend_scope_authorization_valid_connection():
 
 
 @pytest.mark.asyncio
-async def test_backend_scope_authorization_idor_non_disclosing_404():
+async def test_backend_scope_authorization_idor_non_disclosing_404() -> None:
     """Verify attempting to access another user's/tenant's connection yields a non-disclosing 404."""
     mock_manager = MagicMock()
     mock_record = MagicMock()
@@ -131,11 +131,13 @@ async def test_backend_scope_authorization_idor_non_disclosing_404():
             manager=mock_manager,
         )
     assert exc_info.value.status_code == 404
-    assert "not found" in exc_info.value.detail["message"].lower()
+    detail = exc_info.value.detail
+    assert isinstance(detail, dict)
+    assert "not found" in detail["message"].lower()
 
 
 @pytest.mark.asyncio
-async def test_backend_scope_authorization_provider_mismatch_400():
+async def test_backend_scope_authorization_provider_mismatch_400() -> None:
     """Verify requesting an AWS connection with provider='azure' raises 400 Bad Request."""
     mock_manager = MagicMock()
     mock_record = MagicMock()
@@ -168,10 +170,12 @@ async def test_backend_scope_authorization_provider_mismatch_400():
             manager=mock_manager,
         )
     assert exc_info.value.status_code == 400
-    assert "provider_mismatch" in exc_info.value.detail["error_code"].lower()
+    detail2 = exc_info.value.detail
+    assert isinstance(detail2, dict)
+    assert "provider_mismatch" in detail2["error_code"].lower()
 
 
-def test_cache_isolation_store_isolation_and_authorization():
+def test_cache_isolation_store_isolation_and_authorization() -> None:
     """Verify cache store enforces authorization checks before returning cached data."""
     store = IsolatedCacheStore()
 
@@ -181,9 +185,9 @@ def test_cache_isolation_store_isolation_and_authorization():
         owner_key="user:user-A",
         connection_id="conn-A",
         connection_name="AWS Prod A",
-        provider="aws",
+        provider="aws",  # type: ignore[arg-type]
         scope_id="acc-A",
-        scope_type="account",
+        scope_type="account",  # type: ignore[arg-type]
         default_region="us-east-1",
     )
 
@@ -193,9 +197,9 @@ def test_cache_isolation_store_isolation_and_authorization():
         owner_key="user:user-B",
         connection_id="conn-B",
         connection_name="AWS Prod B",
-        provider="aws",
+        provider="aws",  # type: ignore[arg-type]
         scope_id="acc-B",
-        scope_type="account",
+        scope_type="account",  # type: ignore[arg-type]
         default_region="us-east-1",
     )
 
@@ -218,7 +222,7 @@ def test_cache_isolation_store_isolation_and_authorization():
     assert store.get("pricing:ec2:t3.medium", context=None) == {"rate": 0.0416}
 
 
-def test_cache_invalidation_by_connection_and_tenant():
+def test_cache_invalidation_by_connection_and_tenant() -> None:
     """Verify invalidating by connection or tenant cleanly removes private entries while leaving public cache intact."""
     store = IsolatedCacheStore()
 
@@ -228,9 +232,9 @@ def test_cache_invalidation_by_connection_and_tenant():
         owner_key="user:user-1",
         connection_id="conn-1",
         connection_name="Conn 1",
-        provider="aws",
+        provider="aws",  # type: ignore[arg-type]
         scope_id="acc-1",
-        scope_type="account",
+        scope_type="account",  # type: ignore[arg-type]
         default_region="us-east-1",
     )
 

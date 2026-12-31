@@ -204,7 +204,9 @@ async def test_a6_a9_aws_unreadable_replacement_uuid_and_restart_persistence(
     with pytest.raises(HTTPException) as exc_unreadable:
         await mgr1.decrypt_aws_secret("bizmetric:admin", conn_id)
     assert exc_unreadable.value.status_code == 409
-    assert exc_unreadable.value.detail["error_code"] == "AWS_CREDENTIAL_UNREADABLE"
+    detail = exc_unreadable.value.detail
+    assert isinstance(detail, dict)
+    assert detail["error_code"] == "AWS_CREDENTIAL_UNREADABLE"
 
     from cloud_recommender.services.aws.connectivity_service import get_aws_connectivity_service
 
@@ -232,7 +234,7 @@ async def test_a6_a9_aws_unreadable_replacement_uuid_and_restart_persistence(
             },
         )
     assert exc_mm.value.status_code == 409
-    assert (await repo.get("bizmetric:admin", conn_id)).auth_method == "profile"  # type: ignore[union-attr]
+    assert (await repo.get("bizmetric:admin", conn_id)).auth_method == "profile"
 
     async def fake_ok(**_kwargs: object) -> AwsTestConnectionResponse:
         return AwsTestConnectionResponse(
@@ -311,10 +313,12 @@ async def test_z1_z8_s1_s4_azure_error_codes_and_isolation() -> None:
                     auth_method="service_principal",
                     azure_tenant_id=tenant_id,
                     azure_client_id=client_id,
-                    azure_client_secret="bad-secret",
+                    azure_client_secret="bad-secret",  # type: ignore[arg-type]
                 ),
             )
-        assert exc.value.detail["error_code"] == expected_code
+        detail = exc.value.detail
+        assert isinstance(detail, dict)
+        assert detail["error_code"] == expected_code
 
     # Z6: Valid auth + Reader subscription access with restricted billing permission stays connected
     def azure_ok_no_billing(request: httpx.Request) -> httpx.Response:
@@ -344,7 +348,7 @@ async def test_z1_z8_s1_s4_azure_error_codes_and_isolation() -> None:
             auth_method="service_principal",
             azure_tenant_id=tenant_id,
             azure_client_id=client_id,
-            azure_client_secret="super-secret-value",
+            azure_client_secret="super-secret-value",  # type: ignore[arg-type]
         ),
     )
     assert created.status == "connected"

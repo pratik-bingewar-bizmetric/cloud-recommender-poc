@@ -274,7 +274,7 @@ def test_d3_orm_columns_hold_decimal_38_18() -> None:
     cost = BillingUsageRecordModel.__table__.c.effective_cost.type
     price = BillingPriceRecordModel.__table__.c.price_default.type
     for col in (qty, cost, price):
-        assert (col.precision, col.scale) == (38, 18)
+        assert (col.precision, col.scale) == (38, 18)  # type: ignore[attr-defined]
 
 
 # ---------------------------------------------------------------- D4 dedup / corrections
@@ -312,11 +312,11 @@ def test_d4_same_record_id_different_workspace_is_not_a_duplicate() -> None:
 def test_d4_key_is_documented_as_provisional_and_orm_is_not_record_id_pk() -> None:
     text = (SRC / "services/databricks/billing_ingestion_service.py").read_text(encoding="utf-8")
     assert "PROVISIONAL" in text
-    pk_cols = [c.name for c in BillingUsageRecordModel.__table__.primary_key.columns]
+    pk_cols = [c.name for c in BillingUsageRecordModel.__table__.primary_key.columns]  # type: ignore[attr-defined]
     assert pk_cols == ["id"]
     uniques = {
         tuple(c.name for c in u.columns)
-        for u in BillingUsageRecordModel.__table__.constraints
+        for u in BillingUsageRecordModel.__table__.constraints  # type: ignore[attr-defined]
         if u.__class__.__name__ == "UniqueConstraint"
     }
     assert ("workspace_id", "source_row_hash") in uniques
@@ -538,7 +538,7 @@ def test_d7_route_dependency_supplies_a_ledger_only_in_live_mode(
     monkeypatch.setattr("cloud_recommender.db.session.get_session_factory", lambda: lambda: _Ctx())
     live = Settings(databricks_auth_type="azure-cli", app_env="development")
     handle = asyncio.run(_first(live))
-    assert isinstance(handle, LedgerHandle) and handle.session == "session"
+    assert isinstance(handle, LedgerHandle) and handle.session == "session"  # type: ignore[comparison-overlap]
     assert finops_routes._as_ledger(handle) is handle
     assert finops_routes._as_ledger(object()) is None
 
@@ -750,7 +750,7 @@ def test_d8_approved_price_run_ingests_through_the_real_mapper() -> None:
             assert kw["system_tables"] == ["system.billing.list_prices"]
             return rows
 
-    svc._get_sql_service_for_workspace = lambda _w: _Stub()  # type: ignore[method-assign,assignment]
+    svc._get_sql_service_for_workspace = lambda _w: _Stub()  # type: ignore[method-assign,assignment,return-value]
     res = svc.run_ingestion(
         IngestionRunCreateRequest(
             source_table="system.billing.list_prices",
@@ -956,7 +956,7 @@ def test_d11_rows_from_another_workspace_are_rejected_at_load() -> None:
         def execute_read_only_statement(self, **_: Any) -> list[dict[str, Any]]:
             return [foreign]
 
-    svc._get_sql_service_for_workspace = lambda _w: _Stub()  # type: ignore[method-assign,assignment]
+    svc._get_sql_service_for_workspace = lambda _w: _Stub()  # type: ignore[method-assign,assignment,return-value]
     res = svc.run_ingestion(
         IngestionRunCreateRequest(
             workspace_id=WS, is_approved=True, approval_token="TEST-APPROVED-TOKEN"

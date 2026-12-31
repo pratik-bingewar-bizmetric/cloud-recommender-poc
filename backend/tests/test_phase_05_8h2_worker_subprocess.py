@@ -214,7 +214,7 @@ class Worker:
             }
         )
         env.update(overrides)
-        flags = subprocess.CREATE_NEW_PROCESS_GROUP if IS_WINDOWS else 0
+        flags = subprocess.CREATE_NEW_PROCESS_GROUP if IS_WINDOWS else 0  # type: ignore[attr-defined,unused-ignore]
         self._log = self.log_path.open("ab")
         self.proc = subprocess.Popen(
             [sys.executable, "-m", "cloud_recommender.workers.finops_worker"],
@@ -227,7 +227,7 @@ class Worker:
 
     def health(self) -> dict[str, Any]:
         try:
-            return json.loads(self.health_file.read_text(encoding="utf-8"))
+            return json.loads(self.health_file.read_text(encoding="utf-8"))  # type: ignore[no-any-return]
         except (OSError, ValueError):
             return {}
 
@@ -252,7 +252,7 @@ class Worker:
 
     def graceful_stop(self, timeout: float = 25) -> int:
         if IS_WINDOWS:
-            os.kill(self.proc.pid, signal.CTRL_BREAK_EVENT)  # Windows analog of SIGTERM
+            os.kill(self.proc.pid, signal.CTRL_BREAK_EVENT)  # type: ignore[attr-defined,unused-ignore]
         else:
             self.proc.send_signal(signal.SIGTERM)
         try:
@@ -301,7 +301,7 @@ async def _wait_for(cond: Callable[[], bool], timeout: float, step: float = 0.25
 
 
 async def _db_now(iso: dict[str, Any]) -> datetime:
-    return (await _admin("SELECT now() AS n", db=iso["db"]))[0]["n"]
+    return (await _admin("SELECT now() AS n", db=iso["db"]))[0]["n"]  # type: ignore[no-any-return]
 
 
 async def _set_presence(iso: dict[str, Any], tenant: str, *, active: bool) -> None:

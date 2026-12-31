@@ -27,7 +27,7 @@ from cloud_recommender.services.databricks.workspace_service import DatabricksWo
 # ============================================================================
 
 
-def test_decimal_dbu_retractions_restatements_and_time_effective_pricing():
+def test_decimal_dbu_retractions_restatements_and_time_effective_pricing() -> None:
     """Verify exact Decimal calculations, retractions, restatements, and missing prices."""
     t0 = datetime(2026, 11, 1, 10, 0, tzinfo=UTC)
     t1 = t0 + timedelta(hours=1)
@@ -120,7 +120,7 @@ def test_decimal_dbu_retractions_restatements_and_time_effective_pricing():
     assert attrs[3].catalog_estimated_cost_usd is None
 
 
-def test_shared_compute_overlapping_interval_allocation_and_no_double_counting():
+def test_shared_compute_overlapping_interval_allocation_and_no_double_counting() -> None:
     """Verify overlapping jobs on shared cluster split DBU cost proportionally and reconcile exactly."""
     t_start = datetime(2026, 11, 10, 12, 0, 0, tzinfo=UTC)
     t_end = datetime(2026, 11, 10, 13, 0, 0, tzinfo=UTC)  # 3600s window
@@ -207,7 +207,7 @@ def test_shared_compute_overlapping_interval_allocation_and_no_double_counting()
 # Phase D5 snapshot (no system-table SELECT grants). See docs/evidence/05_8h1/live_test_prerequisites.md.
 @pytest.mark.live("RUN_LIVE_DATABRICKS_TESTS", "RUN_LIVE_DB_TESTS")
 @pytest.mark.asyncio
-async def test_live_d5_compute_metadata_and_persisted_http_endpoints():
+async def test_live_d5_compute_metadata_and_persisted_http_endpoints() -> None:
     """Verify live non-chargeable compute metadata, zero SQL execution, and HTTP approval gates."""
     await close_db_engine()
     svc = DatabricksWorkspaceService()

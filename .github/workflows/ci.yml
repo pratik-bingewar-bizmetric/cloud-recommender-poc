@@ -13,11 +13,29 @@ jobs:
     defaults:
       run:
         working-directory: backend
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: cloud_recommender_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d cloud_recommender_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
     env:
       LLM_PROVIDER: mock
       APP_ENV: testing
       PYTHONUNBUFFERED: "1"
       VIRTUAL_ENV: ""
+      MIGRATION_DATABASE_URL: "postgresql+asyncpg://finops_ci_migration:ci_migration_pass@localhost:5432/cloud_recommender_test"
+      DATABASE_URL: "postgresql+asyncpg://finops_ci_app:ci_app_pass@localhost:5432/cloud_recommender_test"
 
     steps:
       - name: Checkout Source Code
@@ -43,6 +61,17 @@ jobs:
 
       - name: Run Mypy Type Checker
         run: uv run mypy src tests
+
+      - name: Provision CI database identities
+        run: PGPASSWORD=postgres psql -h localhost -U postgres -d cloud_recommender_test -f scripts/ci_provision_db.sql
+        working-directory: backend
+
+      - name: Run database migrations
+        run: uv run alembic upgrade head
+
+      - name: Grant runtime role to CI application identity
+        run: PGPASSWORD=postgres psql -h localhost -U postgres -d cloud_recommender_test -f scripts/ci_post_migrate.sql
+        working-directory: backend
 
       - name: Run Pytest Test Suite
         run: uv run pytest -v --cov=cloud_recommender --cov-report=xml --cov-report=term

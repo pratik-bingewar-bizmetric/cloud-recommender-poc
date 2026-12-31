@@ -17,7 +17,7 @@ import structlog
 from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
-from security_fixtures import (
+from security_fixtures import (  # type: ignore[import-not-found]
     APPROVED_CLIENT_ID,
     PRODUCTION_SECURITY,
     build_app,
@@ -25,7 +25,7 @@ from security_fixtures import (
     new_rsa_key,
 )
 
-from cloud_recommender.api.routes.azure_live import get_azure_http_transport
+from cloud_recommender.api.routes.azure_live import get_azure_http_transport  # type: ignore[attr-defined]
 from cloud_recommender.core.config import Settings
 from cloud_recommender.services.azure_live.arm_client import AzureArmClient
 from cloud_recommender.services.azure_live.session_store import (
@@ -304,7 +304,7 @@ def azure() -> FakeAzure:
 
 @pytest.fixture(scope="module")
 def keys() -> tuple[rsa.RSAPrivateKey, rsa.RSAPublicKey]:
-    return new_rsa_key()
+    return new_rsa_key()  # type: ignore[no-any-return]
 
 
 @pytest.fixture(autouse=True)
@@ -332,7 +332,7 @@ def make_app(
     app = build_app(settings, keys[1])
     transport = httpx.MockTransport(azure.handler)
     app.dependency_overrides[get_azure_http_transport] = lambda: transport
-    return app
+    return app  # type: ignore[no-any-return]
 
 
 def bearer(
@@ -824,13 +824,13 @@ async def test_sessions_expire(keys: Any, azure: FakeAzure) -> None:
     headers = bearer(keys)
     cid = (await connect(app, headers))["connection"]["connection_id"]
     now = azure_session_store._clock()
-    azure_session_store._clock = lambda: now + 7200  # type: ignore[assignment]
+    azure_session_store._clock = lambda: now + 7200
     try:
         assert (await request(app, "GET", f"/{cid}/subscriptions", headers)).status_code == 404
     finally:
         import time
 
-        azure_session_store._clock = time.time  # type: ignore[assignment]
+        azure_session_store._clock = time.time
 
 
 @pytest.mark.asyncio

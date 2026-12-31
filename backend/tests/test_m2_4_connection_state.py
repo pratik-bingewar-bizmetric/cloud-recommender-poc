@@ -3,6 +3,7 @@
 import asyncio
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 
 import pytest
 
@@ -261,7 +262,7 @@ def test_unmatched_billing_never_shows_as_verified_spend() -> None:
                 usage_end_time="2026-11-01T01:00:00Z",
                 usage_date="2026-11-01",
                 usage_unit="DBU",
-                usage_quantity=10.0,
+                usage_quantity=Decimal("10.0"),
             )
         ]
     )

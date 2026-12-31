@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import AsyncGenerator
+from typing import Any
 
 import httpx
 import jwt
@@ -21,6 +23,7 @@ from cloud_recommender.db.models import (
     MicrosoftAccountConnectionModel,
     MicrosoftOAuthStateModel,
 )
+from cloud_recommender.db.session import RlsSession, set_tenant_context
 from cloud_recommender.schemas.access_requests import (
     EmailDeliveryStatus,
     OneClickAccessRequestInput,
@@ -37,14 +40,18 @@ from cloud_recommender.services.workload_optimization.adapters import (
 
 
 @pytest.fixture
-async def db_session():
+async def db_session() -> AsyncGenerator[AsyncSession, None]:
     settings = get_settings()
     engine = create_async_engine(settings.database_url, poolclass=NullPool)
-    session_factory = async_sessionmaker(engine, expire_on_commit=False, class_=AsyncSession)
+    session_factory = async_sessionmaker(
+        engine, expire_on_commit=False, class_=AsyncSession, sync_session_class=RlsSession
+    )
     async with session_factory() as session:
+        await set_tenant_context(session, "tenant-d93")
         yield session
         await session.rollback()
     async with session_factory() as cleanup:
+        await set_tenant_context(cleanup, "tenant-d93")
         await cleanup.execute(
             delete(AccessRequestModel).where(AccessRequestModel.tenant_id == "tenant-d93")
         )
@@ -247,7 +254,7 @@ async def test_delegated_graph_sendmail_transport_and_error_handling(
     db_session.add(req)
     await db_session.flush()
 
-    captured_payload: dict = {}
+    captured_payload: dict[str, Any] = {}
 
     def ok_handler(request: httpx.Request) -> httpx.Response:
         import json

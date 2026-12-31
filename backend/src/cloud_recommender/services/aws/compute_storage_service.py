@@ -448,7 +448,7 @@ class AwsComputeStorageLambdaService:
                                     resource_id=lg_name,
                                     lifecycle_classification="HISTORICAL_LOG_GROUP_NO_CURRENT_FN",
                                     descriptor_count=1,
-                                    retention_days=ret_days,  # type: ignore[call-arg]
+                                    retention_days=ret_days,
                                     note="Log group has no matching current Lambda function in this region (historical/possible orphan).",
                                 )
                             )

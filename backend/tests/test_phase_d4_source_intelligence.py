@@ -37,7 +37,7 @@ from cloud_recommender.services.databricks.workspace_service import DatabricksWo
 # ============================================================================
 
 
-def test_workspace_path_normalization():
+def test_workspace_path_normalization() -> None:
     """Verify path normalization preserves original_path while normalizing slashes."""
     assert (
         normalize_workspace_path("/Workspace/Shared/Petro_Framework_dbx//nb_load")
@@ -47,7 +47,7 @@ def test_workspace_path_normalization():
     assert normalize_workspace_path(None) is None
 
 
-def test_secret_redaction_and_untrusted_source_safety():
+def test_secret_redaction_and_untrusted_source_safety() -> None:
     """Verify credentials, tokens, and embedded URL passwords are redacted and never executed."""
     fake_dapi = "dapi" + "1234567890abcdef" * 2  # synthetic, assembled so scanners do not flag it
     sample = f"""# Databricks notebook source
@@ -80,7 +80,7 @@ df.collect()
     assert any(f.rule_id == "PY_COLLECT" for f in findings)
 
 
-def test_mixed_language_notebook_python_and_sql_analysis():
+def test_mixed_language_notebook_python_and_sql_analysis() -> None:
     """Verify mixed-language notebook cell boundary parsing and AST/SQL pattern detection."""
     notebook = """# Databricks notebook source
 # COMMAND ----------
@@ -133,7 +133,7 @@ df1.write.mode("overwrite").save("/Volumes/main/raw/out")
     assert metrics.udf_usage_count >= 1
 
 
-def test_false_positive_safeguard_bounded_collect():
+def test_false_positive_safeguard_bounded_collect() -> None:
     """Verify .limit(10).collect() downgrades severity and confidence."""
     code = "rows = df.limit(10).collect()\n"
     _, _, findings = analyze_source_code(
@@ -149,7 +149,7 @@ def test_false_positive_safeguard_bounded_collect():
     assert ".limit()" in collect_f.confidence_rationale
 
 
-def test_source_accessibility_error_classification():
+def test_source_accessibility_error_classification() -> None:
     """Verify ResourceDoesNotExist -> SOURCE_NOT_FOUND, 403 -> SOURCE_RESTRICTED, size limit -> SOURCE_TOO_LARGE."""
     svc = DatabricksSourceIntelligenceService()
     mock_client = MagicMock()
@@ -199,7 +199,7 @@ def test_source_accessibility_error_classification():
     assert rec_ok.finding_count == 1
 
 
-def test_spot_eligibility_correction():
+def test_spot_eligibility_correction() -> None:
     """Verify Spot is never recommended for Serverless or already-Spot-with-fallback compute."""
     svc = DatabricksJobIntelligenceService()
     metrics = JobPerformanceMetrics(
@@ -252,7 +252,7 @@ def test_spot_eligibility_correction():
 # workspace snapshot of Phase D4 (9 jobs / 20 tasks). See docs/evidence/05_8h1/live_test_prerequisites.md.
 @pytest.mark.live("RUN_LIVE_DATABRICKS_TESTS", "RUN_LIVE_DB_TESTS")
 @pytest.mark.asyncio
-async def test_live_d3_d4_ingestion_and_idempotent_postgresql_persistence():
+async def test_live_d3_d4_ingestion_and_idempotent_postgresql_persistence() -> None:
     """Live verification of D3 + D4 refresh, idempotent PostgreSQL upserts, and persisted GET."""
     from cloud_recommender.db.session import close_db_engine
 

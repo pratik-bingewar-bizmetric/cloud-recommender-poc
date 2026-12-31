@@ -73,7 +73,7 @@ def test_scope_calculation_parent_child_and_partial_exclusion() -> None:
         created_at="2026-11-06T00:00:00Z",  # type: ignore[arg-type]
         updated_at="2026-11-06T00:00:00Z",  # type: ignore[arg-type]
         scope_items=[
-            {
+            {  # type: ignore[list-item]
                 "item_id": uuid.uuid4(),
                 "configuration_id": uuid.uuid4(),
                 "scope_type": ScopeType.RESOURCE_GROUP.value,
@@ -84,7 +84,7 @@ def test_scope_calculation_parent_child_and_partial_exclusion() -> None:
                 "created_at": "2026-11-06T00:00:00Z",
                 "updated_at": "2026-11-06T00:00:00Z",
             },
-            {
+            {  # type: ignore[list-item]
                 "item_id": uuid.uuid4(),
                 "configuration_id": uuid.uuid4(),
                 "scope_type": ScopeType.RESOURCE.value,
@@ -96,7 +96,7 @@ def test_scope_calculation_parent_child_and_partial_exclusion() -> None:
                 "created_at": "2026-11-06T00:00:00Z",
                 "updated_at": "2026-11-06T00:00:00Z",
             },
-            {
+            {  # type: ignore[list-item]
                 "item_id": uuid.uuid4(),
                 "configuration_id": uuid.uuid4(),
                 "scope_type": ScopeType.RESOURCE.value,
@@ -108,7 +108,7 @@ def test_scope_calculation_parent_child_and_partial_exclusion() -> None:
                 "created_at": "2026-11-06T00:00:00Z",
                 "updated_at": "2026-11-06T00:00:00Z",
             },
-            {
+            {  # type: ignore[list-item]
                 "item_id": uuid.uuid4(),
                 "configuration_id": uuid.uuid4(),
                 "scope_type": ScopeType.RESOURCE.value,
@@ -120,7 +120,7 @@ def test_scope_calculation_parent_child_and_partial_exclusion() -> None:
                 "created_at": "2026-11-06T00:00:00Z",
                 "updated_at": "2026-11-06T00:00:00Z",
             },
-        ],  # type: ignore[arg-type]
+        ],
         total_items=4,
     )
 
@@ -150,7 +150,7 @@ def test_scope_calculation_individual_resource_selection() -> None:
         created_at="2026-11-06T00:00:00Z",  # type: ignore[arg-type]
         updated_at="2026-11-06T00:00:00Z",  # type: ignore[arg-type]
         scope_items=[
-            {
+            {  # type: ignore[list-item]
                 "item_id": uuid.uuid4(),
                 "configuration_id": uuid.uuid4(),
                 "scope_type": ScopeType.RESOURCE.value,
@@ -162,7 +162,7 @@ def test_scope_calculation_individual_resource_selection() -> None:
                 "created_at": "2026-11-06T00:00:00Z",
                 "updated_at": "2026-11-06T00:00:00Z",
             }
-        ],  # type: ignore[arg-type]
+        ],
         total_items=1,
     )
 
@@ -190,7 +190,7 @@ def test_scope_calculation_multiple_subscriptions_and_projects() -> None:
         created_at="2026-11-06T00:00:00Z",  # type: ignore[arg-type]
         updated_at="2026-11-06T00:00:00Z",  # type: ignore[arg-type]
         scope_items=[
-            {
+            {  # type: ignore[list-item]
                 "item_id": uuid.uuid4(),
                 "configuration_id": uuid.uuid4(),
                 "scope_type": ScopeType.SUBSCRIPTION.value,
@@ -201,7 +201,7 @@ def test_scope_calculation_multiple_subscriptions_and_projects() -> None:
                 "created_at": "2026-11-06T00:00:00Z",
                 "updated_at": "2026-11-06T00:00:00Z",
             },
-            {
+            {  # type: ignore[list-item]
                 "item_id": uuid.uuid4(),
                 "configuration_id": uuid.uuid4(),
                 "scope_type": ScopeType.SUBSCRIPTION.value,
@@ -212,7 +212,7 @@ def test_scope_calculation_multiple_subscriptions_and_projects() -> None:
                 "created_at": "2026-11-06T00:00:00Z",
                 "updated_at": "2026-11-06T00:00:00Z",
             },
-            {
+            {  # type: ignore[list-item]
                 "item_id": uuid.uuid4(),
                 "configuration_id": uuid.uuid4(),
                 "scope_type": ScopeType.RESOURCE.value,
@@ -224,7 +224,7 @@ def test_scope_calculation_multiple_subscriptions_and_projects() -> None:
                 "created_at": "2026-11-06T00:00:00Z",
                 "updated_at": "2026-11-06T00:00:00Z",
             },
-            {
+            {  # type: ignore[list-item]
                 "item_id": uuid.uuid4(),
                 "configuration_id": uuid.uuid4(),
                 "scope_type": ScopeType.DATABRICKS_WORKSPACE.value,
@@ -236,7 +236,7 @@ def test_scope_calculation_multiple_subscriptions_and_projects() -> None:
                 "created_at": "2026-11-06T00:00:00Z",
                 "updated_at": "2026-11-06T00:00:00Z",
             },
-        ],  # type: ignore[arg-type]
+        ],
         total_items=4,
     )
 
@@ -682,7 +682,7 @@ async def test_partial_failure_handling_and_retry() -> None:
 
 
 @pytest.mark.asyncio
-async def test_fastapi_ingestion_endpoints_lifecycle(client: "AsyncClient") -> None:  # type: ignore[name-defined]
+async def test_fastapi_ingestion_endpoints_lifecycle(client: "AsyncClient") -> None:
     """Verify FastAPI /api/v1/ingestion/* routes: readiness, trigger run, get run, list runs, retry."""
     conn_id = f"api-ingest-conn-{uuid.uuid4().hex[:6]}"
 

@@ -29,7 +29,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from cloud_recommender.core.config import Settings, get_settings
 from cloud_recommender.db.models import BillingUsageRecordModel
-from cloud_recommender.db.session import set_tenant_context
+from cloud_recommender.db.session import RlsSession, set_tenant_context
 from cloud_recommender.schemas.billing_ingestion import BillingUsageRecord
 from cloud_recommender.schemas.finops import FINOPS_CONTRACT_VERSION
 from cloud_recommender.services.databricks.billing_ingestion_service import (
@@ -61,7 +61,7 @@ def _test_settings() -> Settings:
 def _new_session_factory() -> tuple[Any, async_sessionmaker[Any]]:
     settings = get_settings()
     engine = create_async_engine(settings.database_url, pool_size=4, max_overflow=4)
-    return engine, async_sessionmaker(engine, expire_on_commit=False)
+    return engine, async_sessionmaker(engine, expire_on_commit=False, sync_session_class=RlsSession)
 
 
 async def _load_persisted_billing_rows() -> list[BillingUsageRecord]:
@@ -137,6 +137,7 @@ def _make_analytics_service(rows: list[BillingUsageRecord]) -> FinOpsAnalyticsSe
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.live("RUN_LIVE_DB_TESTS")
 @pytest.mark.asyncio
 async def test_phase_05_7_export_parity_against_persisted_80475_rows() -> None:
     """Verify CSV, Excel XML, FOCUS 1.5 JSON/CSV parity with FinOpsAnalyticsService on 80,475 rows."""
@@ -223,7 +224,7 @@ def test_phase_05_7_focus_15_token_mapping_and_mixed_currency_guard() -> None:
         pricing_matched=True,
         currency="USD",
         price_tier="sku-price-123",
-        cost_basis="INVOICE_RECONCILED",
+        cost_basis="INVOICE_RECONCILED",  # type: ignore[arg-type]
         match_status=MatchStatus.MATCHED,
         record_type="ORIGINAL",
         billing_origin_product="FOUNDATION_MODELS",
@@ -278,7 +279,7 @@ async def test_phase_05_8_postgres_rls_isolation_and_pool_reset() -> None:
     """Verify cross-tenant SELECT/INSERT/UPDATE isolation and pool reset under finops_app_runtime."""
     settings = get_settings()
     engine = create_async_engine(settings.database_url, pool_size=1, max_overflow=0)
-    sf = async_sessionmaker(engine, expire_on_commit=False)
+    sf = async_sessionmaker(engine, expire_on_commit=False, sync_session_class=RlsSession)
 
     t_a = f"rls-a-{uuid.uuid4().hex[:8]}"
     t_b = f"rls-b-{uuid.uuid4().hex[:8]}"
@@ -505,6 +506,7 @@ async def test_phase_05_8_worker_concurrency_skip_locked_and_lease_expiration() 
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.live("RUN_LIVE_DB_TESTS")
 @pytest.mark.asyncio
 async def test_phase_05_8_queue_throughput_and_dashboard_latency_benchmark() -> None:
     """Measure queue throughput and dashboard p95 latency (< 2.0s) on 80,475-row dataset."""

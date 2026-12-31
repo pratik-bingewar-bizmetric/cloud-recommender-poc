@@ -17,9 +17,9 @@ import structlog
 from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
-from security_fixtures import PRODUCTION_SECURITY, build_app, make_token, new_rsa_key
+from security_fixtures import PRODUCTION_SECURITY, build_app, make_token, new_rsa_key  # type: ignore[import-not-found]
 from sqlalchemy.exc import SQLAlchemyError
-from test_azure_live_connection import (
+from test_azure_live_connection import (  # type: ignore[import-not-found]
     CLIENT,
     SECRET,
     SUB_OK,
@@ -46,7 +46,7 @@ DB_URL = "https://adb-1234567890123456.7.azuredatabricks.net"
 FABRIC_WS = "cccccccc-0000-0000-0000-00000000000c"
 
 
-class FakeCloud(FakeAzure):
+class FakeCloud(FakeAzure):  # type: ignore[misc]
     """FakeAzure + Authorization permissions, Databricks and Fabric."""
 
     def __init__(self) -> None:
@@ -131,7 +131,7 @@ class FakeCloud(FakeAzure):
                         ],
                     }[self.perm_mode]
                     return httpx.Response(200, json={"value": blocks})
-        return super().handler(request)
+        return super().handler(request)  # type: ignore[no-any-return]
 
 
 @pytest.fixture
@@ -141,7 +141,7 @@ def cloud() -> FakeCloud:
 
 @pytest.fixture(scope="module")
 def keys() -> tuple[rsa.RSAPrivateKey, rsa.RSAPublicKey]:
-    return new_rsa_key()
+    return new_rsa_key()  # type: ignore[no-any-return]
 
 
 @pytest.fixture
@@ -166,7 +166,7 @@ def make_app(
     **settings_kw: Any,
 ) -> FastAPI:
     settings = Settings(
-        _env_file=None,  # type: ignore[call-arg]
+        _env_file=None,
         app_env="production",
         catalog_offline_mode=True,
         azure_tenant_id=TENANT,
@@ -179,7 +179,7 @@ def make_app(
     transport = httpx.MockTransport(cloud.handler)
     app.dependency_overrides[get_azure_http_transport] = lambda: transport
     app.dependency_overrides[get_connection_repository] = lambda: repo
-    return app
+    return app  # type: ignore[no-any-return]
 
 
 def user(keys: Any, name: str = "alice") -> dict[str, str]:

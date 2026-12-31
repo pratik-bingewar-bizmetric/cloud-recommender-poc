@@ -204,7 +204,9 @@ async def _visible(session: Any) -> dict[str, dict[str, int]]:
     return out
 
 
-async def test_restricted_identity_validated_and_privileged_login_rejected(iso: dict) -> None:
+async def test_restricted_identity_validated_and_privileged_login_rejected(
+    iso: dict[str, Any],
+) -> None:
     from cloud_recommender.db.session import get_session_factory, validate_runtime_db_identity
 
     _use_app_engine(iso["api_url"])
@@ -223,7 +225,7 @@ async def test_restricted_identity_validated_and_privileged_login_rejected(iso: 
 
 
 async def test_each_tenant_reads_only_its_own_rows_and_missing_context_fails_closed(
-    iso: dict,
+    iso: dict[str, Any],
 ) -> None:
     from cloud_recommender.db.session import get_session_factory, set_tenant_context
 
@@ -241,7 +243,7 @@ async def test_each_tenant_reads_only_its_own_rows_and_missing_context_fails_clo
     assert all(not counts for counts in seen.values()), seen
 
 
-async def test_cross_tenant_writes_are_denied_or_affect_zero_rows(iso: dict) -> None:
+async def test_cross_tenant_writes_are_denied_or_affect_zero_rows(iso: dict[str, Any]) -> None:
     from sqlalchemy.exc import DBAPIError
 
     from cloud_recommender.db.session import get_session_factory, set_tenant_context
@@ -257,7 +259,7 @@ async def test_cross_tenant_writes_are_denied_or_affect_zero_rows(iso: dict) -> 
         dele = await s.execute(
             text("DELETE FROM cloud_connections WHERE owner_tid=:b"), {"b": TENANT_B}
         )
-        assert upd.rowcount == 0 and dele.rowcount == 0
+        assert upd.rowcount == 0 and dele.rowcount == 0  # type: ignore[attr-defined]
         await s.commit()
 
     async with sf() as s:
@@ -312,7 +314,7 @@ async def test_cross_tenant_writes_are_denied_or_affect_zero_rows(iso: dict) -> 
 
 
 async def test_context_survives_commit_and_never_leaks_through_pooled_connections(
-    iso: dict,
+    iso: dict[str, Any],
 ) -> None:
     from cloud_recommender.db.session import (
         bind_rls_tenant,
@@ -326,7 +328,7 @@ async def test_context_survives_commit_and_never_leaks_through_pooled_connection
     try:
         _use_app_engine(iso["api_url"])
         sf = get_session_factory()
-        assert get_engine().pool.size() == 1  # every session reuses the same physical connection
+        assert get_engine().pool.size() == 1  # type: ignore[attr-defined]  # every session reuses the same physical connection
 
         async with sf() as s:
             await set_tenant_context(s, TENANT_A)
@@ -357,7 +359,9 @@ async def test_context_survives_commit_and_never_leaks_through_pooled_connection
         os.environ.pop("DB_MAX_OVERFLOW", None)
 
 
-async def test_worker_identity_discovers_tenants_narrowly_and_processes_jobs(iso: dict) -> None:
+async def test_worker_identity_discovers_tenants_narrowly_and_processes_jobs(
+    iso: dict[str, Any],
+) -> None:
     from cloud_recommender.db.session import (
         get_session_factory,
         list_schedulable_tenant_ids,
@@ -416,7 +420,9 @@ async def test_worker_identity_discovers_tenants_narrowly_and_processes_jobs(iso
     assert TENANT_B not in handled
 
 
-async def test_api_request_runs_as_restricted_login_with_tenant_bound_rls(iso: dict) -> None:
+async def test_api_request_runs_as_restricted_login_with_tenant_bound_rls(
+    iso: dict[str, Any],
+) -> None:
     from httpx import ASGITransport, AsyncClient
 
     from cloud_recommender.core.auth import AuthenticatedUser, get_current_user
@@ -461,7 +467,7 @@ async def test_api_request_runs_as_restricted_login_with_tenant_bound_rls(iso: d
 
 
 async def test_authenticated_request_binds_its_tenant_for_rls_without_explicit_context(
-    iso: dict, monkeypatch: pytest.MonkeyPatch
+    iso: dict[str, Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """get_current_user binds the caller's tenant; a route that never sets context is still scoped."""
     from fastapi import Depends

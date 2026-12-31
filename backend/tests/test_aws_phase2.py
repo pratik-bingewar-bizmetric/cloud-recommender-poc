@@ -7,6 +7,7 @@
 """
 
 from datetime import UTC, datetime
+from typing import Any
 from unittest.mock import AsyncMock, patch
 
 import httpx
@@ -32,7 +33,7 @@ from cloud_recommender.services.aws.pricing_service import (
 
 
 @pytest.fixture
-def mock_creds():
+def mock_creds() -> AwsCredentials:
     return AwsCredentials(
         account_id="435305479688",
         access_key_id="ASIATESTEXAMPLEDUMMY",
@@ -49,7 +50,7 @@ def mock_creds():
 
 
 @pytest.mark.asyncio
-async def test_cost_explorer_get_cost_and_usage_success(mock_creds):
+async def test_cost_explorer_get_cost_and_usage_success(mock_creds: Any) -> None:
     service = AwsCostExplorerService()
 
     mock_response = {
@@ -91,7 +92,7 @@ async def test_cost_explorer_get_cost_and_usage_success(mock_creds):
 
 
 @pytest.mark.asyncio
-async def test_cost_explorer_get_cost_breakdown(mock_creds):
+async def test_cost_explorer_get_cost_breakdown(mock_creds: Any) -> None:
     service = AwsCostExplorerService()
 
     mock_response = {
@@ -146,10 +147,10 @@ async def test_cost_explorer_get_cost_breakdown(mock_creds):
 
 
 @pytest.mark.asyncio
-async def test_cost_explorer_get_cost_summary_with_forecast(mock_creds):
+async def test_cost_explorer_get_cost_summary_with_forecast(mock_creds: Any) -> None:
     service = AwsCostExplorerService()
 
-    async def mock_post_ce_side_effect(_client, _creds, action, payload):
+    async def mock_post_ce_side_effect(_client: Any, _creds: Any, action: Any, payload: Any) -> Any:
         if action == "GetCostAndUsage":
             start = payload["TimePeriod"]["Start"]
             if "2026-10" in start or (datetime.now(UTC).month == 11 and "10-01" in start):
@@ -206,7 +207,7 @@ async def test_cost_explorer_get_cost_summary_with_forecast(mock_creds):
 
 
 @pytest.mark.asyncio
-async def test_cost_explorer_error_classification(mock_creds):
+async def test_cost_explorer_error_classification(mock_creds: Any) -> None:
     service = AwsCostExplorerService()
 
     class MockErrorResponse:
@@ -232,7 +233,7 @@ async def test_cost_explorer_error_classification(mock_creds):
 
 
 @pytest.mark.asyncio
-async def test_cloudwatch_get_metric_data_success(mock_creds):
+async def test_cloudwatch_get_metric_data_success(mock_creds: Any) -> None:
     service = AwsCloudWatchMetricsService()
 
     xml_response = """
@@ -290,7 +291,7 @@ async def test_cloudwatch_get_metric_data_success(mock_creds):
 
 
 @pytest.mark.asyncio
-async def test_cloudwatch_ec2_metrics_instrumentation_gating(mock_creds):
+async def test_cloudwatch_ec2_metrics_instrumentation_gating(mock_creds: Any) -> None:
     service = AwsCloudWatchMetricsService()
 
     async with httpx.AsyncClient() as client:
@@ -330,7 +331,7 @@ async def test_cloudwatch_ec2_metrics_instrumentation_gating(mock_creds):
 
 
 @pytest.mark.asyncio
-async def test_pricing_service_location_mapping_and_fallback(mock_creds):
+async def test_pricing_service_location_mapping_and_fallback(mock_creds: Any) -> None:
     service = AwsPricingService()
 
     assert service.get_pricing_location("eu-north-1") == "EU (Stockholm)"
@@ -366,7 +367,7 @@ async def test_pricing_service_location_mapping_and_fallback(mock_creds):
 
 
 @pytest.mark.asyncio
-async def test_pricing_service_in_memory_cache(mock_creds):
+async def test_pricing_service_in_memory_cache(mock_creds: Any) -> None:
     service = AwsPricingService()
 
     cached_est = AwsPricingEstimate(
@@ -405,7 +406,7 @@ async def test_pricing_service_in_memory_cache(mock_creds):
 
 
 @pytest.mark.asyncio
-async def test_cur_readiness_inspection(mock_creds):
+async def test_cur_readiness_inspection(mock_creds: Any) -> None:
     service = AwsCurService()
 
     loc_xml = """<LocationConstraint xmlns="http://s3.amazonaws.com/doc/2006-03-01/">eu-north-1</LocationConstraint>"""
@@ -430,7 +431,7 @@ async def test_cur_readiness_inspection(mock_creds):
         status_code = 200
         text = list_xml
 
-    async def mock_s3_get(url, **_kwargs):
+    async def mock_s3_get(url: Any, **_kwargs: Any) -> Any:
         if "location" in str(url):
             return MockLocResp()
         return MockListResp()
@@ -454,7 +455,7 @@ async def test_cur_readiness_inspection(mock_creds):
 
 
 @pytest.mark.asyncio
-async def test_aws_phase2_routes():
+async def test_aws_phase2_routes() -> None:
     from unittest.mock import MagicMock
 
     from httpx import ASGITransport, AsyncClient

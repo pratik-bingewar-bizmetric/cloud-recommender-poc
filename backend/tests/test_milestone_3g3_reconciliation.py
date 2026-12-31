@@ -76,10 +76,13 @@ def test_ai_spend_composition_exact_invariants(service: FinOpsAnalyticsService) 
     """Composition shares sum to 1 and amounts sum to total; AI is one family inside the total."""
     overview = service.get_executive_overview(period="all")
     total = overview.kpis["total_spend"].value
+    assert total is not None
+    ai_spend = overview.kpis["ai_spend"].value
+    assert ai_spend is not None
     amounts = [c["amount"] for c in overview.spend_composition]
     assert sum(amounts) == pytest.approx(total)
     assert sum(c["share"] for c in overview.spend_composition) == pytest.approx(1.0, abs=0.001)
-    assert overview.kpis["ai_spend"].value < total
+    assert ai_spend < total
 
 
 # =============================================================================

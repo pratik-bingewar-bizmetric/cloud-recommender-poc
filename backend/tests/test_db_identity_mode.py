@@ -347,7 +347,7 @@ class TestEngineInitialization:
             with (
                 patch.object(db_session, "get_settings", return_value=settings),
                 patch.object(db_session, "create_async_engine", side_effect=_fake_create_engine),
-                patch.object(db_session.event, "listen", side_effect=_track_listen),
+                patch.object(db_session.event, "listen", side_effect=_track_listen),  # type: ignore[attr-defined]
             ):
                 db_session.get_engine()
         finally:

@@ -14,6 +14,7 @@ from sqlalchemy.pool import NullPool
 
 from cloud_recommender.core.config import get_settings
 from cloud_recommender.db.models import AwsBedrockInvocationRecordModel
+from cloud_recommender.db.session import RlsSession, set_tenant_context
 from cloud_recommender.schemas.ai_token_finops import AwsAiCatalogSummary
 from cloud_recommender.services.aws.operation_validator import validate_outbound_aws_request
 from cloud_recommender.services.aws.token_finops_service import (
@@ -27,7 +28,9 @@ from cloud_recommender.services.aws.token_finops_service import (
 async def db_session() -> AsyncSession:  # type: ignore[misc]
     settings = get_settings()
     engine = create_async_engine(settings.database_url, poolclass=NullPool)
-    session_factory = async_sessionmaker(engine, expire_on_commit=False)
+    session_factory = async_sessionmaker(
+        engine, expire_on_commit=False, sync_session_class=RlsSession
+    )
     async with session_factory() as session:
         yield session
     await engine.dispose()
@@ -158,6 +161,7 @@ async def test_invocation_persistence_dedup_and_tenant_isolation(
     assert item is not None
 
     try:
+        await set_tenant_context(db_session, "tenant-a")
         for _ in range(2):
             await svc._persist_invocations(
                 db_session,
@@ -199,6 +203,7 @@ async def test_invocation_persistence_dedup_and_tenant_isolation(
         )
         assert cached_b is None
     finally:
+        await set_tenant_context(db_session, "tenant-a")
         await db_session.execute(
             delete(AwsBedrockInvocationRecordModel).where(
                 AwsBedrockInvocationRecordModel.connection_id == conn_a

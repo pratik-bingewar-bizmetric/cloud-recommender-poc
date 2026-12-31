@@ -15,8 +15,9 @@ from sqlalchemy.pool import NullPool
 
 from cloud_recommender.core.config import get_settings
 from cloud_recommender.db.models import AwsAiBillingSnapshotModel
+from cloud_recommender.db.session import RlsSession, set_tenant_context
 from cloud_recommender.schemas.aws import AwsResourceItem
-from cloud_recommender.schemas.monitoring import CloudProvider, DiscoveredResource
+from cloud_recommender.schemas.monitoring import CloudProvider, DiscoveredResource  # type: ignore[attr-defined]
 from cloud_recommender.services.aws.auth_service import AwsCredentials
 from cloud_recommender.services.aws.pricing_service import AwsPricingService
 from cloud_recommender.services.azure_live.lifecycle import classify_subscription_state
@@ -28,7 +29,9 @@ from cloud_recommender.services.monitoring.monitoring_service import Centralized
 async def db_session() -> AsyncSession:  # type: ignore[misc]
     settings = get_settings()
     engine = create_async_engine(settings.database_url, poolclass=NullPool)
-    session_factory = async_sessionmaker(engine, expire_on_commit=False)
+    session_factory = async_sessionmaker(
+        engine, expire_on_commit=False, sync_session_class=RlsSession
+    )
     async with session_factory() as session:
         yield session
     await engine.dispose()
@@ -86,7 +89,7 @@ def test_disabled_subscription_and_no_synthetic_waveforms() -> None:
         resource_name="prod-app-1",
         native_resource_type="Microsoft.Web/serverfarms",
         canonical_service_id="app_service",
-        service_category="compute",
+        service_category="compute",  # type: ignore[arg-type]
         parent_scope_id="sub1",
         provider=CloudProvider.AZURE,
         region="centralindia",
@@ -94,7 +97,12 @@ def test_disabled_subscription_and_no_synthetic_waveforms() -> None:
     now = datetime.now(UTC)
     assert (
         svc._generate_metric_timeseries(
-            [res], now - timedelta(hours=24), now, "1h", "cpu", CloudProvider.AZURE
+            [res],
+            now - timedelta(hours=24),  # type: ignore[arg-type]
+            now,
+            "1h",  # type: ignore[arg-type]
+            "cpu",
+            CloudProvider.AZURE,
         )
         == []
     )
@@ -151,6 +159,7 @@ async def test_aws_offline_historical_billing_and_tenant_isolation(
     p_start = datetime(2026, 9, 1, tzinfo=UTC)
     p_end = datetime(2026, 10, 1, tzinfo=UTC)
 
+    await set_tenant_context(db_session, "tenant-a")
     db_session.add(
         AwsAiBillingSnapshotModel(
             id=uuid.uuid4(),
@@ -205,6 +214,7 @@ async def test_aws_offline_historical_billing_and_tenant_isolation(
         )
         assert res_b.billing_summary.has_billing_data is False
     finally:
+        await set_tenant_context(db_session, "tenant-a")
         await db_session.execute(
             delete(AwsAiBillingSnapshotModel).where(
                 AwsAiBillingSnapshotModel.connection_id == conn_id

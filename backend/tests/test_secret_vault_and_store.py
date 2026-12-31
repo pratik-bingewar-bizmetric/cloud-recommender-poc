@@ -160,7 +160,7 @@ def test_key_vault_provider_reads_the_key_with_the_managed_identity() -> None:
         "https://vault.test",
         "connection-key",
         environ={"IDENTITY_ENDPOINT": "http://identity.local/msi", "IDENTITY_HEADER": "hdr"},
-        transport=key_vault_transport(key),  # type: ignore[arg-type]
+        transport=key_vault_transport(key),
     )
     loaded = provider.load()
     assert loaded.active_kid == "kv-v1"
@@ -176,14 +176,14 @@ def test_key_vault_provider_fails_clearly_without_identity_or_config() -> None:
 
 def test_build_cipher_selects_the_provider_from_settings(tmp_path: Path) -> None:
     keys = json.dumps({"k1": generate_key_b64()})
-    env = Settings(  # type: ignore[call-arg]
+    env = Settings(
         _env_file=None,
         app_env="development",
         connection_key_provider="env",
-        connection_encryption_keys=keys,
+        connection_encryption_keys=keys,  # type: ignore[arg-type]
     )
     assert build_cipher(env).active_kid == "k1"
-    local = Settings(_env_file=None, app_env="development", connection_key_provider="local_file")  # type: ignore[call-arg]
+    local = Settings(_env_file=None, app_env="development", connection_key_provider="local_file")
     assert build_cipher(local, tmp_path / "k.key").active_kid == "local-1"
 
 
@@ -193,9 +193,9 @@ def test_build_cipher_selects_the_provider_from_settings(tmp_path: Path) -> None
 
 
 def production(**overrides: Any) -> Settings:
-    from security_fixtures import PRODUCTION_SECURITY
+    from security_fixtures import PRODUCTION_SECURITY  # type: ignore[import-not-found]
 
-    return Settings(_env_file=None, app_env="production", **{**PRODUCTION_SECURITY, **overrides})  # type: ignore[call-arg]
+    return Settings(_env_file=None, app_env="production", **{**PRODUCTION_SECURITY, **overrides})
 
 
 def test_production_requires_the_database_store_and_a_managed_key() -> None:
@@ -276,7 +276,7 @@ class RecordingSession:
         self.statements: list[str] = []
 
     async def execute(self, statement: Any) -> Any:
-        self.statements.append(str(statement.compile(dialect=postgresql.dialect())))
+        self.statements.append(str(statement.compile(dialect=postgresql.dialect())))  # type: ignore[no-untyped-call]
         result = MagicMock()
         result.scalar_one_or_none.return_value = None
         result.scalar_one.return_value = 0
@@ -341,7 +341,7 @@ def test_migration_revision_chain_and_columns_match_the_model(
     assert captured["name"] == "cloud_connections" == CloudConnectionModel.__tablename__
     # Additive migrations 0023 and 0029 extend cloud_connections beyond initial 0005 columns
     assert migration_columns.issubset(model_columns)
-    ddl = str(CreateTable(CloudConnectionModel.__table__).compile(dialect=postgresql.dialect()))
+    ddl = str(CreateTable(CloudConnectionModel.__table__).compile(dialect=postgresql.dialect()))  # type: ignore[arg-type,no-untyped-call]
     assert "secret_ciphertext BYTEA" in ddl and "uq_cloud_connection_owner_scope" in ddl
 
 
@@ -383,6 +383,7 @@ def test_sql_repository_against_a_real_isolated_database() -> None:  # pragma: n
         SqlConnectionRepository,
         StoredConnection,
     )
+    from cloud_recommender.db.session import RlsSession
 
     url = os.environ["TEST_DATABASE_URL"]
     assert "test" in url.rsplit("/", 1)[-1].lower(), "refusing to touch a non-test database"
@@ -392,8 +393,8 @@ def test_sql_repository_against_a_real_isolated_database() -> None:  # pragma: n
         table = CloudConnectionModel.__table__
         try:
             async with engine.begin() as conn:
-                await conn.run_sync(lambda c: table.create(c, checkfirst=True))
-            sf = async_sessionmaker(engine, expire_on_commit=False)
+                await conn.run_sync(lambda c: table.create(c, checkfirst=True))  # type: ignore[attr-defined]
+            sf = async_sessionmaker(engine, expire_on_commit=False, sync_session_class=RlsSession)
             cid = str(_uuid.uuid4())
             record = StoredConnection(
                 id=cid,
@@ -418,7 +419,7 @@ def test_sql_repository_against_a_real_isolated_database() -> None:  # pragma: n
                 assert await repo.count("tenant-a:user-1") == 0
         finally:
             async with engine.begin() as conn:
-                await conn.run_sync(lambda c: table.drop(c, checkfirst=True))
+                await conn.run_sync(lambda c: table.drop(c, checkfirst=True))  # type: ignore[attr-defined]
             await engine.dispose()
 
     asyncio.run(_run())

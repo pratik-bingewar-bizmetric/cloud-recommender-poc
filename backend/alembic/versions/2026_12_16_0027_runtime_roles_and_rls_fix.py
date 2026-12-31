@@ -95,13 +95,15 @@ def upgrade() -> None:
                     ELSE
                         ALTER ROLE finops_app_runtime NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
                     END IF;
-                    GRANT USAGE ON SCHEMA public TO finops_app_runtime;
-                    GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO finops_app_runtime;
-                    GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO finops_app_runtime;
-                    ALTER DEFAULT PRIVILEGES IN SCHEMA public
-                        GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO finops_app_runtime;
-                    ALTER DEFAULT PRIVILEGES IN SCHEMA public
-                        GRANT USAGE, SELECT ON SEQUENCES TO finops_app_runtime;
+                    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'finops_app_runtime') THEN
+                        GRANT USAGE ON SCHEMA public TO finops_app_runtime;
+                        GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO finops_app_runtime;
+                        GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO finops_app_runtime;
+                        ALTER DEFAULT PRIVILEGES IN SCHEMA public
+                            GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO finops_app_runtime;
+                        ALTER DEFAULT PRIVILEGES IN SCHEMA public
+                            GRANT USAGE, SELECT ON SEQUENCES TO finops_app_runtime;
+                    END IF;
                 EXCEPTION WHEN insufficient_privilege THEN
                     NULL;
                 END $$;

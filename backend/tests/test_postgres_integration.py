@@ -26,6 +26,7 @@ from cloud_recommender.db.repositories.configuration_repo import (
     ResourceConfigurationRepository,
 )
 from cloud_recommender.db.repositories.workload_repo import WorkloadRepository
+from cloud_recommender.db.session import RlsSession
 from cloud_recommender.schemas.catalog import CatalogServiceFilter
 from cloud_recommender.schemas.common import (
     CatalogRecordStatus,
@@ -320,7 +321,9 @@ async def test_postgres_resource_configuration_persistence_and_versioning(
     engine = create_async_engine(isolated_pg_db, echo=False)
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
-    session_factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+    session_factory = async_sessionmaker(
+        engine, class_=AsyncSession, expire_on_commit=False, sync_session_class=RlsSession
+    )
 
     conn_id = "conn-azure-pg-test-01"
 

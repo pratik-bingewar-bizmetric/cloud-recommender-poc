@@ -24,6 +24,7 @@ from cloud_recommender.db.repositories.connection_repo import (
     ConnectionRepository,
     StoredConnection,
 )
+from cloud_recommender.db.session import RlsSession
 from cloud_recommender.main import create_app
 from cloud_recommender.schemas.common import CloudProvider
 from cloud_recommender.services.billing.ownership_migration import migrate_demo_ownership
@@ -49,7 +50,7 @@ class _MemRepo(ConnectionRepository):
         self._items[conn.id] = conn
         return conn
 
-    async def delete(self, connection_id: str) -> bool:
+    async def delete(self, connection_id: str) -> bool:  # type: ignore[override]
         return self._items.pop(connection_id, None) is not None
 
 
@@ -121,7 +122,7 @@ async def test_d1_login_me_csrf_logout_and_protected_routes(
 
     await close_db_engine()
     engine = create_async_engine(get_settings().database_url, poolclass=NullPool)
-    db = async_sessionmaker(engine, expire_on_commit=False)()
+    db = async_sessionmaker(engine, expire_on_commit=False, sync_session_class=RlsSession)()
     await ensure_auth_tables(db)
     await db.execute(
         delete(AppUserSessionModel).where(AppUserSessionModel.username == "d1_test_admin")
@@ -183,7 +184,7 @@ async def test_d1_login_me_csrf_logout_and_protected_routes(
 async def test_d2_in_place_renewal_scope_mismatch_and_ownership_migration(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    repo = _MemRepo()
+    repo = _MemRepo()  # type: ignore[abstract]
     mgr = ConnectionManager(
         repo=repo,
         cipher_factory=lambda: CredentialCipher(KeyRing(active_kid="k1", keys={"k1": b"k" * 32})),
@@ -249,7 +250,7 @@ async def test_d2_in_place_renewal_scope_mismatch_and_ownership_migration(
 
     await close_db_engine()
     engine = create_async_engine(get_settings().database_url, poolclass=NullPool)
-    db = async_sessionmaker(engine, expire_on_commit=False)()
+    db = async_sessionmaker(engine, expire_on_commit=False, sync_session_class=RlsSession)()
     try:
         mig = await migrate_demo_ownership(
             db,

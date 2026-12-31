@@ -16,6 +16,7 @@ from cloud_recommender.db.models import (
     AwsLambdaFunctionModel,
     AwsS3BucketModel,
 )
+from cloud_recommender.db.session import RlsSession, set_tenant_context
 from cloud_recommender.schemas.aws_compute_storage import (
     AwsEc2EbsSummary,
     AwsHistoricalLambdaLogGroup,
@@ -34,8 +35,11 @@ from cloud_recommender.services.aws.operation_validator import validate_outbound
 async def db_session() -> AsyncSession:  # type: ignore[misc]
     settings = get_settings()
     engine = create_async_engine(settings.database_url, poolclass=NullPool)
-    session_factory = async_sessionmaker(engine, expire_on_commit=False)
+    session_factory = async_sessionmaker(
+        engine, expire_on_commit=False, sync_session_class=RlsSession
+    )
     async with session_factory() as session:
+        await set_tenant_context(session, "tenant-a")
         yield session
     await engine.dispose()
 

@@ -16,7 +16,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from httpx import ASGITransport, AsyncClient
-from security_fixtures import PRODUCTION_SECURITY, build_app, make_token, new_rsa_key
+from security_fixtures import PRODUCTION_SECURITY, build_app, make_token, new_rsa_key  # type: ignore[import-not-found]
 
 from cloud_recommender.api.routes.connections import get_connection_service
 from cloud_recommender.core.auth import describe_auth_mode
@@ -67,7 +67,7 @@ def test_dev_auth_flags_in_the_root_env_are_loaded(tmp_path: Path) -> None:
         tmp_path / ".env",
         'APP_ENV=development\nDEV_AUTH_ENABLED=true\nDEV_AUTH_ROLES=["FinOpsAdmin"]\n',
     )
-    settings = Settings(_env_file=default_env_files(tmp_path, {}))  # type: ignore[call-arg]
+    settings = Settings(_env_file=default_env_files(tmp_path, {}))
     assert settings.dev_auth_enabled is True
     assert settings.dev_auth_roles == ["FinOpsAdmin"]
     assert settings.entra_auth_enabled is False  # dev mode does not turn Entra off in production
@@ -76,7 +76,7 @@ def test_dev_auth_flags_in_the_root_env_are_loaded(tmp_path: Path) -> None:
 @pytest.mark.usefixtures("clean_env")
 def test_without_the_flags_dev_auth_stays_off(tmp_path: Path) -> None:
     write_env(tmp_path / ".env", "APP_ENV=development\n")
-    settings = Settings(_env_file=default_env_files(tmp_path, {}))  # type: ignore[call-arg]
+    settings = Settings(_env_file=default_env_files(tmp_path, {}))
     assert settings.dev_auth_enabled is False
 
 
@@ -87,7 +87,7 @@ def test_without_the_flags_dev_auth_stays_off(tmp_path: Path) -> None:
 
 def dev_app(roles: list[str], enabled: bool = True) -> Any:
     settings = Settings(
-        _env_file=None,  # type: ignore[call-arg]
+        _env_file=None,
         app_env="development",
         catalog_offline_mode=True,
         dev_auth_enabled=enabled,
@@ -161,7 +161,7 @@ async def test_an_invalid_token_is_never_downgraded_to_the_dev_identity() -> Non
 async def test_production_still_returns_401_and_403() -> None:
     keys = new_rsa_key()
     settings = Settings(
-        _env_file=None,  # type: ignore[call-arg]
+        _env_file=None,
         app_env="production",
         catalog_offline_mode=True,
         **PRODUCTION_SECURITY,
@@ -181,7 +181,7 @@ async def test_production_still_returns_401_and_403() -> None:
 
 def test_dev_auth_still_cannot_be_enabled_in_production() -> None:
     with pytest.raises(InsecureConfigurationError, match="DEV_AUTH_ENABLED"):
-        Settings(_env_file=None, app_env="production", dev_auth_enabled=True)  # type: ignore[call-arg]
+        Settings(_env_file=None, app_env="production", dev_auth_enabled=True)
 
 
 # --------------------------------------------------------------------------------------
@@ -190,13 +190,13 @@ def test_dev_auth_still_cannot_be_enabled_in_production() -> None:
 
 
 def test_auth_mode_is_described_for_each_configuration() -> None:
-    off = Settings(_env_file=None, app_env="development", dev_auth_enabled=False)  # type: ignore[call-arg]
+    off = Settings(_env_file=None, app_env="development", dev_auth_enabled=False)
     dev = Settings(
         _env_file=None, app_env="development", dev_auth_enabled=True, dev_auth_roles=["FinOpsAdmin"]
-    )  # type: ignore[call-arg]
+    )
     assert describe_auth_mode(off)[0] == "none" and "DEV_AUTH_ENABLED" in describe_auth_mode(off)[1]
     assert describe_auth_mode(dev)[0] == "development_identity"
-    entra = Settings(_env_file=None, app_env="production", **PRODUCTION_SECURITY)  # type: ignore[call-arg]
+    entra = Settings(_env_file=None, app_env="production", **PRODUCTION_SECURITY)
     assert describe_auth_mode(entra)[0] == "entra"
 
 
@@ -205,7 +205,7 @@ async def test_startup_warns_when_no_authentication_is_configured(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     settings = Settings(
-        _env_file=None,  # type: ignore[call-arg]
+        _env_file=None,
         app_env="development",
         catalog_offline_mode=True,
         dev_auth_enabled=False,

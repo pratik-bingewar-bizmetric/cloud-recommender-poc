@@ -31,7 +31,7 @@ def _service(
 
     def recording(request: httpx.Request) -> httpx.Response:
         seen.append(request)
-        return handler(request)
+        return handler(request)  # type: ignore[no-any-return]
 
     def factory(*args: Any, **kwargs: Any) -> httpx.AsyncClient:
         kwargs["transport"] = httpx.MockTransport(recording)
@@ -59,8 +59,9 @@ def _service(
             return "token", None
 
     svc = CentralizedMonitoringService(
-        settings=Settings(allow_demo_fixtures=False), azure_service=FakeAzure()
-    )  # type: ignore[arg-type]
+        settings=Settings(allow_demo_fixtures=False),
+        azure_service=FakeAzure(),  # type: ignore[arg-type]
+    )
     return svc, seen
 
 

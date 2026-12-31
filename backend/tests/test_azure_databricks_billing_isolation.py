@@ -91,7 +91,7 @@ def test_azure_empty_state_never_leaks_aws_records_or_prices() -> None:
         )
     )
 
-    svc._get_sql_service_for_workspace = lambda wid: _mock_sql_service(
+    svc._get_sql_service_for_workspace = lambda wid: _mock_sql_service(  # type: ignore[assignment,method-assign]
         "05ed10a52697a344" if wid == "642006393507276" else "49b83e4b7b4b75f2"
     )
 

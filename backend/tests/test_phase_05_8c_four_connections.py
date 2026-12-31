@@ -28,6 +28,7 @@ def _local_dev_service(monkeypatch: pytest.MonkeyPatch) -> DatabricksWorkspaceSe
     return svc
 
 
+@pytest.mark.live("RUN_LIVE_DATABRICKS_TESTS")
 @pytest.mark.asyncio
 async def test_phase_05_8c_aws_databricks_backend_and_worker_paths(
     monkeypatch: pytest.MonkeyPatch,
@@ -51,6 +52,7 @@ async def test_phase_05_8c_aws_databricks_backend_and_worker_paths(
     assert token
 
 
+@pytest.mark.live("RUN_LIVE_DATABRICKS_TESTS")
 @pytest.mark.asyncio
 async def test_phase_05_8c_azure_databricks_backend_worker_and_live_discovery(
     monkeypatch: pytest.MonkeyPatch,
@@ -99,6 +101,7 @@ async def test_phase_05_8c_native_aws_profile_backend_resolution() -> None:
     assert service_map["s3"].status.value == "SUCCESS"
 
 
+@pytest.mark.live("RUN_LIVE_PROVIDER_TESTS")
 @pytest.mark.asyncio
 async def test_phase_05_8c_native_azure_cli_arm_discovery() -> None:
     """Verify Native Azure CLI token resolves and discovers 24 resources across 2 resource groups."""
@@ -120,6 +123,7 @@ async def test_phase_05_8c_native_azure_cli_arm_discovery() -> None:
     assert len(rgs_r.json().get("value", [])) == 2
 
 
+@pytest.mark.live("RUN_LIVE_DB_TESTS")
 @pytest.mark.asyncio
 async def test_phase_05_8c_existing_connections_preserved_in_postgres() -> None:
     """Verify existing cloud_connections rows remain intact and were not reset/overwritten."""
